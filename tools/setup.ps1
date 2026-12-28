@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$ExportTemplates, [switch]$NoImport)
+param([switch]$ExportTemplates, [switch]$NoImport, [switch]$IfNeeded)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -37,8 +37,19 @@ if ($ExportTemplates) {
         if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair os modelos Windows.' }
     }
 }
+$game = Join-Path $root 'game'
+$stamp = Join-Path $cache "import-$version.ok"
+if ($IfNeeded -and (Test-Path -LiteralPath $stamp) -and (Test-Path -LiteralPath (Join-Path $game '.godot/imported'))) {
+    $last = (Get-Item -LiteralPath $stamp).LastWriteTimeUtc
+    $newer = Get-ChildItem -LiteralPath $game -File -Recurse | Where-Object {
+        $_.FullName -notlike '*\.godot\*' -and $_.LastWriteTimeUtc -gt $last
+    } | Select-Object -First 1
+    if ($null -eq $newer) { return }
+}
 & $launcher --version
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao executar o Godot.' }
 if (-not $NoImport) {
-    & $launcher --headless --path (Join-Path $root 'game') --import
+    & $launcher --headless --path $game --import
     if ($LASTEXITCODE -ne 0) { throw 'Falha na importacao de recursos.' }
+    [IO.File]::WriteAllText($stamp, $version)
 }

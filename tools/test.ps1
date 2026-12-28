@@ -1,0 +1,69 @@
+[CmdletBinding()]
+param([switch]$Quick, [switch]$NoImport, [switch]$BothTerrains)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$engine = Join-Path $root '.engine/Godot_v4.8-stable_win64_console.exe'
+if (!$NoImport -or !(Test-Path -LiteralPath $engine)) {
+    & (Join-Path $PSScriptRoot 'setup.ps1')
+}
+$logs = Join-Path $root ('.cache/tests/{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'), $PID)
+$null = New-Item -ItemType Directory -Path $logs -Force
+$failed = [Collections.Generic.List[string]]::new()
+$timer = [Diagnostics.Stopwatch]::StartNew()
+
+function Invoke-FlightCheck {
+    param([string]$Scene, [string]$Expected, [string[]]$Options = @(), [string]$Suffix = '')
+    $id = "$Scene$Suffix"
+    $out = Join-Path $logs "$id.log"
+    $err = Join-Path $logs "$id.err"
+    $flags = @('--headless','--path','game','--quit-after','360','--script',"res://tests/$Scene.gd")
+    if ($Options.Count -gt 0) { $flags += @('--') + $Options }
+    $start = $timer.Elapsed.TotalSeconds
+    $run = Start-Process -FilePath $engine -ArgumentList $flags -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $out -RedirectStandardError $err
+    # Hold a handle while waiting so Windows PowerShell 5.1 retains ExitCode.
+    $null = $run.Handle
+    if (!$run.WaitForExit(240000)) {
+        $run.Kill()
+        $failed.Add($id)
+        Write-Host "TIMEOUT $id"
+        return
+    }
+    $run.WaitForExit()
+    $log = [IO.File]::ReadAllText($out) + [Environment]::NewLine + [IO.File]::ReadAllText($err)
+    $seconds = $timer.Elapsed.TotalSeconds - $start
+    if ($run.ExitCode -ne 0 -or $log -notmatch $Expected -or $log -match '(?m)^(SCRIPT ERROR:|ERROR:|FAIL |FALHA )') {
+        $failed.Add($id)
+        Write-Host ("FAIL {0} (exit {1})" -f $id,$run.ExitCode) -ForegroundColor Red
+        ($log -split "[\r\n]+") | Where-Object { $_ -match 'ERROR|FAIL|FALHA|res://|failures|falhas' } | Select-Object -First 8 | Write-Host
+    } else {
+        $message = (($log -split "[\r\n]+") | Where-Object { $_ -match $Expected } | Select-Object -Last 1)
+        Write-Host ('OK   {0,-23} {1,6:N1}s    {2}' -f $id,$seconds,$message)
+    }
+}
+
+Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
+Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
+Invoke-FlightCheck 'world_validation' 'WORLD .+failures=0'
+Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
+Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
+Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
+Invoke-FlightCheck 'plane_validation' 'PT-SDV .+ 0 erros'
+Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
+Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
+Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
+Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
+if (!$Quick) {
+    Invoke-FlightCheck 'sim_stress' 'STRESS .+failures=0'
+    Invoke-FlightCheck 'perf_obstacles' 'OBSTACLES .+failures=0'
+    Invoke-FlightCheck 'perf_contacts' 'AGL=7 filtered=true'
+    Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'
+    Invoke-FlightCheck 'perf_phases' 'PHASES failures=0' @('--test')
+    Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @('populated')
+    if ($BothTerrains) {
+        Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @() '-bare'
+    }
+}
+Write-Host ('Total {0:N1}s. Logs {1}' -f $timer.Elapsed.TotalSeconds,$logs)
+if ($failed.Count -gt 0) { throw ('Ensaios com falha: ' + ($failed -join ', ')) }

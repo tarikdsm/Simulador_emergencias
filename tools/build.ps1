@@ -13,6 +13,10 @@ foreach ($asset in @('LICENSE','game/art/NOTICE.txt','game/art/GODOT-COPYRIGHT.t
 }
 if ($Zip) {
     $zipPath = Join-Path $root 'build/SerraDoVento-Windows-x64.zip'
-    Compress-Archive -Path (Join-Path $dest '*') -DestinationPath $zipPath -Force
-    Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
+    $files = @('SerraDoVento.exe','SerraDoVento.pck','LICENSE','NOTICE.txt','GODOT-COPYRIGHT.txt',
+        'GODOT-LICENSE.txt','OFL.txt','LEIA-ME.txt') | ForEach-Object { Join-Path $dest $_ }
+    Compress-Archive -LiteralPath $files -DestinationPath $zipPath -Force
+    $sha = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$sha  SerraDoVento-Windows-x64.zip" | Set-Content -LiteralPath "$zipPath.sha256" -Encoding Ascii
+    Write-Host "$sha  $zipPath"
 }
