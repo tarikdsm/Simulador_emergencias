@@ -41,9 +41,9 @@ Nas duas rodadas, as três trajetórias tocaram 105 m após a cabeceira, com des
 
 | Decisão após o toque | Potência máxima durante a corrida | Margem na parada | Avaliação |
 |---|---:|---:|---|
-| Frear direto | Menos de 1% | 406,3 m | Missão cumprida |
-| Tentar arremeter e frear aos 4 s | 30% | 295,7 m | Missão cumprida |
-| Tentar arremeter e frear aos 18 s | 30% | 49,3 m além do limite | Objetivo pendente |
+| Frear direto | Menos de 1% | 409,3 m | Missão cumprida |
+| Tentar arremeter e frear aos 4 s | 30% | 297,5 m | Missão cumprida |
+| Tentar arremeter e frear aos 18 s | 30% | 63,1 m além do limite | Objetivo pendente |
 
 Na revisão, o teste compara posição, orientação e potência a cada passo, além dos eventos e do resultado. Duas retomadas verificam se a decisão do jogador realmente muda o voo.
 

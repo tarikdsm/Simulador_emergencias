@@ -47,17 +47,17 @@ O tempo vai da partida à avaliação de parada. Z diminui de +600 m na cabeceir
 
 | Rota | Tempo (s) | Z no toque (m) | Descida (pés/min) | Corrida (m) | Desvio (m) | Z na parada (m) |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 · Primeiro circuito | 329,6 | 219,6 | 147,4 | 241,9 | 1,47 | −22,1 |
-| 2 · O último litro | 122,0 | 335,0 | 387,6 | 153,6 | 0,15 | 181,4 |
-| 3 · Silêncio no vale | 123,2 | 294,9 | 375,6 | 161,4 | 0,18 | 133,7 |
-| 4 · Bomba de combustível | 107,4 | −233,8 | 349,8 | 180,8 | 1,58 | −414,5 |
-| 5 · [Chuva na final](aderencia.md) | 77,9 | 168,3 | 254,8 | 165,8 | 4,86 | 2,7 |
-| 6 · Fumaça no capô | 98,5 | 183,1 | 362,5 | 180,7 | 1,38 | 2,5 |
-| 7 · Indicação congelada | 115,5 | −2,1 | 364,6 | 248,7 | 1,48 | −250,7 |
-| 8 · Asa avariada | 84,0 | 50,4 | 373,1 | 245,4 | 7,72 | −194,8 |
-| 9 · Freio assimétrico | 66,5 | 160,4 | 324,0 | 337,6 | 3,68 | −177,2 |
-| report-0 · Campo à vista | 90,3 | 218,5 | 290,1 | 249,6 | 0,80 | −31,1 |
-| report-1 · O motor voltou | 163,7 | 423,6 | 358,7 | 192,6 | 0,47 | 231,1 |
+| 1 · Primeiro circuito | 330,4 | 136,0 | 56,3 | 227,7 | 1,70 | −91,6 |
+| 2 · O último litro | 122,4 | 325,3 | 389,7 | 160,4 | 0,35 | 165,0 |
+| 3 · Silêncio no vale | 123,3 | 284,5 | 392,5 | 155,0 | 0,39 | 129,6 |
+| 4 · Bomba de combustível | 102,7 | −105,6 | 302,2 | 211,4 | 1,16 | −316,9 |
+| 5 · [Chuva na final](aderencia.md) | 77,6 | 238,2 | 191,1 | 217,8 | 3,09 | 20,6 |
+| 6 · Fumaça no capô | 98,5 | 185,3 | 355,8 | 184,2 | 0,41 | 1,2 |
+| 7 · Indicação congelada | 111,9 | 136,1 | 301,5 | 246,2 | 0,08 | −110,0 |
+| 8 · Asa avariada | 80,6 | 220,8 | 461,2 | 253,6 | 9,01 | −32,6 |
+| 9 · Freio assimétrico | 68,1 | 152,9 | 341,4 | 367,8 | 4,11 | −214,8 |
+| report-0 · Campo à vista | 87,8 | 335,8 | 323,1 | 232,4 | 0,95 | 103,5 |
+| report-1 · O motor voltou | 163,6 | 424,7 | 364,7 | 190,4 | 0,45 | 234,3 |
 
 ### Outros pisos
 
@@ -65,9 +65,9 @@ Rode também `& $godot --headless --path game --script res://tests/diversions.gd
 
 | Missão | Tempo até a avaliação | Referência | Variação sem a correção |
 |---|---:|---|---|
-| Lago | 34,50 s | 386,90 pés/min e 42,41 m na água | 753,69 pés/min sem arredondar |
-| Terra | 65,57 s | 15,1 m de folga na encosta e toque a 302,02 pés/min | Impacto na encosta ao cortar a potência cedo |
-| Grama | 29,52 s | Parada em 318,04 m desde o início da corrida | Frear sem reduzir a manete deixa o objetivo pendente |
+| Lago | 34,69 s | 382,52 pés/min e 42,67 m na água | 753,02 pés/min sem arredondar |
+| Terra | 65,07 s | 15,9 m de folga na encosta e toque a 314,78 pés/min | Impacto na encosta ao cortar a potência cedo |
+| Grama | 30,12 s | Parada em 321,58 m desde o início da corrida | Frear sem reduzir a manete deixa o objetivo pendente |
 
 O motor já está inoperante ao frear na grama. Por isso a distância nas duas tentativas é a mesma. O resultado da missão também exige reduzir a manete. Os limites são regras deste jogo.
 
@@ -87,8 +87,8 @@ O ensaio confere também os instantes das falhas, a sequência de paradas e reto
 | Missão 6, fogo apagado e pouso na mesma faixa | Missão cumprida, pouso fora de pista |
 | Missão 4, bomba auxiliar desligada | Objetivo pendente, motor parado mesmo na pista |
 | Missão 7, aquecimento desligado | Objetivo pendente, indicador ainda obstruído |
-| Missão 8, controle neutro até três segundos após o choque | Missão cumprida, desvio máximo de 8,99 m e nenhum dano adicional |
-| Missão 9, freio contínuo sem corrigir com o leme | Objetivo pendente, parada 113,6 m à direita do eixo |
+| Missão 8, controle neutro até três segundos após o choque | Missão cumprida, parada a 8,2 m à esquerda do eixo e nenhum dano adicional |
+| Missão 9, freio contínuo sem corrigir com o leme | Objetivo pendente, parada 124,9 m à direita do eixo |
 | Campo à vista, redução e arredondamento tardios | Pouso com avarias, hélice desprendida |
 
 A bancada verifica o caminho de entrada e os efeitos simulados. Reconhecimento USB ou Bluetooth, vibração percebida, legibilidade da cabine e dificuldade para uma pessoa dependem de ensaios com o dispositivo físico. Para comparar o desempenho aerodinâmico em condições controladas, consulte [Física e validação](fisica.md).

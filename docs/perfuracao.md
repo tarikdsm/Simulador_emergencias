@@ -84,7 +84,7 @@ Cada litro acrescenta 1 kg à massa do avião e contribui para a inércia confor
 
 O modo manual conserva as mesmas relações de comando. No modo assistido, a correção de nível perde até 78% de ganho e o integrador de compensação lateral perde até 98% de ganho e amplitude. As duas reduções variam com a área aberta. A correção de nível é parcial até 10° de inclinação e volta gradualmente ao ganho normal entre 10° e 26°. Isso preserva a capacidade de comandar curvas sem exigir que o jogador limite o curso máximo. O amortecimento da rolagem, a coordenação e a ajuda de arfagem permanecem iguais.
 
-Na bancada a 82 nós indicados e 400 pés por minuto de descida, com o furo nominal, soltar o manche produziu 6,93° à esquerda após 10 s em assistido e 39,15° à esquerda em manual. Um comando lateral de +0,038 a partir de 0,75 s deixou o banco em −0,015° aos 10 s. Na [curva de controle padrão](../game/play/pilot.gd), isso corresponde a cerca de 17,4% de curso físico do analógico para a direita sem entrada simultânea de arfagem. A velocidade, o vento, a posição da pancada e o uso dos dois eixos mudam o valor necessário. São resultados do jogo.
+Na bancada a 82 nós indicados e 400 pés por minuto de descida, com o furo nominal, soltar o manche produziu 6,92° à esquerda após 10 s em assistido e 39,97° à esquerda em manual. Um comando lateral de +0,038 a partir de 0,75 s deixou o banco em +0,020° aos 10 s. Na [curva de controle padrão](../game/play/pilot.gd), isso corresponde a cerca de 17,4% de curso físico do analógico para a direita sem entrada simultânea de arfagem. A velocidade, o vento, a posição da pancada e o uso dos dois eixos mudam o valor necessário. São resultados do jogo.
 
 ## Verificações reproduzíveis
 
@@ -101,23 +101,23 @@ Na [bancada física](../game/tests/sim_meteor.gd), a execução com desempenho c
 | A pancada respeita os balanços | Erro de impulso linear e angular inferior a 0,01 nas unidades correspondentes e de energia inferior a 0,5 J | Aprovado no caso nominal |
 | A carga é local | Remover o efeito da mudança de velocidade e comparar as forças e os momentos antes e depois. A asa direita precisa manter sua reação | Diferença de força igual à correção local com erro abaixo de 0,002 N |
 | O fluxo acompanha a velocidade | Reduzir à metade as velocidades de translação e rotação, mantendo a incidência | Metade da vazão e um quarto das forças, erro de razão abaixo de 0,001 |
-| O jogador pode compensar | Atingir entre 6° e 10° à esquerda em assistido neutro e ficar a menos de 2° de banco com comando leve | −6,93° em neutro e −0,015° com +0,038 |
+| O jogador pode compensar | Atingir entre 6° e 10° à esquerda em assistido neutro e ficar a menos de 2° de banco com comando leve | −6,92° em neutro e +0,020° com +0,038 |
 | A água entra e sai gradualmente | Asa inclinada 26° à esquerda, CG a 0,4 m sobre a água e depois avião nivelado | 15 passos para encher e 53 para drenar, com retorno da massa e inércia iniciais |
 | A carga adicional cabe no passo fixo | 7.200 passos por configuração no editor portátil sem renderização, em blocos alternados com trajetórias quase niveladas | Percentil 95 de 185 µs íntegro e 210 µs perfurado nesta máquina |
 | A gravação preserva o evento | Buscar passos antes, durante e depois do choque e comparar as trajetórias até o fim | Posição do avião e da pedra idênticas em cada passo. Forma final e sinais iguais |
 
-Na rota, o encontro ocorreu aos 5,35 s com velocidade de queda de 92,01 m/s. A pedra tinha 24,82 kJ de energia cinética relativa. O impulso foi de 94,59 N·s e o trabalho transferido foi de 7,47 kJ. No primeiro passo, a perda de sustentação foi de 169,5 N, o arrasto extra de 72,2 N e a vazão de ar de 3,93 m³/s. A evolução com a massa abaixo corresponde a lançamentos separados na mesma rota. A escala de abertura satura em 50 cm. A sobrecarga de choques maiores pode continuar elevando o dano.
+Na rota, o encontro ocorreu aos 5,35 s com velocidade de queda de 92,02 m/s. A pedra tinha 24,96 kJ de energia cinética relativa. O impulso foi de 94,59 N·s e o trabalho transferido foi de 7,47 kJ. No primeiro passo, a perda de sustentação foi de 169,3 N, o arrasto extra de 72,2 N e a vazão de ar de 3,93 m³/s. A evolução com a massa abaixo corresponde a lançamentos separados na mesma rota. A escala de abertura satura em 50 cm. A sobrecarga de choques maiores pode continuar elevando o dano.
 
 | Massa da pedra (kg) | Velocidade (m/s) | Diâmetro da abertura (cm) |
 |---:|---:|---:|
-| 0,2 | 53,79 | 0 |
-| 0,5 | 62,67 | 0 |
-| 1 | 70,35 | 14,2 |
-| 2 | 78,97 | 26,2 |
+| 0,2 | 53,80 | 0 |
+| 0,5 | 62,68 | 0 |
+| 1 | 70,36 | 14,2 |
+| 2 | 78,98 | 26,2 |
 | 3 | 84,50 | 35,7 |
-| 4 | 88,65 | 43,8 |
-| 5 | 92,01 | 50,0 |
+| 4 | 88,66 | 43,8 |
+| 5 | 92,02 | 50,0 |
 | 6 | 94,86 | 50,0 |
 | 8 | 99,52 | 50,0 |
 
-O piloto de teste usa decisões a 10 Hz e 127 posições do analógico por lado. As 12 tentativas com atrasos de resposta entre zero e 10 s completaram o pouso na pista. Sem reação, houve acidente. A série mede a margem de recuperação de uma lei de controle fixa e não permite inferir taxas de êxito de jogadores.
+O piloto de teste usa decisões a 10 Hz e 127 posições do analógico por lado. As 12 tentativas com atrasos de resposta entre zero e 10 s completaram o pouso na pista. Com atraso de 0,75 s, a descida no toque foi de 358,6 pés/min e a missão terminou aos 111,66 s com o avião 2,45 m à esquerda do eixo. Este voo pode ser repetido em **Voos salvos → Pedra no céu**. Sem reação, houve acidente. A série mede a margem de recuperação de uma lei de controle fixa e não permite inferir taxas de êxito de jogadores.
