@@ -1,10 +1,10 @@
 <# Run a reproducible off-screen GPU benchmark from Windows PowerShell.
    .\tools\bench.ps1 -Mode Forest -Repeat 3
-   .\tools\bench.ps1 -Executable .\build\SerraDoVento.exe -Repeat 3
+   .\tools\bench.ps1 -Executable .\build\windows\SerraDoVento.exe -Repeat 3
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Game', 'Forest', 'Terrain', 'Cells')]
+    [ValidateSet('Game', 'Forest', 'Terrain', 'Cells', 'Trace')]
     [string]$Mode = 'Game',
     [string]$Executable,
     [ValidatePattern('^[1-9][0-9]*x[1-9][0-9]*$')]
@@ -14,10 +14,16 @@ param(
     [ValidateRange(0, 300)][int]$Warmup = 10,
     [ValidateRange(1, 300)][int]$Seconds = 12,
     [ValidateRange(-1, 15)][int]$GpuIndex = -1,
-    [switch]$NoGroundShade
+    [switch]$NoGroundShade,
+    [switch]$FarRoute,
+    [switch]$NoEffects,
+    [switch]$NoDamageView
 )
 
 $ErrorActionPreference = 'Stop'
+if ($NoGroundShade -and $Mode -ne 'Forest') { throw '-NoGroundShade requires -Mode Forest.' }
+if ($FarRoute -and $Mode -notin 'Forest', 'Terrain') { throw '-FarRoute requires -Mode Forest or Terrain.' }
+if (($NoEffects -or $NoDamageView) -and $Mode -ne 'Trace') { throw '-NoEffects and -NoDamageView require -Mode Trace.' }
 $root = Split-Path -Parent $PSScriptRoot
 if ($Executable) {
     if ($Mode -ne 'Game') { throw 'The exported executable supports Game mode only.' }
@@ -35,16 +41,22 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
         '--disable-vsync', '--max-fps', '0', '--audio-driver', 'Dummy', '--log-file', ('"{0}"' -f $log))
     if (!$Executable) { $engineArgs += @('--path', 'game') }
     if ($GpuIndex -ge 0) { $engineArgs += @('--gpu-index', $GpuIndex) }
-    $options = @('--benchmark', "--bench-warmup=$Warmup", "--bench-seconds=$Seconds",
+    $options = @('--test', '--benchmark', "--bench-warmup=$Warmup", "--bench-seconds=$Seconds",
         "--quality=$Quality", ('"--bench-output={0}"' -f $report))
     if ($Mode -in 'Forest', 'Terrain') {
         $engineArgs += @('--script', 'res://tests/perf_forest.gd')
         if ($Mode -eq 'Terrain') { $options += '--without-trees' }
         if ($NoGroundShade) { $options += '--without-shade' }
+        if ($FarRoute) { $options += '--far-route' }
     }
     if ($Mode -eq 'Cells') {
         $engineArgs += @('--script', 'res://tests/perf_multimesh.gd')
         if ($iteration % 2 -eq 0) { $options += '--reverse' }
+    }
+    if ($Mode -eq 'Trace') {
+        $engineArgs += @('--script', 'res://tests/perf_impact.gd')
+        if ($NoEffects) { $options += '--without-effects' }
+        if ($NoDamageView) { $options += '--without-damage-view' }
     }
     $arguments = $engineArgs + '--' + $options
     Write-Host "Running $Mode ($iteration/$Repeat) at $Resolution"
@@ -64,6 +76,15 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
     if (!$data.rendered -or !$data.scripted -or $data.total.draw_calls.max -le 0) {
         throw "No scripted GPU frames in $report"
     }
+    if (($data.window_px -join 'x') -ne $Resolution) {
+        throw "Requested $Resolution, got $($data.window_px -join 'x'). Check $report"
+    }
+    if ($Mode -ne 'Cells' -and $data.context.quality -ne $Quality) {
+        throw "Requested quality $Quality, got $($data.context.quality). Check $report"
+    }
+    if ($Mode -in 'Game', 'Trace' -and $Seconds -ge 4 -and (!$data.phases.impact.events.damage -or !$data.phases.impact.events.crash)) {
+        throw "The impact route ended without the expected damage and crash. Check $report"
+    }
     Write-Host "$($data.gpu) / $($data.renderer) / $($data.driver) / $($data.build)"
     foreach ($phase in $data.phases.PSObject.Properties) {
         $v = $phase.Value
@@ -78,6 +99,9 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
             CPU95 = $v.render_cpu_ms.p95
             Physics95 = $v.physics_step_ms.p95
             Over50ms = $v.over_50_ms
+            Slowest = [Math]::Round($v.frame_ms.max, 2)
+            DrawCompilations = $v.pipeline_compilations.draw
+            SurfaceCompilations = $v.pipeline_compilations.surface
             DrawCalls = [Math]::Round($v.draw_calls.mean)
             Primitives = [Math]::Round($v.primitives.mean)
             VideoMiB = [Math]::Round($v.peak_video_mib)

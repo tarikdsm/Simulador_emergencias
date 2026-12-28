@@ -14,9 +14,12 @@ class Scene extends Node3D:
 	var shade := true
 	var quality := 1
 	var output := "user://"
+	var distant_route := false
 
 	func _ready() -> void:
 		for arg in OS.get_cmdline_user_args():
+			if arg == "--far-route":
+				distant_route = true
 			if arg.begins_with("--out="):
 				output = arg.trim_prefix("--out=")
 			if arg.begins_with("--quality="):
@@ -29,6 +32,7 @@ class Scene extends Node3D:
 		terrain.build(env)
 		if trees:
 			forest = Forest.new()
+			forest.sun = terrain.sun
 			forest.ground_shade = shade
 			add_child(forest)
 			var started := Time.get_ticks_usec()
@@ -43,6 +47,10 @@ class Scene extends Node3D:
 		camera.current = true
 		if "--levels" in OS.get_cmdline_user_args():
 			_review_levels()
+		elif "--coverage" in OS.get_cmdline_user_args():
+			_review_coverage()
+		elif "--transition" in OS.get_cmdline_user_args():
+			_review_transition()
 		elif "--inspect" in OS.get_cmdline_user_args():
 			_review()
 		else:
@@ -52,7 +60,11 @@ class Scene extends Node3D:
 				"ground_shade": trees and shade, "scene": "forest"}
 			runner.warmup_seconds = 4.0
 			runner.phase_seconds = 6.0
-			runner.phases = [&"valley", &"woodland", &"overhead", &"ridge"]
+			if distant_route:
+				runner.phases = [&"river", &"valley_far", &"woodland"]
+				runner.context.route = "river_valley"
+			else:
+				runner.phases = [&"valley", &"woodland", &"overhead", &"ridge"]
 			add_child(runner)
 
 	func _view(eye: Vector3, target: Vector3) -> void:
@@ -64,7 +76,12 @@ class Scene extends Node3D:
 	func benchmark_frame(phase: StringName, progress: float) -> void:
 		var z := -200.0 - progress * 600.0
 		var ground := env.ground(1728, z)
+		camera.fov = 50. if phase in [&"river", &"valley_far"] else 59.
 		match phase:
+			&"river":
+				_view(Vector3(-600,214,1690) + progress * Vector3(-241,-28,-291), Vector3(-1270,-65,882))
+			&"valley_far":
+				_view(Vector3(0,391,4325) + progress * Vector3(0,-50,-600), Vector3(0,-618,0))
 			&"valley":
 				_view(Vector3(65, 208 - 68 * progress, 2370 - 620 * progress), Vector3(0, 53, -920))
 			&"woodland":
@@ -74,6 +91,44 @@ class Scene extends Node3D:
 				_view(Vector3(1728, ground + 345, z), Vector3(1728, ground, z - 44))
 			&"ridge":
 				_view(Vector3(1280, 660, -1160 + z), Vector3(-2200, -100, -3440))
+
+	func _review_coverage() -> void:
+		for phase in [&"river", &"valley_far", &"woodland", &"overhead"]:
+			benchmark_frame(phase, 0.0)
+			forest.visible = true
+			await _save(phase)
+			forest.visible = false
+			await _save(phase + "_bare")
+		forest.visible = true
+		# Fixed camera, tree heights and terrain. Isolate the LOD change.
+		camera.fov = 15.
+		var focus := Vector3(1728, env.ground(1728, -480) + 9, -480)
+		var eye := focus + Vector3(96, 127, 510)
+		camera.look_at_from_position(eye, focus)
+		terrain.update_view(eye, 1)
+		for setting in [2, 0]:
+			forest.update_view(eye, setting)
+			forest._shade.set_shader_parameter("shadow_limit", 430.0)
+			await _save("canopy_%d" % setting)
+		forest.visible = false
+		await _save("canopy_bare")
+		get_tree().quit()
+
+	func _review_transition() -> void:
+		# Move only the swap boundary to separate LOD popping from parallax.
+		camera.fov = 15.
+		var focus := Vector3(1728, env.ground(1728, -480) + 9, -480)
+		var eye := focus + Vector3(96, 127, 510)
+		_view(eye, focus)
+		forest.update_view(eye, 2)
+		forest._shade.set_shader_parameter("shadow_limit", 430.0)
+		for i in 25:
+			var boundary := 480. + 8. * i
+			for material in forest._materials:
+				material.set_shader_parameter("ranges", Vector2(145., boundary))
+			forest._distant.set_shader_parameter("begin_distance", boundary)
+			await _save("swap_%02d" % i)
+		get_tree().quit()
 
 	func _review() -> void:
 		for phase in [&"valley", &"woodland", &"overhead", &"ridge"]:

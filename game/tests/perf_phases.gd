@@ -30,6 +30,7 @@ func _run() -> void:
 		var first_damage := -1.0
 		var crash := -1.0
 		var damaged := {}
+		var struck_pole := false
 		var minimum := flight.agl_m
 		for tick in 12 * HZ:
 			game._physics_process(1.0 / HZ)
@@ -37,6 +38,8 @@ func _run() -> void:
 			for event in flight.events:
 				if event.type in [&"damage", &"detach"]:
 					damaged[event.part] = event.kind
+					if event.part == &"wing_l" and event.kind == &"pole":
+						struck_pole = true
 					if first_damage < 0.0:
 						first_damage = flight.time_s
 				if event.type == &"crash" and crash < 0.0:
@@ -44,7 +47,7 @@ func _run() -> void:
 		print("PHASE %s start=%s end=%s min_agl=%.2f damage_s=%.3f crash_s=%.3f impacts=%s" %
 			[phase, start, flight.position, minimum, first_damage, crash, damaged])
 		if (not flight.position.is_finite() or game.camera.cockpit != (phase == &"cockpit")
-				or (phase == &"impact" and (damaged.is_empty() or crash < 0))
+				or (phase == &"impact" and (not struck_pole or crash < 0 or not flight.detached.wing_l))
 				or (phase != &"impact" and flight.crashed)):
 			failures += 1
 			printerr("Unexpected outcome ", phase)

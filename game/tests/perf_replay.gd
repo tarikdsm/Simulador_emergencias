@@ -73,8 +73,11 @@ func _replay(scenario: StringName, fps: int, quality: int) -> Array:
 			for event in flight.events:
 				if event.kind == &"tree":
 					tree_contact = true
+			var flex := {}
+			for part in flight.flex:
+				flex[part] = flight.flex[part].duplicate()
 			states.append([flight.position, flight.velocity, flight.basis, flight.omega,
-				flight.fuel_l, flight.damage.duplicate(), flight.detached.duplicate(),
+				flight.fuel_l, flight.damage.duplicate(), flight.detached.duplicate(), flex,
 				flight.events.duplicate(true)])
 			tick += 1
 		if frame == fps or frame == 3 * fps:

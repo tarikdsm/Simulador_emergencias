@@ -156,7 +156,7 @@ func _random_cases() -> void:
 
 func _compare_cells() -> void:
 	var baseline := -1
-	for size in [8, 16, 24, 32, 64, 128]:
+	for size in [8, 12, 16, 24, 32, 64, 128]:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = TEST_SEED
 		var grid := Grid.new(size)

@@ -13,6 +13,7 @@ var failed := false
 func _init() -> void:
 	var forest := Forest.new()
 	forest.build(env)
+	_check_trunks(forest.tree_count)
 	forest.free()
 	var radius := 0.0
 	for shape in Contacts.SHELL:
@@ -25,6 +26,22 @@ func _init() -> void:
 			failed = true
 			printerr("Unexpected contacts at ", altitude, " m")
 	quit(1 if failed else 0)
+
+
+## Check every source location, independently of the render batches.
+## The actual collision index must contain a solid trunk at half height.
+func _check_trunks(count: int) -> void:
+	var trees := FileAccess.get_file_as_bytes("res://art/terrain/trees.bin").to_vector4_array()
+	var missing := 0
+	for tree in trees:
+		var p := Vector3(tree.x, env.ground(tree.x, tree.y) + .5 * tree.z, tree.y)
+		var hit := env.sweep(p, p, .0)
+		if hit.get("kind") != &"tree" or hit.get("t") != 0.0:
+			missing += 1
+	print("TRUNKS source=%d rendered=%d missing=%d" % [trees.size(), count, missing])
+	if trees.size() != 110000 or count != trees.size() or missing != 0:
+		failed = true
+		printerr("Unexpected forest collision index")
 
 
 func _run(altitude: float, radius: float, filtered: bool) -> PackedInt32Array:
