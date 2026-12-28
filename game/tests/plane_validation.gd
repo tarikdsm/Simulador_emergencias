@@ -6,6 +6,7 @@ extends SceneTree
 const Trainer := preload("res://aircraft/trainer.gd")
 const Flight := preload("res://sim/flight.gd")
 const Bench := preload("res://tests/sim_env.gd")
+const Obstacles := preload("res://world/obstacles.gd")
 const DT := 1.0 / 120.0
 var errors := PackedStringArray()
 var checks := 0
@@ -36,6 +37,55 @@ func _angle(key: String, degrees: float) -> void:
 func _bounds(key: String) -> AABB:
 	var piece: MeshInstance3D = plane.parts[key]
 	return plane.global_transform.affine_inverse() * piece.global_transform * piece.get_aabb()
+
+
+func _obstructs(key: StringName, start: Vector3, end: Vector3) -> bool:
+	var piece: MeshInstance3D = plane.parts[key]
+	var local := piece.global_transform.affine_inverse() * plane.global_transform
+	var a := local * start
+	var b := local * end
+	var face := piece.mesh.get_faces()
+	for i in range(0,face.size(),3):
+		var point = Geometry3D.segment_intersects_triangle(a,b,face[i],face[i+1],face[i+2])
+		if point != null:
+			return true
+	return false
+
+
+func _sightline() -> void:
+	# O piloto está 400 m acima da pista e a 3,8 km da cabeceira.
+	f.reset(Vector3(0.,400.,4400.),70.)
+	var eye := plane.eye()
+	var to_runway := f.basis.inverse() * (Vector3(0.,0.,600.) - f.position)
+	for id in [&"engine",&"panel",&"fuselage"]:
+		_check(not _obstructs(id,eye.origin,eye.origin + eye.origin.direction_to(to_runway)*3.),
+				"Linha de visão a 70 nós obstruída por " + id)
+	var tangent := tan(deg_to_rad(Trainer.FOV * .5))
+	for id in [&"indicated",&"bank_index",&"altitude",&"turn",&"compass",&"vertical",
+			&"tach",&"fuel_quantity",&"bus",&"flow"]:
+		var point: Vector3 = eye.affine_inverse() * plane.to_local(plane.parts[id].global_position)
+		var half_height := -point.z * tangent
+		_check(absf(point.y) < half_height and absf(point.x) < half_height*16./9., "Mostrador fora da vista " + id)
+
+
+func _beam_contact() -> void:
+	plane.reset()
+	env.obstacles = Obstacles.new()
+	env.obstacles.add_tree(Vector3(-5.,0.,-10.),16.,.14)
+	f.reset(Vector3.UP * 7.,105.)
+	for i in 32:
+		f.step(DT,{})
+		plane.global_transform = Transform3D(f.basis,f.position)
+		plane.sync(f,DT,false)
+	_check(f.detached.wing_l and not f.detached.wing_r, "Impacto assimétrico")
+	_check(f.flex.wing_l[4].z > 0., "Recuo da ponta atingida")
+	for key in [&"wing_l",&"aileron_l",&"flap_l"]:
+		var node: MeshInstance3D = plane.parts[key]
+		for index in 5:
+			var sample: Vector4 = node.get_instance_shader_parameter(plane._damage.STATIONS[index])
+			_check(sample.is_equal_approx(f.flex.wing_l[index]), "Viga após a ruptura %s estação %d" % [key,index])
+	env.obstacles = null
+	plane.reset()
 
 
 func _geometry() -> void:
@@ -83,7 +133,8 @@ func _gauges() -> void:
 	f.pitot_heat = false
 	plane.global_transform = Transform3D(f.basis,f.position)
 	plane.sync(f, DT, true)
-	_check(not p.Windows.visible and not p.blades.visible, "Cabine e disco em rotação")
+	_check(plane._finish.glass.get_shader_parameter("inside") and not p.blades.visible, "Cabine e disco em rotação")
+	_near(plane._finish.compass.uv1_offset.x,321./360.,.00001,"Bússola")
 	_check(not p.break_engine.visible, "Berço exposto prematuramente")
 	_angle("indicated", -97.04)
 	_angle("altitude", -45.)
@@ -97,8 +148,8 @@ func _gauges() -> void:
 	_angle("bus", -81.1125)
 	_angle("yoke_l", -29.93)
 	_angle("yoke_r", -29.93)
-	_near(plane._glass.get_shader_parameter("pitch"), 5.3, .00001, "Arfagem")
-	_near(plane._glass.get_shader_parameter("bank"), deg_to_rad(-42.), .00001, "Inclinação")
+	_near(plane._horizon.get_shader_parameter("pitch"), 5.3, .00001, "Arfagem")
+	_near(plane._horizon.get_shader_parameter("bank"), deg_to_rad(-42.), .00001, "Inclinação")
 	_check(p.aileron_r.rotation.x < 0. and p.aileron_l.rotation.x > 0., "Sinal dos ailerons")
 	_check(p.elevator.rotation.x > 0. and p.rudder.rotation.y > 0., "Profundor e leme")
 	_check(p.pedal_l_l.rotation.x < p.pedal_l_r.rotation.x, "Freio diferencial")
@@ -107,12 +158,18 @@ func _gauges() -> void:
 	f.volts = 0.
 	f.rpm = 0.
 	f.compression.gear_l = .104
+	f.flex.gear_l[0] = Vector4(-.07, .104, .056, 0.)
+	f.flex.wing_l[4] = Vector4(.028, .286, -.041, .13)
 	plane.sync(f, DT, false)
 	_angle("fuel_quantity", 126.)
 	_angle("flow", 126.)
 	_angle("bus", 126.)
-	_check(p.Windows.visible and p.blades.visible, "Vista de fora com motor parado")
+	_check(not plane._finish.glass.get_shader_parameter("inside") and p.blades.visible, "Vista de fora com motor parado")
 	_near(p.bogie_l.position.y, plane.rest.bogie_l.origin.y+.104,.0001,"Curso do trem")
+	_near(p.bogie_l.position.x, plane.rest.bogie_l.origin.x-.07,.0001,"Flecha lateral do trem")
+	_near(p.bogie_l.position.z, plane.rest.bogie_l.origin.z+.056,.0001,"Recuo do trem")
+	for id in [&"wing_l", &"aileron_l", &"flap_l"]:
+		_check(p[id].get_instance_shader_parameter(&"flex4") == f.flex.wing_l[4],"Torção em "+id)
 
 
 func _separation() -> void:
@@ -122,6 +179,7 @@ func _separation() -> void:
 	plane.global_transform = Transform3D(f.basis, f.position)
 	plane.sync(f, DT, false)
 	var p := plane.parts
+	var surface_original: Material = p.wing_l.get_surface_override_material(0)
 	var marks := {
 		&"wing_l":Vector3(-4.1,.88,-.52), &"wing_r":Vector3(5.,.89,.51),
 		&"engine":Vector3(.21,.0,-1.77), &"prop":Vector3(.0,-.92,-2.30),
@@ -133,7 +191,8 @@ func _separation() -> void:
 		f.strike(id, plane.global_transform * marks[id], .48, &"tree")
 	plane.sync(f, DT, false)
 	_check(plane._damage._fragments.is_empty(), "Amassado virou ruptura")
-	_check(p.wing_l.get_surface_override_material(0) is ShaderMaterial, "Material de impacto")
+	_check(p.wing_l.get_surface_override_material(0) == surface_original, "Reusou material no impacto")
+	_near(p.wing_l.get_instance_shader_parameter(&"strike").w, .48,.0001,"Intensidade")
 	_near(plane._damage._centres.wing_l.distance_to(marks.wing_l), 0., .0001, "Centro local")
 	for id in marks:
 		f.strike(id, plane.global_transform * marks[id], .69, &"tree")
@@ -160,7 +219,7 @@ func _separation() -> void:
 	for id in marks:
 		_check(not p[id].top_level and p[id].transform.is_equal_approx(plane.rest[id]), "Reset " + id)
 	_check(plane._damage._fragments.is_empty() and not p.break_wing_l.visible, "Sobras no reset")
-	_check(p.wing_l.get_surface_override_material(0) == null,"Pintura restaurada")
+	_check(p.wing_l.get_surface_override_material(0) == surface_original,"Pintura restaurada")
 	_check(not plane._lamps.wing_l.is_empty(),"Luzes da asa")
 	f.reset(Vector3.ZERO)
 	plane.global_transform = Transform3D(f.basis,f.position)
@@ -170,6 +229,8 @@ func _separation() -> void:
 func _run() -> void:
 	root.add_child(plane)
 	_geometry()
+	_sightline()
+	_beam_contact()
 	_gauges()
 	_separation()
 	for msg in errors:

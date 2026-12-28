@@ -9,7 +9,7 @@ var plane := Trainer.new()
 var camera := Camera3D.new()
 var floor_node := MeshInstance3D.new()
 var sun := DirectionalLight3D.new()
-var f
+var f: Flight
 
 
 func ground(_x: float, _z: float) -> float:
@@ -99,6 +99,7 @@ func _run() -> void:
 		"dent": [Vector3(-6.,3.7,-6.9),Vector3(-1.66,.07,.0),34.],
 		"break": [Vector3(-8.,5.1,-10.3),Vector3(0.,.0,.5),39.],
 		"debris": [Vector3(-10.,8.,-11.),Vector3(0.,0.,1.),46.],
+		"flex": [Vector3(-3.21,1.1,-10.2),Vector3(0,.0,.55),38.],
 	}
 	var args := OS.get_cmdline_user_args()
 	for label in views:
@@ -137,6 +138,15 @@ func _run() -> void:
 					[&"prop", Vector3(0.,-.914,-2.3)]]:
 				f.strike(strike[0], f.position + strike[1], level, &"dirt")
 			f.strike(&"fuselage", f.position + Vector3(-.47,-.14,.084), .65, &"dirt")
+		if label == "flex":
+			# Magnified displacements for inspecting the geometry of the joints.
+			f.flex.wing_l = PackedVector4Array([Vector4.ZERO,Vector4(0,.02,.02,.03),
+				Vector4(.06,.24,.09,.063),Vector4(.15,.68,.16,.104),Vector4(.24,1.14,.25,.19)])
+			f.flex.wing_r = PackedVector4Array([Vector4.ZERO,Vector4(0,-.02,.02,-.03),
+				Vector4(-.06,-.15,.09,-.063),Vector4(-.15,-.48,.16,-.104),Vector4(-.24,-.80,.25,-.19)])
+			f.flex.gear_l[0] = Vector4(-.25,.22,.31,0.)
+			f.flaps = 23.
+			f.aileron = .7
 		plane.reset()
 		plane.sync(f,1./60.,pilot)
 		if label in ["break","debris"]:

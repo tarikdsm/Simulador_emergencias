@@ -3,6 +3,7 @@ extends RefCounted
 ## Fragmento visual autônomo. A simulação de voo já retirou a massa e o
 ## contato desta peça, portanto o destroço nunca devolve forças ao avião.
 
+const Flight := preload("res://sim/flight.gd")
 const MAX_DT := 1.0 / 90.0
 var _part: Node3D
 var _centre := Vector3.ZERO
@@ -15,11 +16,10 @@ var _radius := .08
 var _inertia := 1.0
 var _drag := .012
 var _rest_time := 0.0
-var _age := 0.0
 var _sleeping := false
 
 
-func _init(id: StringName, node: Node3D, f) -> void:
+func _init(id: StringName, node: Node3D, f: Flight) -> void:
 	_part = node
 	var pose := node.global_transform
 	node.top_level = true
@@ -32,10 +32,22 @@ func _init(id: StringName, node: Node3D, f) -> void:
 			_probes = PackedVector3Array([
 				Vector3(-2.43 * sign_side, -.06, -.623),
 				Vector3(-2.43 * sign_side, -.07, .805),
+				Vector3(.09 * sign_side, -.02, -.54),
+				Vector3(.09 * sign_side, -.02, .77),
 				Vector3(2.49 * sign_side, .07, -.431),
 				Vector3(2.49 * sign_side, .07, .57),
 				Vector3(-2.38 * sign_side, -1.19, -.606),
 			])
+			# Freeze the tips and spar probes at the shape of the torn wing.
+			var curve: PackedVector4Array = f.flex[id]
+			for i in _probes.size():
+				var q := _probes[i]
+				var x := absf(2.91 * sign_side + q.x)
+				var t := clampf((x - .5) / 1.25, 0., 4.)
+				var k := mini(3, floori(t))
+				var bend := curve[k].lerp(curve[k+1], t-k)
+				var spar := Vector3(q.x, .778 + .029 * (x-.46) - .853, -.004)
+				_probes[i] = spar + (q-spar).rotated(Vector3.RIGHT, bend.w) + Vector3(bend.x,bend.y,bend.z)
 			_radius = .091
 			_inertia = 1.44
 			_drag = .039
@@ -70,7 +82,8 @@ func _init(id: StringName, node: Node3D, f) -> void:
 		_:
 			var nose := id == &"gear_n"
 			var axle := Vector3(0.,-.798,.145) if nose else Vector3(sign_side*.869,-.76,.161)
-			axle.y += float(f.compression[id])
+			var shift: Vector4 = f.flex[id][0]
+			axle += Vector3(shift.x, shift.y, shift.z)
 			_radius = .16 if nose else .19
 			_local_centre = axle * .77
 			_probes = PackedVector3Array([-_local_centre,
@@ -97,7 +110,6 @@ func advance(dt: float, terrain) -> void:
 
 
 func _step(h: float, terrain) -> void:
-	_age += h
 	_velocity.y -= 9.80665 * h
 	_velocity *= 1. / (1. + _drag * _velocity.length() * h)
 	_spin *= exp(-.265 * h)

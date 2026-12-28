@@ -35,7 +35,7 @@ func _run() -> void:
 	scenery.build(env)
 	trees.build(env)
 	a.environment = env
-	for id in ["runway","final","glide","air","showcase","ground","test1","test2","test3"]:
+	for id in ["runway","final","glide","air","showcase","ground"]:
 		if not OS.get_cmdline_user_args().is_empty() and not id in OS.get_cmdline_user_args():
 			continue
 		var cabin: bool = id not in ["air", "showcase", "ground"]
@@ -60,14 +60,6 @@ func _run() -> void:
 			camera.position = f.position + Vector3(-8.,2.2,10.)
 			camera.look_at(f.position + Vector3(0.,.03,1.5))
 			camera.fov = 34.
-		if id.begins_with("test"):
-			var options := {
-				"test1":[.547,-.018,-15.],
-				"test2":[.566,-.097,-20.],
-				"test3":[.574,-.16,-23.]
-			}
-			var o: Array = options[id]
-			camera.global_transform = a.global_transform * Transform3D(Basis(Vector3.RIGHT,deg_to_rad(o[2])),Vector3(-.228,o[0],o[1]))
 		terrain.update_view(camera.position,1)
 		for tick in 12:
 			scenery.update_view(camera.position,1)

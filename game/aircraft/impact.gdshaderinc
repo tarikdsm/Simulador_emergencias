@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Only damaged surfaces use this shader. The parameters are local to each
-// mesh so control pivots and detached parts carry their scars with them.
-shader_type spatial;
-render_mode cull_disabled;
-
-uniform sampler2D paint : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
-uniform vec4 tone : source_color = vec4(1.0);
-uniform float roughness;
-uniform float metal;
-uniform bool vertex_tint;
+// A small local fold is superimposed on the displacement of the spar.
+// Values are local to the part and stay fixed after detachment.
 instance uniform vec4 strike;
 instance uniform vec4 dent;
 varying vec3 local;
@@ -31,8 +23,7 @@ float noise3(vec3 p) {
 	return mix(mix(a, b, t.y), mix(c, d, t.y), t.z);
 }
 
-void vertex() {
-	local = VERTEX - strike.xyz;
+float crumple(inout vec3 p, inout vec3 n) {
 	float d = length(local);
 	float reach = max(dent.w, 0.001);
 	float falloff = 1.0 - smoothstep(0.0, reach, d);
@@ -40,16 +31,13 @@ void vertex() {
 	// Crumple folds break up the smooth indentation of the metal skin.
 	float folds = sin(q.x + q.y * 0.5 + q.z * 1.2) * cos(q.y * 0.7 - q.x * 0.35);
 	float ripples = 0.103 * folds + 0.055 * sin(q.z * 2.5 - q.y);
-	crushed = falloff * strike.w;
-	VERTEX += dent.xyz * crushed * (1.0 + ripples);
-	NORMAL = normalize(NORMAL + crushed * (0.48 * local / reach + folds * vec3(.16, .32, .24)));
+	float gain = falloff * strike.w;
+	p += dent.xyz * gain * (1.0 + ripples);
+	n = normalize(n + gain * (0.48 * local / reach + folds * vec3(.16, .32, .24)));
+	return gain;
 }
 
-void fragment() {
-	vec3 pigment = tone.rgb * texture(paint, UV).rgb;
-	if (vertex_tint) {
-		pigment *= COLOR.rgb;
-	}
+void scuff(inout vec3 pigment, inout float rough, inout float metallic) {
 	float chip = 0.0;
 	float bare = 0.0;
 	if (crushed > .02) {
@@ -62,7 +50,6 @@ void fragment() {
 		pigment = mix(pigment, vec3(.052, .051, .048) + .106 * burr, chip);
 		pigment = mix(pigment, vec3(.38, .36, .33), bare);
 	}
-	ALBEDO = pigment;
-	ROUGHNESS = mix(roughness, .77 - .27 * bare, chip);
-	METALLIC = mix(metal, .47, chip);
+	rough = mix(rough, .77 - .27 * bare, chip);
+	metallic = mix(metallic, .47, chip);
 }

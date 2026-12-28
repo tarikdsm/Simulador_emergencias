@@ -3,6 +3,7 @@ extends Node2D
 ## Um atlas dinâmico de 640 x 800 alimenta três visores na pilha central.
 ## A carta mantém o norte para cima. Posições e direções usam os eixos do jogo.
 
+const Flight := preload("res://sim/flight.gd")
 const FONT := preload("res://art/fonts/BarlowCondensed-SemiBold.ttf")
 const Region := preload("res://world/region.gd")
 const LAND := preload("res://art/terrain/albedo.png")
@@ -14,13 +15,14 @@ const RED := Color("ff6240")
 const DARK := Color("0a141b")
 const CENTRE := Vector2(320, 271)
 const SIZE := Vector2i(640, 800)
+const STRIPS := [[Region.AIRFIELD, 600.], [Region.AUX_WEST, 440.], [Region.AUX_EAST, 385.]]
 
-var _flight
+var _flight: Flight
 var _cooldown := 0.0
 var _in_cabin := false
 
 
-func sync(f, dt: float, cockpit: bool) -> void:
+func sync(f: Flight, dt: float, cockpit: bool) -> void:
 	_cooldown -= dt
 	var changed: bool = _in_cabin != cockpit or _flight != f
 	_in_cabin = cockpit
@@ -43,7 +45,11 @@ func _label(x: float, y: float, text: String, height: int, tint: Color) -> void:
 
 func _chart() -> void:
 	var here := Vector2(_flight.position.x, _flight.position.z)
-	var scale_factor := 0.185 if here.length() < 1300.0 else 0.086
+	var nearest := INF
+	for strip in STRIPS:
+		nearest = minf(nearest, here.distance_to(strip[0]))
+	# Keep the closest landing area on-screen, including at the 4.4 km spawn.
+	var scale_factor := clampf(162.0 / (nearest + 470.), .006, .185)
 	var size := LAND.get_size()
 	var scale_to_texel := size / (2.0 * Region.HALF)
 	var src := Rect2((here + Vector2.ONE * Region.HALF - CENTRE / scale_factor) * scale_to_texel,
@@ -51,7 +57,7 @@ func _chart() -> void:
 	draw_texture_rect_region(LAND, Rect2(0, 0, 640, 480), src, Color("80a3ad"))
 	for r in [1000., 2000., 3000.]:
 		draw_arc(CENTRE, r * scale_factor, 0., TAU, 80, Color(0.61, 0.86, 0.89, 0.5), 3.0, true)
-	for strip in [[Region.AIRFIELD, 600.], [Region.AUX_WEST, 440.], [Region.AUX_EAST, 420.]]:
+	for strip in STRIPS:
 		var offset: Vector2 = strip[0] - here
 		var p := CENTRE + offset * scale_factor
 		var length: float = strip[1] * scale_factor
@@ -59,8 +65,9 @@ func _chart() -> void:
 		draw_dashed_line(p - Vector2(0, 440), p + Vector2(0, 440), color, 3., 15.)
 		draw_line(p - Vector2(0, length), p + Vector2(0, length), DARK, 25.)
 		draw_line(p - Vector2(0, length), p + Vector2(0, length), color, 14.)
-		if absf(offset.x) > 50.0:
-			draw_circle(p, length + 13., color, false, 3., true)
+		if offset.length() * scale_factor > 61.0:
+			var tag := "36" if strip[0] == Region.AIRFIELD else ("T" if strip[0] == Region.AUX_WEST else "G")
+			_label(p.x+45, p.y+14, tag, 42, color)
 	var heading := deg_to_rad(_flight.heading_deg)
 	var track := Vector2(_flight.velocity.x, _flight.velocity.z)
 	draw_line(CENTRE, CENTRE + track.limit_length(90.) * 1.9, Color("ff7ce7"), 6., true)

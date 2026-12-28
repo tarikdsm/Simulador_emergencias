@@ -2,10 +2,12 @@
 extends Node3D
 ## Apresentação do PT-SDV. A transformação do CG pertence à simulação.
 
+const Flight := preload("res://sim/flight.gd")
 const MODEL := preload("res://art/plane/pt_sdv.glb")
 const Avionics := preload("res://aircraft/avionics.gd")
 const Damage := preload("res://aircraft/damage.gd")
-const FOV := 60.0
+const Finish := preload("res://aircraft/finish.gd")
+const FOV := 61.5
 const EYE := Vector3(-0.254, 0.572, -0.122)
 
 var environment
@@ -13,7 +15,8 @@ var parts := {}
 var rest := {}
 var _prop_angle := 0.0
 var _wheel_speed := Vector3.ZERO
-var _glass := ShaderMaterial.new()
+var _horizon := ShaderMaterial.new()
+var _finish := Finish.new()
 var _prop_disc := MeshInstance3D.new()
 var _prop_shader := ShaderMaterial.new()
 var _instruments: Avionics
@@ -28,6 +31,7 @@ func _ready() -> void:
 	for node in model.find_children("*", "Node3D", true, false):
 		parts[node.name] = node
 		rest[node.name] = node.transform
+	_finish.apply(parts)
 	_install_displays()
 	_install_prop_disc()
 	_install_lights()
@@ -42,7 +46,7 @@ func _install_lights() -> void:
 			var original: StandardMaterial3D = node.mesh.surface_get_material(i)
 			if not original.emission_enabled:
 				continue
-			var lamp: StandardMaterial3D = original.duplicate()
+			var lamp := _finish.lamp(original)
 			node.set_surface_override_material(i, lamp)
 			_lamps[id][original.resource_name] = lamp
 	parts.wing_l.add_child(_headlight)
@@ -56,7 +60,7 @@ func _install_lights() -> void:
 	_headlight.visible = false
 
 
-func _lights(f) -> void:
+func _lights(f: Flight) -> void:
 	var on: bool = f.volts > 0.
 	var tick := fposmod(f.time_s, 1.19)
 	var burst := tick < .05 or (tick > .15 and tick < .195)
@@ -73,13 +77,13 @@ func _lights(f) -> void:
 					energy = beacon
 				"Taxi":
 					energy = 2.5 if id == &"wing_l" else .54
-			_lamps[id][lamp_name].emission_energy_multiplier = energy if powered else 0.
+			_lamps[id][lamp_name].set_shader_parameter(&"glow", energy if powered else 0.)
 	_headlight.visible = on and not f.detached.wing_l and f.agl_m < 46.
 
 
 func _install_displays() -> void:
-	_glass.shader = preload("res://aircraft/horizon.gdshader")
-	_glass.set_shader_parameter("card", preload("res://art/plane/attitude.png"))
+	_horizon.shader = preload("res://aircraft/horizon.gdshader")
+	_horizon.set_shader_parameter("card", preload("res://art/plane/attitude.png"))
 	var screen := StandardMaterial3D.new()
 	if DisplayServer.get_name() != "headless":
 		var viewport := SubViewport.new()
@@ -97,7 +101,7 @@ func _install_displays() -> void:
 		var original: Material = panel.mesh.surface_get_material(i)
 		match original.resource_name:
 			"Horizon":
-				panel.set_surface_override_material(i, _glass)
+				panel.set_surface_override_material(i, _horizon)
 			"Avionics":
 				if _instruments:
 					panel.set_surface_override_material(i, screen)
@@ -134,13 +138,15 @@ func reset() -> void:
 		parts[id].transform = rest[id]
 		if String(id).begins_with("break_"):
 			parts[id].visible = false
+	if not parts.is_empty():
+		_damage.bind(parts,rest)
 
 
-func _panel(f, dt: float, cockpit: bool) -> void:
+func _panel(f: Flight, dt: float, cockpit: bool) -> void:
 	if _instruments:
 		_instruments.sync(f, dt, cockpit)
-	_glass.set_shader_parameter("bank", deg_to_rad(f.bank_deg))
-	_glass.set_shader_parameter("pitch", f.pitch_deg)
+	_horizon.set_shader_parameter("bank", deg_to_rad(f.bank_deg))
+	_horizon.set_shader_parameter("pitch", f.pitch_deg)
 	parts.bank_index.rotation.z = deg_to_rad(f.bank_deg)
 	parts.indicated.rotation.z = deg_to_rad(24. - 1.78 * clampf(f.ias_kt, 0., 180.))
 	parts.altitude.rotation.z = -TAU * fposmod(f.alt_ft / 1000., 1.)
@@ -176,8 +182,8 @@ func _panel(f, dt: float, cockpit: bool) -> void:
 		parts[id].rotation.x = -.38
 
 
-func sync(f, dt: float, cockpit: bool) -> void:
-	parts.Windows.visible = not cockpit
+func sync(f: Flight, dt: float, cockpit: bool) -> void:
+	_finish.sync(f,cockpit)
 	_panel(f, dt, cockpit)
 	_lights(f)
 	if not f.detached.tail:
@@ -195,17 +201,20 @@ func sync(f, dt: float, cockpit: bool) -> void:
 			deg_to_rad(-s * f.aileron * (20. if s*f.aileron > 0. else 15.)))
 	for i in 3:
 		var side: String = ["l","r","n"][i]
-		if f.detached["gear_" + side]:
-			continue
 		var bogie: Node3D = parts["bogie_" + side]
 		var spring: Node3D = parts["spring_" + side]
 		var wheel: Node3D = parts["wheel_" + side]
-		var travel: float = f.compression["gear_" + side]
-		bogie.position.y = rest[bogie.name].origin.y + travel
-		spring.scale.y = 1. + travel / rest[bogie.name].origin.y
+		var axle: Vector4 = f.flex["gear_" + side][0]
+		var travel := Vector3(axle.x, axle.y, axle.z)
+		bogie.position = rest[bogie.name].origin + travel
+		# The fixed end stays on its original socket. The other end follows
+		# the axle in all three directions, including lateral collapse.
+		spring.basis = Basis(Vector3.RIGHT, Vector3.UP + travel / rest[bogie.name].origin.y, Vector3.BACK)
+		if f.detached["gear_" + side]:
+			continue
 		if i == 2:
 			bogie.rotation.y = deg_to_rad(-10. * f.rudder)
-		if f.on_ground and travel > -.025:
+		if f.on_ground and travel.y > -.025:
 			_wheel_speed[i] = f.velocity.dot(-f.basis.z) / (.165 if i == 2 else .203)
 		else:
 			_wheel_speed[i] = move_toward(_wheel_speed[i], 0., dt * 13.)
@@ -219,7 +228,7 @@ func sync(f, dt: float, cockpit: bool) -> void:
 	_damage.sync(f, dt, parts, rest, environment if environment else f.env)
 
 
-func _spin(f, dt: float, cockpit: bool) -> void:
+func _spin(f: Flight, dt: float, cockpit: bool) -> void:
 	_prop_angle = fposmod(_prop_angle - dt * TAU * f.rpm / 60., TAU)
 	parts.prop.rotation.z = _prop_angle
 	var blur := smoothstep(220., 550., f.rpm)
