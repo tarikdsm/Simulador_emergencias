@@ -15,6 +15,7 @@ const INK := Color("0a1a21")
 const MINT := Color("8bd8c4")
 const HOME := ["Voo livre","Missões","Cenários","Controles","Configurações","Sair"]
 const Editor = preload("res://ui/scenario_editor.gd")
+var stone := preload("res://ui/meteor_panel.gd").new()
 const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Rever voo","Reiniciar","Configurações","Menu inicial"]
 const OPTIONS := ["Assistência de voo","Ajustar controle","Câmera inicial","HUD externo","Qualidade gráfica",
 		"Tela cheia","Sincronização vertical","Volume","Créditos","Voltar"]
@@ -95,6 +96,7 @@ func show_page(page: String, index := 0, remember := true) -> void:
 
 func back() -> void:
 	if screen == "home": return
+	if screen == "stone": stone.close()
 	if screen == "pause": app.resume()
 	elif not history.is_empty():
 		var last: Array = history.pop_back()
@@ -111,6 +113,7 @@ func _count() -> int:
 		"missions": return Sortie.MISSION.size()-1
 		"cases": return Sortie.Cases.SLOT_COUNT+Sortie.Cases.REPORTS.size()
 		"editor": return Editor.ROWS.size()
+		"stone": return stone.NAMES.size()
 		"free": return CONFIG.size()
 	return 1
 
@@ -134,6 +137,7 @@ func _nav(x: int,y: int) -> void:
 
 
 func _change(d: int) -> void:
+	if screen == "stone": stone.change(cursor,d)
 	if screen == "editor": editor.change(self,d)
 	if screen == "free":
 		match cursor:
@@ -185,6 +189,7 @@ func accept() -> void:
 			else: _change(1)
 		"missions": app.depart(cursor+1)
 		"cases": editor.open(self)
+		"stone": stone.confirm(self)
 		"editor":
 			if cursor == Editor.ROWS.size()-1: editor.launch(self)
 			else: _change(1)
@@ -212,6 +217,7 @@ func handle(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_RIGHT: _nav(1,0)
 			JOY_BUTTON_A: accept()
 			JOY_BUTTON_B: back()
+			JOY_BUTTON_X: stone.open(self)
 			JOY_BUTTON_START:
 				if screen == "pause": app.resume()
 				elif screen == "free": app.depart(0)
@@ -231,6 +237,8 @@ func handle(event: InputEvent) -> void:
 				if not event.echo: accept()
 			KEY_F1:
 				if screen == "home": show_page("controls")
+			KEY_M:
+				if not event.echo: stone.open(self)
 			KEY_F5:
 				if screen == "free": app.depart(0)
 				elif screen == "editor": editor.launch(self)
@@ -248,12 +256,13 @@ func handle(event: InputEvent) -> void:
 				elif dx >= 181 and dx < 440 and screen not in ["home","report","credits","controls"]:
 					accept()
 				elif screen == "free" and dx>651 and dx<882: app.depart(0)
+				elif dx>898. and dx<1250.: stone.open(self)
 			else:
 				for i in hits.size():
 					if _enabled(i) and hits[i].has_point(event.position):
 						cursor = i
-						var fixed := (screen=="free" and i==9) or (screen=="editor" and i==13)
-						if screen in ["free","options","calibrate","editor"] and not fixed and event.position.x < hits[i].get_center().x:
+						var fixed := (screen=="free" and i==9) or (screen=="editor" and i==13) or (screen=="stone" and i>=3)
+						if screen in ["free","options","calibrate","editor","stone"] and not fixed and event.position.x < hits[i].get_center().x:
 							_change(-1)
 						else:
 							accept()
@@ -334,13 +343,16 @@ func _footer() -> void:
 	else:
 		_badge(15,y,"cross" if pad else "Enter")
 		_txt("Selecionar",51 if pad else 108,y+8,22,PAPER,SEMI)
-	if screen in ["free","options","calibrate","editor"]:
+	if screen in ["free","options","calibrate","editor","stone"]:
 		_arrow(468,y,-1.,PAPER)
 		_arrow(509,y,1.,PAPER)
 		_txt("Ajustar",530,y+8,22,PAPER,SEMI)
 		if screen == "free":
 			_badge(689.,y,"Options" if pad else "F5")
 			_txt("Voar",790 if pad else 755,y+8,22,PAPER,SEMI)
+		if stone.available(self):
+			_badge(917.,y,"Quadrado" if pad else "M")
+			_txt("Ajustar meteorito",1035. if pad else 972.,y+8.,22,GOLD,SEMI)
 	var info := Input.get_joy_name(pilot.pad) if pilot.pad >=0 else "Teclado e mouse"
 	_txt(info,right-left-450.,y+8,20,PAPER,REG,450,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_circle(Vector2(right+19.,top+y+1.),5.,MINT)
@@ -384,7 +396,7 @@ func _draw() -> void:
 		return
 	draw_texture_rect(shade if screen == "home" else section_shade, Rect2(Vector2.ZERO,size),false)
 	draw_texture_rect(sky_shade,Rect2(0.,0.,size.x,top+214.),false)
-	if screen in ["controls","credits","report","missions","calibrate","cases","editor"]:
+	if screen in ["controls","credits","report","missions","calibrate","cases","editor","stone"]:
 		draw_rect(Rect2(Vector2.ZERO,size), Color(INK,.59))
 	var lower := Rect2(0,top+937.,size.x,size.y-top-937.)
 	draw_rect(lower,Color(INK,.72))
@@ -395,6 +407,7 @@ func _draw() -> void:
 		"missions": _missions()
 		"cases": editor.library(self)
 		"editor": editor.editor(self)
+		"stone": stone.draw(self)
 		"free": _free_flight()
 		"options": _options()
 		"calibrate": _calibrate()

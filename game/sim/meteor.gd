@@ -9,6 +9,8 @@ const Aero := preload("res://sim/aero.gd")
 const DENSITY := 3450.
 const DRAG := .68
 const MASS := 5.
+const PRESET := {"mass":MASS,"span_cm":0,"chord_cm":0}
+const BOUNDS := {"mass":[.2,8.],"span_cm":[-25,25],"chord_cm":[-5,5]}
 const LEAD := .350
 enum { READY, FALLING, THROUGH, MISSED, LANDED }
 var phase := READY
@@ -31,6 +33,20 @@ var spent_j := 0.
 var impulse_ns := 0.
 var diameter := 0.
 var _a_by_m := 0.
+
+
+static func valid_preset(value: Variant) -> bool:
+	if not value is Dictionary or value.size()!=BOUNDS.size(): return false
+	for key in BOUNDS:
+		var n = value.get(key)
+		if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n): return false
+		if n<BOUNDS[key][0] or n>BOUNDS[key][1]: return false
+		if key!="mass" and int(n)!=n: return false
+	return true
+
+
+static func aim_shift(preset: Dictionary) -> Vector3:
+	return Vector3(-preset.span_cm*.01,0.,preset.chord_cm*.01)
 
 
 func reset() -> void:

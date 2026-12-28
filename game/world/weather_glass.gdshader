@@ -4,6 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never;
 
 uniform float clock;
 uniform float speed;
+uniform float intensity = 1.;
 uniform bool preparing = false;
 varying vec2 pane;
 varying float seal_distance;
@@ -53,6 +54,6 @@ void fragment() {
 	wet += bead(pane * 42. + 13., .30, .28) * .82;
 	wet += bead(pane * 89. - 17., .24, .04) * .51;
 	float coverage = min(.78, wet.x + wet.y);
-	ALPHA = coverage * smoothstep(.067, .108, seal_distance);
+	ALPHA = coverage * smoothstep(.067, .108, seal_distance) * sqrt(intensity);
 	ALBEDO = vec3(.68, .81, .94) * wet.y / max(coverage, .001);
 }

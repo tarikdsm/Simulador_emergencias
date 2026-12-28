@@ -143,24 +143,27 @@ func event(ev: Dictionary,f: Flight) -> void:
 	cooldown = .09
 
 
-func update(camera: View, f: Flight, env: Region,dt: float,flying: bool,front: bool) -> void:
+func update(camera: View, f: Flight, env: Region,dt: float,flying: bool,front: bool,local_rain := 0.) -> void:
 	if smoke == null: return
 	var live := 1.0 if flying else 0.0
 	elapsed += dt*live
 	cooldown = maxf(0.,cooldown-dt)
 	for p in [smoke,flames,dust,sparks,spray]: p.speed_scale = live
 	var storm := env.weather == 2 and not front
+	var wet := 1. if storm else (0. if front else local_rain)
 	rain.visible = storm
-	if is_instance_valid(_wet_window): _wet_window.visible = storm and camera.cockpit
+	if is_instance_valid(_wet_window):
+		_wet_window.visible = wet>.003 and camera.cockpit
+		if _wet_window.visible:
+			_beads.set_shader_parameter(&"clock",env.clock)
+			_beads.set_shader_parameter(&"speed",clampf(f.tas_kt/102.,0.,1.))
+			_beads.set_shader_parameter(&"intensity",wet)
 	if storm:
 		rain.global_position = camera.global_position
 		_drops.set_shader_parameter(&"clock", env.clock)
 		_drops.set_shader_parameter(&"cockpit", camera.cockpit)
 		_drops.set_shader_parameter(&"airflow", f.wind - f.velocity)
 		_drops.set_shader_parameter(&"drift", env.wind_offset + Vector3(5.7, 0., 2.6))
-		if camera.cockpit:
-			_beads.set_shader_parameter(&"clock", env.clock)
-			_beads.set_shader_parameter(&"speed", clampf(f.tas_kt / 102., 0., 1.))
 	var source := f.position+f.basis*Vector3(.02,.373,-1.67)
 	var burning: bool = not front and f.fire > .01 and not f.detached[&"engine"] and not f.in_water
 	var smoky: bool = not front and (burning or (f.damage[&"engine"]>.51 and not f.detached[&"engine"])) and not f.in_water

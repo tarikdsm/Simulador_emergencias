@@ -49,6 +49,7 @@ const EVENT_BY_MISSION := [&"",&"",&"empty",&"engine",&"pump",&"",&"fire",&"pito
 var f: Flight
 var meteor := Meteor.new()
 var meteor_mass := Meteor.MASS
+var free_stone := {}
 var cases := Cases.new(FAULTS)
 var env: Region
 var mission := 0
@@ -151,7 +152,9 @@ func _above(x: float,z: float, height: float, kt: float, dir: float) -> void:
 func trigger(fault: StringName) -> void:
 	if not fault in FAULTS: return
 	if fault==&"meteor":
-		if meteor.launch(f,meteor_mass): first_event = true
+		var preset: Dictionary = cases.active.get("meteor",{}) if mission==CASE else free_stone if mission==0 else {}
+		var offset := Meteor.aim_shift(preset) if not preset.is_empty() else Vector3.ZERO
+		if meteor.launch(f,preset.get("mass",meteor_mass),offset): first_event = true
 		return
 	if fault in [&"hail",&"microburst"]:
 		if not env.hazards.launch(f,fault): return

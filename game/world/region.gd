@@ -11,7 +11,7 @@ const AUX_EAST := Vector2(2120, -260)
 const Obstacles = preload("res://world/obstacles.gd")
 const Hazards := preload("res://sim/hazards.gd")
 
-var heights := FileAccess.get_file_as_bytes("res://art/terrain/height.bin").to_float32_array()
+var heights: PackedFloat32Array
 var obstacles := Obstacles.new(12.0)
 var hazards := Hazards.new()
 var weather := 0
@@ -21,7 +21,9 @@ var wind_offset := Vector3.ZERO
 var seed_phase := 0.0
 
 
-func _init() -> void:
+func _init(shared := PackedFloat32Array()) -> void:
+	# A what-if scenario may read the same terrain, keeping its own weather.
+	heights = FileAccess.get_file_as_bytes("res://art/terrain/height.bin").to_float32_array() if shared.is_empty() else shared
 	assert(heights.size() == SIDE * SIDE)
 
 

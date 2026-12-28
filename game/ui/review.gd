@@ -8,6 +8,7 @@ const INK := Color("091920")
 const DIM := Color("abd2d3")
 const SEMI := preload("res://art/fonts/Barlow-SemiBold.ttf")
 const TALL := preload("res://art/fonts/BarlowCondensed-SemiBold.ttf")
+const INSPECTION_RATE := .025
 
 var incidents: Array[Dictionary] = []
 var original_cockpit := false
@@ -25,6 +26,12 @@ var _contact := Vector3.ZERO
 var _impact_key := Rect2()
 var effective_rate := 1.
 var display_lag := 0.
+
+
+func crossing_rate(rec: Recorder) -> float:
+	# Sound starts before contact. Use the playback speed *at* the crossing
+	# to avoid firing a short cue at the beginning of the speed ramp.
+	return INSPECTION_RATE if inspecting and rec.rate==0 else rec.RATES[rec.rate]
 
 
 func open(game) -> void:
@@ -176,7 +183,7 @@ func update(dt: float,game) -> void:
 	# every recorded input, even at different monitor refresh rates.
 	if inspecting and rec.rate==0:
 		var distance := absf(float(rec.tick-impact_tick)+rec._advance)
-		effective_rate = lerpf(.025,rate,smoothstep(1.6,9.,distance))
+		effective_rate = lerpf(INSPECTION_RATE,rate,smoothstep(1.6,9.,distance))
 	rec.advance(dt*effective_rate/rate)
 	var step := float(rec.tick-from)/rec.HZ
 	display_lag = clampf(1.-rec._advance,0.,1.)*rec.DT if inspecting else 0.
@@ -214,7 +221,7 @@ func draw(m) -> void:
 	var error := ""
 	for ev in incidents:
 		if ev.t<=m.s.elapsed and m.s.elapsed-ev.t<6.: error = ev.what
-	m._txt(error,455,869,23,GOLD,SEMI,410.)
+	m._txt(error,507,869,23,GOLD,SEMI,386.)
 	var metrics := "%d kt     %d m AGL      %+.0f pés/min     %d%% potência" % [
 		roundi(f.ias_kt),roundi(f.agl_m),f.vsi_fpm,roundi(f.power*100.)]
 	if inspecting and rec.tick>=impact_tick:

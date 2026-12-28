@@ -2,6 +2,7 @@ extends RefCounted
 ## Os planos salvos contêm apenas dados. Condições especiais pertencem aos estudos internos.
 
 const VERSION := 1
+const Meteor := preload("res://sim/meteor.gd")
 const SLOT_COUNT := 4
 const EDITABLE_EVENTS := 3
 const DIRECTORY := "user://cenarios"
@@ -76,6 +77,7 @@ func path_for(slot: int) -> String:
 
 func valid(plan: Variant) -> bool:
 	if not plan is Dictionary: return false
+	if plan.has("meteor") and not Meteor.valid_preset(plan.meteor): return false
 	var bounds := {"version":[VERSION,VERSION],"origin":[0,PLACES.size()-1],"height":[75,2500],
 			"speed":[54,130],"heading":[0,359],"weather":[0,5],"wind":[-12,12],"fuel":[0,200.6]}
 	for field in bounds:

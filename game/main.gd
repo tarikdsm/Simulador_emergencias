@@ -35,10 +35,12 @@ var hud := HUD.new()
 var effects := Effects.new()
 var flock := preload("res://world/flock.gd").new()
 var meteor_fx := preload("res://world/meteor_fx.gd").new()
+var hazard_fx := preload("res://world/hazard_fx.gd").new()
 var _bench: Benchmark
 var _pose := Transform3D.IDENTITY
 var _display_clock := 0.0
 var _ready_for_flight := false
+var _last_ice := -1.
 var _has_result := false
 var _test_phase := &""
 var _intro_center := Vector3(-910.,410.,-2220.)
@@ -79,6 +81,8 @@ func _ready() -> void:
 	effects.bind_windows(plane.parts.Windows)
 	add_child(flock)
 	add_child(meteor_fx)
+	add_child(hazard_fx)
+	hazard_fx.bind(plane,landscape)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	ui.add_child(hud)
@@ -136,6 +140,7 @@ func home() -> void:
 	controls.clear()
 	sound.reset()
 	menu.show_page("home")
+	region.hazards.reset()
 	region.select_sky(0)
 	region.clock = 0.
 	region.wind_offset = Vector3.ZERO
@@ -162,6 +167,7 @@ func _showcase(dt: float) -> void:
 
 
 func depart(id: int, repeat := false) -> void:
+	_last_ice = -1.
 	if not repeat and not _automated: sortie.random_seed = randi()
 	sound.reset()
 	sortie.begin(id)
@@ -228,6 +234,11 @@ func _physics_process(dt: float) -> void:
 	sortie.step(dt,cmd)
 	recorder.record(cmd)
 	if _bench != null: _bench.record_physics_step(Time.get_ticks_usec()-start, f.events)
+	var h := region.hazards
+	if h.hail_last_s>_last_ice+.11 and h.hail_last_s>f.time_s-.012 and h.hail_hit>.42:
+		_last_ice = h.hail_last_s
+		camera.shake = maxf(camera.shake,.073*h.hail_hit)
+		if not _automated: pilot.shake(.22*h.hail_hit,.055)
 	for event in f.events:
 		var strength: float = event.severity
 		if event.type==&"damage" and event.kind==&"meteor":
@@ -290,14 +301,17 @@ func _process(dt: float) -> void:
 	forest.update_view(camera.position,cfg.quality)
 	flock.sync(sortie,front)
 	var live := flying or (replaying and recorder.playing)
-	if effects: effects.update(camera,f,region,dt,live,front)
-	sound.update(f,dt,camera.cockpit,region.weather==2,live,front)
 	var rate: float = review.effective_rate if replaying else 1.
+	hazard_fx.sync(f,region,camera,camera.cockpit,front,rate)
+	if effects: effects.update(camera,f,region,dt,live,front,hazard_fx.local_rain)
+	sound.update(f,dt,camera.cockpit,region.weather==2,live,front,hazard_fx.local_rain,region.hazards.microburst)
 	var lag := (1.-Engine.get_physics_interpolation_fraction())*recorder.DT if flying else 0.
 	if replaying: lag = review.display_lag
 	meteor_fx.sync(sortie.meteor,f,camera,front,rate,lag)
 	if not front:
-		sound.wing.sync(f,sortie.meteor,camera,camera.cockpit,dt,live,rate,lag)
+		var crossing := review.crossing_rate(recorder) if replaying else 1.
+		sound.wing.sync(f,sortie.meteor,camera,camera.cockpit,dt,live,crossing,lag)
+		sound.wing.weather(f,region.hazards,camera.cockpit,dt,live,rate)
 	if hud:
 		hud.visible = flying
 		if flying: hud.refresh(sortie,pilot,cfg,camera.cockpit,controls.overlay,controls.fault,controls.toast)

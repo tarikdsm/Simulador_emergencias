@@ -17,7 +17,9 @@ function Invoke-FlightCheck {
     $id = "$Scene$Suffix"
     $out = Join-Path $logs "$id.log"
     $err = Join-Path $logs "$id.err"
-    $flags = @('--headless','--path','game','--quit-after','360','--script',"res://tests/$Scene.gd")
+    # The cache comparison alone advances 618 display frames. Tests end
+    # themselves, while the wall clock timeout below handles stuck tests.
+    $flags = @('--headless','--path','game','--quit-after','4800','--script',"res://tests/$Scene.gd")
     if ($Options.Count -gt 0) { $flags += @('--') + $Options }
     $start = $timer.Elapsed.TotalSeconds
     $run = Start-Process -FilePath $engine -ArgumentList $flags -WorkingDirectory $root -WindowStyle Hidden -PassThru `
@@ -39,6 +41,11 @@ function Invoke-FlightCheck {
         ($log -split "[\r\n]+") | Where-Object { $_ -match 'ERROR|FAIL|FALHA|res://|failures|falhas' } | Select-Object -First 8 | Write-Host
     } else {
         $message = (($log -split "[\r\n]+") | Where-Object { $_ -match $Expected } | Select-Object -Last 1)
+        if ($message.Length -gt 230 -and $message -match '^(AUDIT_\w+) (\{.+\})$') {
+            $auditId = $Matches[1]
+            $data = $Matches[2] | ConvertFrom-Json
+            $message = "$auditId failures=$($data.failures)"
+        }
         Write-Host ('OK   {0,-23} {1,6:N1}s    {2}' -f $id,$seconds,$message)
     }
 }
@@ -47,6 +54,8 @@ Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
 Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
 Invoke-FlightCheck 'sim_airframe' 'AIRFRAME .+failures=0'
 Invoke-FlightCheck 'sim_meteor' 'METEOR .+failures=0'
+Invoke-FlightCheck 'sim_hazards' 'HAZARDS .+failures=0'
+Invoke-FlightCheck 'sim_propulsion' 'PROPULSION .+failures=0'
 Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
 if ($Quick) {
     Invoke-FlightCheck 'sim_water' 'WATER .+failures=0'
@@ -83,16 +92,20 @@ if (!$Quick) {
     Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'
     Invoke-FlightCheck 'perf_forest_cache' 'AUDIT_LAYERS .+"failures":0' @('--test')
     Invoke-FlightCheck 'perf_meteor' 'AUDIT_METEOR .+"failures":0' @('--test')
+    Invoke-FlightCheck 'perf_hazards' 'AUDIT_HAZARDS .+"failures":0' @('--test')
     Invoke-FlightCheck 'perf_phases' 'PHASES failures=0' @('--test')
     Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @('populated')
     Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @('populated')
     Invoke-FlightCheck 'brazil' 'BRASIL .+falhas=0' @('populated')
     Invoke-FlightCheck 'meteor_route' 'METEOR_ROUTE .+failures=0' @('matrix','masses')
+    Invoke-FlightCheck 'hazard_routes' 'HAZARD_ROUTES .+failures=0' @('populated')
+    Invoke-FlightCheck 'hazard_play' 'HAZARD_PLAY .+failures=0' @('--test')
     if ($BothTerrains) {
         Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @() '-bare'
         Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @() '-bare'
         Invoke-FlightCheck 'brazil' 'BRASIL .+falhas=0' @() '-bare'
         Invoke-FlightCheck 'meteor_route' 'METEOR_ROUTE .+failures=0' @('bare') '-bare'
+        Invoke-FlightCheck 'hazard_routes' 'HAZARD_ROUTES .+failures=0' @() '-bare'
     }
 }
 Write-Host ('Total {0:N1}s. Logs {1}' -f $timer.Elapsed.TotalSeconds,$logs)
