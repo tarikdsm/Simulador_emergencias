@@ -6,8 +6,7 @@ const SIDE := 16
 const Region = preload("res://world/region.gd")
 const GROUND_SHADER = preload("res://world/terrain.gdshader")
 const WATER_SHADER = preload("res://world/water.gdshader")
-const DAY = "res://art/sky/kloofendal_48d_partly_cloudy_puresky.hdr"
-const CLOUDY = "res://art/sky/kloofendal_overcast_puresky.hdr"
+const Weather = preload("res://world/weather.gd")
 
 var environment := Environment.new()
 var sun := DirectionalLight3D.new()
@@ -19,12 +18,14 @@ var last_pos := Vector3.INF
 var last_quality := -1
 var sky_material := ShaderMaterial.new()
 var last_weather := -1
+var climate := Weather.new()
 
 
 func build(region: Region) -> void:
 	var world := WorldEnvironment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
+	environment.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky_material.shader = preload("res://world/sky.gdshader")
 	environment.sky.sky_material = sky_material
@@ -85,31 +86,23 @@ func build(region: Region) -> void:
 	lake_material.set_shader_parameter("ripples", preload("res://art/terrain/grass_path_2.jpg"))
 	water.material_override = lake_material
 	add_child(water)
+	add_child(climate)
+	climate.prepare(region, environment, sun, sky_material)
 	set_weather(region.weather)
 	update_view(Vector3.ZERO, 1)
 
 
-func set_weather(mode: int) -> void:
-	if mode == last_weather:
-		return
+func set_weather(mode: int, daylight := 0) -> void:
+	climate.select(mode, daylight)
+	if mode == last_weather: return
 	last_weather = mode
 	var storm := mode == 2
-	sky_material.set_shader_parameter("panorama", load(CLOUDY if storm else DAY))
-	environment.sky_rotation = Vector3(0.0, deg_to_rad(8), 0.0)
-	environment.background_energy_multiplier = 0.57 if storm else 1.42
-	environment.ambient_light_energy = 0.69 if storm else 0.31
-	environment.fog_light_color = Color("8fa3b4") if storm else Color("b8cfe0")
-	environment.fog_density = 0.00064 if storm else 0.000074
-	environment.fog_light_energy = 0.53 if storm else 0.60
-	sun.rotation_degrees = Vector3(-47.9, 42.2, 0)
-	sun.light_color = Color("dae6f1") if storm else Color("ffe5c7")
-	sun.light_energy = 0.38 if storm else 1.5
-	sun.light_angular_distance = 0.55
 	terrain_material.set_shader_parameter("wet", 1.0 if storm else 0.0)
 	lake_material.set_shader_parameter("storm", 1.0 if storm else 0.0)
 
 
 func update_view(eye: Vector3, quality: int) -> void:
+	climate.sync(eye, quality)
 	if last_quality == quality and eye.distance_squared_to(last_pos) < 110.0 * 110.0:
 		return
 	if last_quality != quality:
@@ -127,6 +120,13 @@ func update_view(eye: Vector3, quality: int) -> void:
 	last_quality = quality
 	var factor: float = [0.72, 1.0, 1.48][quality]
 	for tile in tiles:
+		# Render the nearest instance of every periodic cell. The vertex
+		# shader fetches heights at its original survey coordinates.
+		var offset := tile.position - eye + Vector3(1024,0,1024)
+		if absf(offset.x) > Region.HALF:
+			tile.position.x += wrapf(offset.x,-Region.HALF,Region.HALF)-offset.x
+		if absf(offset.z) > Region.HALF:
+			tile.position.z += wrapf(offset.z,-Region.HALF,Region.HALF)-offset.z
 		var d := (eye - tile.position - Vector3(1024, 0, 1024)).abs()
 		var dist := Vector2(maxf(0, d.x - 1024.0), maxf(0, d.z - 1024.0)).length() / factor
 		var lod := 0 if dist < 1900 else (1 if dist < 4700 else (2 if dist < 8300 else 3))

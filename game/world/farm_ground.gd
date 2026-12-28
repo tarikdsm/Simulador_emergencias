@@ -174,6 +174,7 @@ func finish(parent: Node3D) -> Texture2D:
 		return null
 	var mat := ShaderMaterial.new()
 	mat.shader = SURFACE
+	mat.render_priority = -115
 	mat.set_shader_parameter(&"gravel",preload("res://art/terrain/grass_path_2.jpg"))
 	for group in tiles.values():
 		var data: Tile = group

@@ -23,8 +23,11 @@ void vertex() {
 	age = INSTANCE_CUSTOM.y;
 	phase = INSTANCE_CUSTOM.z*19.0 + float(INSTANCE_ID) * .781;
 	float size = length(MODEL_MATRIX[0].xyz);
-	float growth = kind==1 ? 0.68 - 0.5*age : .28 + age * (kind==0?2.6:1.14);
-	if(kind==3) growth=.23;
+	float growth = kind==1 ? 0.74 - 0.49*age : .38 + age * (kind==0?2.74:1.14);
+	if(kind==3) {
+		VERTEX.x *= 0.27;
+		growth=.21;
+	}
 	float rad = phase + age*1.5;
 	mat2 rot = mat2(vec2(cos(rad),sin(rad)),vec2(-sin(rad),cos(rad)));
 	VERTEX.xy = rot*VERTEX.xy * size * growth;
@@ -41,7 +44,7 @@ void fragment() {
 	float alpha = edge * (1.-smoothstep(.2,1.,age)) * fog;
 	vec3 color = tint.rgb * (.72+grain*.48);
 	if(kind == 1) {
-		color = mix(vec3(3.5,.84,.09),vec3(.68,.046,.008),clamp(r + age*.43,0.,1.));
+		color = mix(vec3(6.5,2.45,.24),vec3(1.09,.055,.008),clamp(r*.83 + age*.65,0.,1.));
 		alpha *= .95;
 	}
 	if(kind == 3) color *= 3.;

@@ -3,23 +3,53 @@ extends Node3D
 const View = preload("res://play/view.gd")
 const Region = preload("res://world/region.gd")
 const Flight = preload("res://sim/flight.gd")
+const Warmup = preload("res://world/weather_warmup.gd")
 const PLUME = preload("res://world/plume.gdshader")
 var smoke: GPUParticles3D
 var flames: GPUParticles3D
 var dust: GPUParticles3D
 var sparks: GPUParticles3D
 var spray: GPUParticles3D
-var firelight := OmniLight3D.new()
-var rain := ColorRect.new()
-var weather := ShaderMaterial.new()
+var firelight: OmniLight3D
+var rain: MultiMeshInstance3D
+var _drops := ShaderMaterial.new()
+var _beads := ShaderMaterial.new()
+var _wet_window: MeshInstance3D
 var cooldown := 0.0
 var elapsed := 0.0
 
 
+func bind_windows(glazing: MeshInstance3D) -> void:
+	if DisplayServer.get_name() == "headless": return
+	# A película de água acompanha o vidro, inclusive se a cabine for danificada.
+	# Não altera o acabamento, as transparências ou as superfícies da aeronave.
+	if is_instance_valid(_wet_window):
+		_wet_window.free()
+	_wet_window = MeshInstance3D.new()
+	_wet_window.mesh = glazing.mesh
+	_beads.shader = preload("res://world/weather_glass.gdshader")
+	_beads.render_priority = 90
+	_wet_window.material_override = _beads
+	_wet_window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wet_window.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_wet_window.visible = false
+	glazing.add_child(_wet_window)
+	Warmup.once(_wet_window, _beads)
+
+
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless": return
-	smoke = _particles(0,220,3.1,4.6, Color(.145,.142,.136,.68),1.7)
-	flames = _particles(1,86,.22,1.8,Color(1.,.47,.03,.96),2.6)
+	firelight = OmniLight3D.new()
+	_prepare_rain()
+	smoke = _particles(0,355,2.8,4.79, Color(.158,.15,.147,.47),2.14)
+	smoke.process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	smoke.process_material.inherit_velocity_ratio = .32
+	flames = _particles(1,111,.344,1.32,Color(1.,.47,.03,.96),5.7)
+	flames.local_coords = true
+	flames.process_material.spread = 24.
+	flames.process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	flames.process_material.emission_box_extents = Vector3(.36,.125,.32)
+	flames.process_material.gravity = Vector3(0,3.7,0)
 	dust = _particles(2,42,1.62,3.3,Color(.53,.43,.31,.56),6.7)
 	sparks = _particles(3,65,.63,.52,Color(1.,.55,.11,.96),15.4)
 	spray = _particles(2,86,1.25,3.5,Color(.83,.93,1.,.95),11.)
@@ -30,15 +60,26 @@ func _ready() -> void:
 	firelight.omni_range = 4.5
 	firelight.light_energy = 0.
 	add_child(firelight)
-	var layer := CanvasLayer.new()
-	layer.layer = 0
-	add_child(layer)
-	layer.add_child(rain)
-	rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	weather.shader = preload("res://world/rain.gdshader")
-	rain.material = weather
+
+
+func _prepare_rain() -> void:
+	_drops.shader = preload("res://world/rain.gdshader")
+	_drops.render_priority = -20
+	var particle := QuadMesh.new()
+	particle.material = _drops
+	var field := MultiMesh.new()
+	field.transform_format = MultiMesh.TRANSFORM_3D
+	field.mesh = particle
+	field.instance_count = 23552
+	# As posições e velocidades vêm de INSTANCE_ID no vertex shader.
+	field.custom_aabb = AABB(Vector3.ONE * -18., Vector3.ONE * 36.)
+	rain = MultiMeshInstance3D.new()
+	rain.multimesh = field
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	rain.visible = false
+	add_child(rain)
+	Warmup.once(rain, _drops)
 
 
 func _particles(kind: int,count: int,life: float,diameter: float,tint: Color,force: float) -> GPUParticles3D:
@@ -81,6 +122,7 @@ func reset() -> void:
 		p.restart()
 		p.emitting = false
 	rain.visible = false
+	if is_instance_valid(_wet_window): _wet_window.visible = false
 	firelight.light_energy = 0.
 	cooldown = 0.
 
@@ -109,23 +151,34 @@ func update(camera: View, f: Flight, env: Region,dt: float,flying: bool,front: b
 	for p in [smoke,flames,dust,sparks,spray]: p.speed_scale = live
 	var storm := env.weather == 2 and not front
 	rain.visible = storm
+	if is_instance_valid(_wet_window): _wet_window.visible = storm and camera.cockpit
 	if storm:
-		weather.set_shader_parameter("clock",elapsed)
-		weather.set_shader_parameter("glass",camera.cockpit)
-		weather.set_shader_parameter("side_drift",clampf(f.wind.dot(camera.basis.x)*.038,-.34,.34))
-		weather.set_shader_parameter("speed",minf(1.35,f.tas_kt*.01))
-		weather.set_shader_parameter("strength",.86 if camera.cockpit else .78)
-	var source := f.position+f.basis*Vector3(.0,.17,-1.34)
+		rain.global_position = camera.global_position
+		_drops.set_shader_parameter(&"clock", env.clock)
+		_drops.set_shader_parameter(&"cockpit", camera.cockpit)
+		_drops.set_shader_parameter(&"airflow", f.wind - f.velocity)
+		_drops.set_shader_parameter(&"drift", env.wind_offset + Vector3(5.7, 0., 2.6))
+		if camera.cockpit:
+			_beads.set_shader_parameter(&"clock", env.clock)
+			_beads.set_shader_parameter(&"speed", clampf(f.tas_kt / 102., 0., 1.))
+	var source := f.position+f.basis*Vector3(.02,.373,-1.67)
 	var burning: bool = not front and f.fire > .01 and not f.detached[&"engine"] and not f.in_water
 	var smoky: bool = not front and (burning or (f.damage[&"engine"]>.51 and not f.detached[&"engine"])) and not f.in_water
 	flames.emitting = burning
 	smoke.emitting = smoky
 	if smoky:
-		smoke.global_position = source
+		# Distribute new smoke over the swept exhaust path, even at low FPS.
+		var span := clampf(f.velocity.length() * dt * .64,.275,2.15)
+		smoke.global_transform = Transform3D(f.basis,source+f.basis.z*span)
+		smoke.process_material.emission_box_extents = Vector3(.34,.23,span)
+		smoke.process_material.direction = f.basis.transposed() * Vector3.UP
 		smoke.amount_ratio = .22 + f.fire*.78
 		smoke.process_material.gravity = Vector3.UP*1.6 + f.wind*.6
 	if burning:
-		flames.global_position = source-f.basis.z*.04
+		flames.global_transform = Transform3D(f.basis,source-f.basis.z*.04)
+		var local_up := f.basis.transposed()*Vector3.UP
+		flames.process_material.direction = (local_up + Vector3.BACK*clampf(f.tas_kt*.026,0.,2.)).normalized()
+		flames.process_material.gravity = local_up*5.75
 		flames.amount_ratio = .19 + .81*f.fire
 		firelight.global_position = source + Vector3.UP*.54
 		firelight.light_energy = f.fire*(3.8+.68*sin(47.*elapsed)+.91*cos(27.*elapsed))
