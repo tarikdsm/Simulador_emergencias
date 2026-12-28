@@ -128,6 +128,62 @@ O primeiro teste do executável registrou um quadro de 64,76 ms na fase de impac
 
 O trem de pouso sofreu uma pequena deformação no primeiro toque da grama, a 0,983 s. A asa esquerda atingiu o poste a 3,383 s. Na versão anterior, ambos os eventos exigiam compilações de superfície. O [novo material](../game/aircraft/coating.gdshader) recebe os parâmetros de deformação por peça e mantém a pintura no mesmo shader. Na repetição com tudo ativo, a única compilação durante o desenho acompanhou a poeira do primeiro toque. A colisão preservou o desprendimento das peças. Os 893 quadros da fase ficaram abaixo de 16,67 ms nessa execução. O estado dos caches e a carga do computador variaram entre os ensaios, por isso a tabela compara contagens sem atribuir todo o atraso inicial à compilação.
 
+## Inicialização, memória e gravação de voo
+
+Estes diagnósticos de 28/12/2026 usam apenas CPU. Para repeti-los, execute na mesma pasta e com a variável `$godot` da primeira seção. A opção `--test` impede gravações de preferências e progresso. Cada execução imprime uma linha JSON com os tempos e os contadores.
+
+```powershell
+& $godot --headless --fixed-fps 120 --path game --script res://tests/perf_startup.gd -- --test
+& $godot --headless --fixed-fps 120 --path game --script res://tests/perf_startup.gd -- --test --without-tree-index
+& $godot --headless --fixed-fps 120 --path game --script res://tests/perf_startup.gd -- --test --compare-index
+& $godot --headless --fixed-fps 120 --path game --script res://tests/perf_runtime.gd -- --test
+& $godot --headless --fixed-fps 120 --path game --script res://tests/perf_runtime.gd -- --test --sparse-seek
+& $godot --headless --path game --script res://tests/recorder_test.gd -- --test
+```
+
+### O que ocupa o tempo de abertura
+
+O pacote Windows de teste anterior à mudança do gravador passou cinco vezes por `--headless --audio-driver Dummy --max-fps 120 --quit-after 500 -- --test --smoke`. A mediana da inicialização registrada pelo jogo foi 2,35 s. O processo completo, incluindo a entrada em voo, as verificações e o encerramento, levou 3,01 s de relógio e consumiu cerca de 2,64 s de CPU. O pico mediano de memória física residente foi 551 MiB, com leituras do processo a cada 25 ms. O teste não abre o dispositivo gráfico nem compila os materiais.
+
+**Hipótese.** A montagem dos lotes de árvores e das colisões responde por uma parte importante da abertura. O [teste de inicialização](../game/tests/perf_startup.gd) executa a cena principal em depuração, cronometra `Forest.build` e mede a memória interna pelo Godot. O teste mantém as malhas e as posições ao desativar só a inserção dos troncos. As texturas importadas e os recursos pré-carregados antes de `build` ficam fora dessa diferença.
+
+Antes de otimizar a inserção dos troncos, a mediana da montagem completa em cinco pares alternados foi 1.451 ms e 87,70 MiB. Sem inserir os troncos, foram 946 ms e 66,82 MiB. Carregar as oito malhas prontas ocupou cerca de 8 ms. O [gerador de modelos e texturas](../tools/forest/generate.py) é executado na preparação do projeto. O jogo lê o resultado pronto. Os tempos de CPU variaram entre as baterias, por isso a comparação direta vale dentro de cada série.
+
+A cena pronta contabilizou cerca de 76 mil objetos e 2.763 nós em modo sem vídeo. A floresta acrescentou 68.231 objetos, entre eles 19.195 células de detalhe e 45.482 lotes por espécie. As 110.000 árvores da base e 711 das fazendas ocuparam 1.181 grupos distantes com uma segunda instância por grupo compartilhando os dados das sombras. Esses totais descrevem a estrutura em memória. No percurso Vulkan isolado da seção de continuidade, as médias foram 281 chamadas de desenho no rio, 181 no vale e 623 na encosta, incluindo o terreno.
+
+A partir de 24 m de altura na encosta, o teste fez cem avanços de 22 m e liberou os nós descartados entre avanços. As medianas de cinco séries mostram o custo do método `update_view`. O custo inicial parte de uma vista a 4.000 m e inclui toda a ativação local. A medição exclui as tarefas posteriores do renderizador.
+
+| Qualidade | Lotes próximos iniciais | Ativação inicial | Avanço p95 | Câmera parada, média |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 214 | 2,09 ms | 0,242 ms | 0,57 µs |
+| 1 | 485 | 3,97 ms | 0,376 ms | 0,43 µs |
+| 2 | 882 | 8,81 ms | 0,624 ms | 0,56 µs |
+
+### Inserção dos troncos na grade
+
+**Hipótese e critério.** Das 104.854 células que contêm troncos, 99.286 têm um único tronco. Criar o primeiro registro junto dos limites da célula deve reduzir o tempo de inserção e preservar todos os registros, limites e resultados das consultas. A mudança em [obstacles.gd](../game/world/obstacles.gd) mantém o formato e a precisão da grade e os mesmos métodos de busca.
+
+O modo `--compare-index` captura as 110.711 inserções reais, repete as duas implementações em ordem alternada e confere todos os dados da grade e 6.513 contatos a cada repetição. Cada processo executou nove pares. Nas três execuções, a mediana das medianas de inserção caiu de 198,32 para 150,91 ms. As consultas levaram 37,12 e 37,67 ms por lote. Os contatos coincidiram em todas as execuções e as 7.667 verificações independentes de obstáculos passaram.
+
+Em cinco pares adicionais de montagem completa, a mediana variou de 1.002 ms com `--legacy-allocation` a 1.014 ms com a versão nova, ambas com 87,70 MiB. O ganho demonstrado ficou restrito à inserção isolada. O custo total de abertura ainda inclui organizar as instâncias de detalhe e carregar os demais recursos. Para diminuir a memória, o próximo ensaio pode comparar os 45.482 lotes com blocos contíguos por espécie. Os critérios incluem manter os mesmos troncos e evitar aumento no p95 de ativação durante voo baixo.
+
+### Busca na gravação
+
+**Hipótese e critério.** Salvar quatro estados por segundo deve reduzir pelo menos à metade o p95 da busca no último passo de cada segundo, manter a memória estabilizada abaixo de 16 MiB na rota de teste e reproduzir os mesmos estados. As marcas do gráfico continuam espaçadas de um segundo e a simulação mantém 120 passos por segundo.
+
+O [ensaio de execução](../game/tests/perf_runtime.gd) simula 182 segundos de voo livre a partir de 2.100 m sobre o terreno, com comandos neutros. Usa 32 buscas por posição dentro do segundo e compara estados serializados no trecho final. A tabela mostra a mediana dos p95 de cinco pares alternados, já com os campos de entrada na água. A memória é o aumento medido pelo Godot desde antes de iniciar o gravador, com os vetores de cronometragem já alocados.
+
+| Estados por segundo | Busca no passo 30 | Passo 60 | Passo 119 | Memória aos 120 s | Aos 180 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,42 ms | 7,36 ms | 13,23 ms | 3,19 MiB | 3,19 MiB |
+| 4 | 0,42 ms | 0,31 ms | 3,68 ms | 10,02 MiB | 10,02 MiB |
+
+O [gravador](../game/play/recorder.gd) adotou quatro estados por segundo. O limite de reintegração caiu de 119 para 29 passos por busca. O [teste funcional](../game/tests/recorder_test.gd) também confere o recuo na gravação circular, a retomada 17 passos após a marca mais antiga e a reprodução do novo trecho. Uma aproximação ao rio confere o estado antes da entrada na água, no contato inicial e após a flutuação. As 1.591 verificações passaram na revisão medida.
+
+Na mesma série, o p95 mediano foi 15 µs para ler a entrada de teclado em repouso, 123 µs para o passo de simulação, 4 µs para o registro comum e 525 µs para o registro acompanhado de uma cópia de estado. A leitura de um controle físico e as vibrações dependem do dispositivo real.
+
+O painel externo com valores constantes levou 2 µs no p95 da atualização e dispensou novos desenhos. A emissão de comandos de desenho do painel principal ficou em 338 µs com a ajuda aberta e 263 µs com o mapa. Esses números excluem o desenho interno da carta, o custo gráfico e as partículas, que dependem do teste com vídeo. O [sistema de efeitos](../game/world/effects.gd) inicializa os emissores na preparação da cena com vídeo e atualiza a fumaça e o fogo quando ativos. Os custos de entrada e painel ficaram baixos nesta série. O teste gráfico com a cabine sob chuva é o próximo ponto de verificação dos efeitos.
+
 ## Como o cenário evita trabalho desnecessário
 
 A [floresta](../game/world/forest.gd) registra cada tronco no índice físico e distribui a geometria em dois conjuntos de células. Uma [MultiMesh](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html) é descartada por inteiro quando o grupo sai do campo de visão. Células menores dão mais precisão ao descarte, com o custo de enviar mais comandos de desenho.

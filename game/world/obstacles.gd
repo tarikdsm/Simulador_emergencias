@@ -56,13 +56,20 @@ func add_tree(base: Vector3, height: float, radius: float) -> void:
 	if radius > _tree_margin.x:
 		_tree_margin = Vector3(radius, 0.0, radius)
 	var key := _cell(base)
-	var trees := _trees[key] if _trees.has(key) else PackedFloat64Array([INF, -INF])
-	trees[0] = minf(trees[0], base.y)
-	trees[1] = maxf(trees[1], base.y + height)
-	trees.append_array(PackedFloat64Array([base.x, base.y + half_height, base.z, half_height, radius]))
-	_trees[key] = trees
+	var top := base.y + height
+	# Most cells hold a single trunk. Pack its bounds and record together.
+	if not _trees.has(key):
+		_trees[key] = PackedFloat64Array([
+			base.y, top, base.x, base.y + half_height, base.z, half_height, radius
+		])
+	else:
+		var trees := _trees[key]
+		trees[0] = minf(trees[0], base.y)
+		trees[1] = maxf(trees[1], top)
+		trees.append_array(PackedFloat64Array([base.x, base.y + half_height, base.z, half_height, radius]))
+		_trees[key] = trees
 	_bottom = minf(_bottom, base.y)
-	_top = maxf(_top, base.y + height)
+	_top = maxf(_top, top)
 
 
 func _cell(p: Vector3) -> Vector2i:

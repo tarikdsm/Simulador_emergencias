@@ -32,6 +32,7 @@ func sample() -> PackedByteArray:
 		f.fuel_l,f.rpm,f.ias_kt,f.battery,f.volts,f.power,f.pump,f.ignition,f.pitot_heat,
 		f.flex,f._structure.previous,f.damage,f.detached,f.fire,f.compression,
 		f.aileron,f.elevator,f.flap_target,f.failures,f.crashed,f.touchdown_fpm,
+		f.in_water,f.ditch_entry,f.ditch_time,f.ditch_speed,
 		f._structure.left.wear,f._contacts._wheel_loaded])
 
 
@@ -49,6 +50,8 @@ func run() -> void:
 		pilot.reset(s.f)
 		box.begin(s,pilot.command)
 		check(box._frame._fields[4].size()>56,"model fields")
+		for field in [&"ditch_entry", &"ditch_time", &"ditch_speed"]:
+			check(field in box._frame._fields[4],"record water contact %s" % field)
 		var refs := {}
 		var ticks := 15892 if id==0 else (7716 if id==-1 else 2751)
 		for k in ticks:
@@ -63,11 +66,15 @@ func run() -> void:
 			var before := Time.get_ticks_usec()
 			box.record(pilot.command)
 			worst = maxi(worst, Time.get_ticks_usec()-before)
-			if k%137==11 or k%120==119 or k+1==ticks or k in [599,600,601]:
+			if k%137==11 or k%120==119 or k+1==ticks or k in [599,600,601,628,629,630,658,659,660]:
 				refs[k+1] = sample()
 			if box.end < k+1: break
 		var live := sample()
 		if id==0: check(box.start > 0,"rotating buffer")
+		check(box._checkpoints.size()==1+(box.end-box.start)/30,"four checkpoints per second")
+		check(box.marks.size()==1+(box.end-box.start)/120,"one graph mark per second")
+		for t in range(box.start, box.end+1, 30):
+			check(box._checkpoints.has(t),"no stale gap at %d" % t)
 		box.open()
 		var times := refs.keys()
 		times.reverse()
@@ -76,6 +83,7 @@ func run() -> void:
 			box.seek(t)
 			check(sample()==refs[t],"seek %d tick %d" % [id,t])
 		box.seek(box.start)
+		check(box.tick==box.start,"earliest seek")
 		box.playing = true
 		box.rate = 1
 		box.advance(1.)
@@ -86,6 +94,23 @@ func run() -> void:
 		if refs.has(box.end): check(sample()==refs[box.end],"end %d" % id)
 		box.exit()
 		check(sample()==live,"exit restores flight")
+		if id == 0:
+			# Branch from an offset inside the oldest surviving quarter second.
+			box.open()
+			box.seek(box.start + 17)
+			var branch := box.take_over()
+			check(box._checkpoints.size()==1 and box.marks.size()==1,"clear discarded future")
+			var boundary := box.end
+			for i in 163:
+				branch.pitch = -.027
+				s.step(Recorder.DT,branch)
+				box.record(branch)
+			var new_live := sample()
+			box.open()
+			box.seek(boundary)
+			box.seek(box.end)
+			check(sample()==new_live,"rotated branch at fractional second")
+			box.exit()
 		if id==8:
 			box.open()
 			box.seek(521)
@@ -100,5 +125,37 @@ func run() -> void:
 			box.seek(651)
 			check(sample()==fork,"replay new branch")
 			box.exit()
+	_water_replay()
 	print("RECORDER checks=",checks," failures=",fail," worst_us=",worst)
 	quit(1 if fail else 0)
+
+
+func _water_replay() -> void:
+	s.custom_failure = -1
+	s.random_failures = false
+	s.begin(0)
+	s.f.reset(Vector3(-1280., region.WATER + 4., 1024.), 64., 0., 450.)
+	pilot.reset(s.f)
+	pilot.command.throttle = 0.
+	box.begin(s, pilot.command)
+	var entry_step := -1
+	var entry := PackedByteArray()
+	for i in 360:
+		s.step(Recorder.DT, pilot.command)
+		box.record(pilot.command)
+		if s.f.in_water and entry_step < 0:
+			entry_step = box.end
+			entry = sample()
+	check(entry_step > 0 and s.f.ditch_time > 0. and s.f.ditch_speed.length() > 1., "river entry")
+	if entry_step < 1: return
+	var floating := sample()
+	box.open()
+	box.seek(entry_step - 1)
+	check(not s.f.in_water and s.f.ditch_time < 0. and s.f.ditch_entry == Vector3.ZERO \
+			and s.f.ditch_speed == Vector3.ZERO, "seek before river entry")
+	box.seek(entry_step)
+	check(sample() == entry, "seek to first river contact")
+	box.seek(box.end)
+	check(sample() == floating, "seek after river contact")
+	box.exit()
+	check(sample() == floating, "restore floating state")

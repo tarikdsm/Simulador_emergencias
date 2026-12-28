@@ -1,9 +1,10 @@
 extends RefCounted
-## Two minutes of exact 120 Hz commands and one full state per second.
-## Playback steps the same model. Seeking costs at most 119 physics ticks.
+## Two minutes of exact 120 Hz commands and four full states per second.
+## Playback steps the same model. Seeking costs at most 29 physics ticks.
 const Sortie = preload("res://play/sortie.gd")
 const Checkpoint = preload("res://play/checkpoint.gd")
 const HZ := 120
+const SNAPSHOT_STRIDE := HZ >> 2
 const DT := 1./HZ
 const CAPACITY := HZ*120
 const CHANNELS := 9
@@ -46,9 +47,12 @@ func begin(session: Sortie,command: Dictionary) -> void:
 
 func _save_frame() -> void:
 	_checkpoints[end] = _frame.capture()
+	# Keep graph sampling and eviction aligned to whole seconds.
+	if end % HZ != 0: return
 	marks.append({"tick":end,"height":_s.f.agl_m,"ias":_s.f.ias_kt})
 	if end-start > CAPACITY:
-		_checkpoints.erase(start)
+		for at in range(start, start + HZ, SNAPSHOT_STRIDE):
+			_checkpoints.erase(at)
 		marks.pop_front()
 		start += HZ
 		for when in _events.keys():
@@ -75,7 +79,7 @@ func record(c: Dictionary) -> void:
 			+ 16*int(c.pitot_heat) + 32*int(c.starter) + 64*int(c.auto_rudder)
 	end += 1
 	if _s.f.crashed and _crash < 0: _crash = end
-	if end % HZ == 0: _save_frame()
+	if end % SNAPSHOT_STRIDE == 0: _save_frame()
 
 
 func _read(at: int) -> Dictionary:
@@ -99,7 +103,7 @@ func open() -> void:
 func seek(target: int) -> void:
 	_advance = 0.
 	var wanted := clampi(target,start,end)
-	tick = wanted - wanted%HZ
+	tick = wanted - wanted%SNAPSHOT_STRIDE
 	_frame.restore(_checkpoints[tick])
 	current = _read(tick-1)
 	while tick < wanted: _step()
