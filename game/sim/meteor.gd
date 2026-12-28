@@ -153,9 +153,9 @@ func _hit(f: Flight,p: Vector3,fraction: float,dt: float) -> void:
 		var impulse := n*j
 		energy_j = .5*mass*rel.length_squared()
 		impulse_ns = j
-		spent_j = maxf(0.,j*(absf(rel.y)-.5*j*(1./mass+1./f.mass+(p.cross(n)/f.inertia).dot(p.cross(n)))))
-		f.velocity += f.basis*impulse/f.mass
-		f.omega += p.cross(impulse)/f.inertia
+		var lever: Vector3 = (p-f.cg_local).cross(n)
+		spent_j = maxf(0.,j*(absf(rel.y)-.5*j*(1./mass+1./f.mass+lever.dot(f.inverse_moment(lever)))))
+		f.apply_local_impulse(p, impulse)
 		f._structure.impact(&"wing_l",p,n,spent_j,j)
 		f.impact_external(&"wing_l",contact,clampf(spent_j/34000.,.01,1.),&"meteor")
 		velocity -= f.basis*impulse/mass

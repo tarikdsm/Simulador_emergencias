@@ -295,12 +295,15 @@ func _pellet(f, part: StringName, edge: bool, density_factor: float, normal_y: f
 	var closing := relative.dot(normal)
 	if closing <= 0.0:
 		return
-	var lever := arm.cross(normal)
-	var inverse: float = 1.0 / mass + 1.0 / f.mass + lever.dot(lever / f.inertia)
+	var lever: Vector3 = (arm - f.cg_local).cross(normal)
+	var inverse: float = 1.0 / mass + 1.0 / f.mass + lever.dot(f.inverse_moment(lever))
 	var impulse := 1.08 * closing / inverse
 	var work := impulse * (closing - 0.5 * inverse * impulse)
-	f.velocity += f.basis * normal * impulse / f.mass
-	f.omega += lever * impulse / f.inertia
+	if f.offset_mass:
+		f.apply_local_impulse(arm, normal * impulse)
+	else:
+		f.velocity += f.basis * normal * impulse / f.mass
+		f.omega += lever * impulse / f.inertia
 	var strength := clampf(sqrt(work / 28.0), 0.0, 1.0)
 	var amount := 0.0
 	if cabin:

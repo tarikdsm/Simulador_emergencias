@@ -6,6 +6,7 @@ extends RefCounted
 
 const Soil := preload("res://sim/soil.gd")
 const Structure = preload("res://sim/structure.gd")
+const Balance = preload("res://sim/mass_balance.gd")
 const PIVOTS := {
 	&"wing_l":Vector3(-2.910,.853,.084), &"wing_r":Vector3(2.910,.853,.084),
 	&"gear_l":Vector3(-.401,-.287,.219), &"gear_r":Vector3(.401,-.287,.219),
@@ -16,6 +17,7 @@ const PIVOTS := {
 
 static func release(f, id: StringName, dt: float) -> Dictionary:
 	var _local_centre := Vector3.ZERO
+	var dry_centre: Vector3 = PIVOTS[id]
 	var _probes := PackedVector3Array()
 	var _radius := .08
 	var _inertia := 1.
@@ -43,7 +45,6 @@ static func release(f, id: StringName, dt: float) -> Dictionary:
 				var spar := Vector3(q.x, .778 + .029 * (x-.46) - .853, -.004)
 				_probes[i] = spar + (q-spar).rotated(Vector3.RIGHT, bend.w) + Vector3(bend.x,bend.y,bend.z)
 			_radius = .091
-			_inertia = 1.44
 			_drag = .039
 		&"tail":
 			_probes = PackedVector3Array([
@@ -63,13 +64,14 @@ static func release(f, id: StringName, dt: float) -> Dictionary:
 			_probes = PackedVector3Array([Vector3(0.,.921,0.),Vector3(0.,-.921,0.),
 					Vector3(0.,0.,-.119),Vector3(0.,0.,.04)])
 			_radius = .061
-			_inertia = .221
 			_drag = .023
 		_:
 			var nose := id == &"gear_n"
 			var axle := Vector3(0.,-.798,.145) if nose else Vector3(sign_side*.869,-.76,.161)
 			var shift: Vector4 = f.flex[id][0]
-			axle += Vector3(shift.x, shift.y, shift.z)
+			var shift_xyz := Vector3(shift.x, shift.y, shift.z)
+			dry_centre += axle * .77 + (shift_xyz * .77).limit_length(.16)
+			axle += shift_xyz
 			_radius = .16 if nose else .19
 			_local_centre = axle * .77
 			_probes = PackedVector3Array([-_local_centre,
@@ -87,35 +89,45 @@ static func release(f, id: StringName, dt: float) -> Dictionary:
 		if id == &"prop":
 			# The blades follow the displaced shaft as a rigid spinning disc.
 			pivot += mount_shift
+			dry_centre += mount_shift.limit_length(.75)
 		else:
+			dry_centre += mount_shift.limit_length(.20 if id == &"engine" else .30)
 			for i in _probes.size():
 				_probes[i] += f.frame_offset(id,pivot+_probes[i])-mount_shift
 			_local_centre = mount_shift
-	var pose: Transform3D = Transform3D(f.basis,f.position).translated_local(pivot)
+	var p := Balance.load_piece(f,id,dry_centre,_inertia)
+	var arm: Vector3 = p.release_arm
+	var rotation := Basis(Vector3.BACK,f.prop_angle) if id == &"prop" else Basis.IDENTITY
+	# Recenter every probe and the visual pivot by the same vector. None
+	# of their world positions moves when the mass centre changes.
+	var offset := rotation.transposed() * (arm - pivot)
+	var reach := 0.
+	for i in _probes.size():
+		_probes[i] -= offset - _local_centre
+		reach = maxf(reach,_probes[i].length())
+	var orientation: Basis = f.basis * rotation
 	var spin: Vector3 = f.basis*f.omega
-	var center := pose*_local_centre
+	var center: Vector3 = f.position + f.basis * arm
 	var v: Vector3 = f.velocity + spin.cross(center-f.position)
 	# Carry relative motion of the failing structure into the free body.
 	# An upper bound prevents coarse structural probes from acting as a launcher.
+	var relative := Vector3.ZERO
 	if dt > 0. and f.flex.has(id):
-		var arm := pivot+_local_centre
 		var displacement := Structure.offset(f.flex[id],arm)-Structure.offset(f._structure.previous[id],arm)
-		v += f.basis * (displacement/dt).limit_length(8.)
+		relative = (displacement/dt).limit_length(8.)
 	elif dt > 0. and frame_piece:
 		var previous: Vector3 = f.frame_offset(frame_id,PIVOTS[id],true)
-		v += f.basis * ((mount_shift-previous)/dt).limit_length(8.)
+		relative = ((mount_shift-previous)/dt).limit_length(8.)
 	if id == &"prop":
-		pose.basis = pose.basis * Basis(Vector3.BACK, f.prop_angle)
-		spin -= pose.basis.z * minf(62., f.rpm * TAU / 60.)
-	var reach := 0.
-	for probe in _probes: reach=maxf(reach,probe.length())
+		spin -= orientation.z * (f.rpm * TAU / 60.)
 	# Mutable values are scalars/vectors. The support probes stay immutable,
 	# allowing safe sharing between snapshots of the same piece.
-	return {"position":center, "basis":pose.basis, "velocity":v, "spin":spin,
-		"offset":_local_centre, "probes":_probes, "radius":_radius, "reach":reach+_radius,
-		"inertia":_inertia, "drag":_drag, "rest_time":0., "sleeping":false,
+	p.merge({"position":center, "basis":orientation, "velocity":v + f.basis * relative, "spin":spin,
+		"offset":offset, "probes":_probes, "radius":_radius, "reach":reach+_radius,
+		"mode_velocity":relative, "drag":_drag, "rest_time":0., "sleeping":false,
 		"controls":Vector4(f.flaps,f.aileron,f.elevator,f.rudder),
-		"impacts":0, "last_kind":&"", "wet":false}
+		"impacts":0, "last_kind":&"", "wet":false})
+	return p
 
 
 static func pose(piece: Dictionary) -> Transform3D:
@@ -123,24 +135,29 @@ static func pose(piece: Dictionary) -> Transform3D:
 	return Transform3D(basis,piece.position-basis*piece.offset)
 
 
-static func _impulse(piece: Dictionary, arm: Vector3, n: Vector3, restitution: float, grip: float) -> void:
+static func _impulse(piece: Dictionary, arm: Vector3, n: Vector3, restitution: float, grip: float,
+		allowed_closing := 0.) -> void:
 	# Effective mass at a rotating contact, using inertia per unit mass.
 	var velocity: Vector3 = piece.velocity
 	var spin: Vector3 = piece.spin
-	var inv_i: float = 1./piece.inertia
-	var vn := (velocity+spin.cross(arm)).dot(n)
+	var vn := (velocity+spin.cross(arm)).dot(n) + allowed_closing
 	if vn>=0.: return
+	var inv_i: Basis = piece.inv_tensor * piece.mass
+	if piece.anisotropic:
+		inv_i = piece.basis * inv_i * piece.basis.transposed()
 	var torque := arm.cross(n)
-	var j := -(1.+restitution)*vn/(1.+torque.length_squared()*inv_i)
+	var dw := inv_i * torque
+	var j := -(1.+restitution)*vn/(1.+torque.dot(dw))
 	velocity += n*j
-	spin += torque*(j*inv_i)
+	spin += dw*j
 	var skid := (velocity+spin.cross(arm)).slide(n)
 	if skid.length_squared() > .000001:
 		var direction := skid.normalized()
 		var twist := arm.cross(direction)
-		var friction := minf(j*grip,skid.length()/(1.+twist.length_squared()*inv_i))
+		dw = inv_i * twist
+		var friction := minf(j*grip,skid.length()/(1.+twist.dot(dw)))
 		velocity -= direction*friction
-		spin -= twist*(friction*inv_i)
+		spin -= dw*friction
 	piece.velocity=velocity
 	piece.spin=spin
 
@@ -157,6 +174,48 @@ static func _on_top(hit: Dictionary, a: Vector3, b: Vector3, radius: float) -> b
 
 static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"") -> void:
 	if piece.sleeping or h<=0.: return
+	# A spinning prop can sweep over half a turn in one game tick.
+	# At .60 rad the deviation of the blade-tip arc from its chord is
+	# .0412 m, below its .061 m probe radius. Use smaller wing intervals.
+	var angle := .12 if piece.anisotropic else .60
+	var count := clampi(ceili(piece.spin.length() * h / angle), 1, 16)
+	for i in count:
+		_advance(piece,h/count,terrain,soil,part)
+		if piece.sleeping: break
+
+
+static func _turn(piece: Dictionary, rotation: Basis, spin: Vector3, h: float) -> Basis:
+	piece.spin = spin
+	if spin.length_squared() <= .00001 or h == 0.:
+		return rotation
+	if not piece.anisotropic:
+		return (Basis(spin.normalized(),spin.length()*h)*rotation).orthonormalized()
+	var w0 := rotation.transposed() * spin
+	var mid := Balance.midpoint(w0,piece.tensor,piece.inv_tensor,h)
+	var end := (rotation * Basis(Balance.turn(mid,h))).orthonormalized()
+	piece.spin = end * (w0 + (piece.inv_tensor * (piece.tensor * mid).cross(mid)) * h)
+	return end
+
+
+## A long wing can rest on several probes at once. Resolving only the
+## deepest contact excites a perpetual rocking motion around the spar.
+## At low speeds, project the remaining closing speeds over one tick.
+static func _supports(piece: Dictionary, normal: Vector3, terrain, top: Dictionary, h: float) -> void:
+	var probes: PackedVector3Array = piece.probes
+	var centre: Vector3 = piece.position
+	var skin: float = piece.radius
+	for sample in probes:
+		var r: Vector3 = piece.basis * sample
+		var point := centre + r
+		var clearance: float = point.y - skin - terrain.ground(point.x, point.z)
+		if not top.is_empty() and _on_top(top, point, point, skin):
+			clearance = minf(clearance,point.y - skin - top.position.y)
+		var allowed := maxf(0., (clearance * normal.y - .002) / h)
+		if (piece.velocity + piece.spin.cross(r)).dot(normal) < -allowed:
+			_impulse(piece,r-normal*skin,normal,0.,.53,allowed)
+
+
+static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, part: StringName) -> void:
 	var center: Vector3 = piece.position
 	var rotation: Basis = piece.basis
 	var probes: PackedVector3Array = piece.probes
@@ -169,19 +228,17 @@ static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"
 	v = air + slip/(1.+piece.drag*slip.length()*h)
 	w *= exp(-.265*h)
 	var dest := center+v*h
-	var end := rotation
-	if w.length_squared() > .00001:
-		end = (Basis(w.normalized(),w.length()*h)*rotation).orthonormalized()
+	var end := _turn(piece,rotation,w,h)
 	piece.velocity = v
-	piece.spin = w
 	var depth := 0.
 	var lever := Vector3.ZERO
 	var support: StringName = &""
 	var side_impact := false
+	var top := {}
 	if terrain.may_hit(center,dest,piece.reach):
 		var contact := {}
+		var contact_probe := Vector3.ZERO
 		var earliest := 2.
-		var top := {}
 		var top_probe := Vector3.ZERO
 		for sample in probes:
 			var a := center+rotation*sample
@@ -200,16 +257,22 @@ static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"
 				continue
 			if hit.t>=earliest or (b-a).dot(hit.normal)>=0.: continue
 			contact = hit
+			contact_probe = sample
 			earliest = hit.t
 		if not contact.is_empty():
 			side_impact = true
 			var n: Vector3 = contact.normal
 			var at := center.lerp(dest,earliest)
+			end = _turn(piece,rotation,w,h*earliest)
+			piece.basis = end
 			_impulse(piece,contact.position-at,n,.14,.55)
-			# Keep the unconsumed part of translation after the first bounce.
-			# Rotations stop at impact for the rest of this 1/120 s step.
-			dest = at+n*.002+piece.velocity*(h*(1.-earliest))
-			end = rotation.slerp(end,earliest)
+			# Continue both translation and rotation after the bounce. Keeping
+			# one frozen at t=0 can trap a spinning wing at the foot of a wall.
+			var remaining := h*(1.-earliest)
+			dest = at + piece.velocity*remaining
+			end = _turn(piece,end,piece.spin,remaining)
+			var gap := n.dot(dest + end*contact_probe - contact.position) - radius
+			dest += n * clampf(.002-gap,0.,.10)
 			piece.impacts += 1
 			piece.last_kind = contact.kind
 		if not top.is_empty():
@@ -260,6 +323,8 @@ static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"
 			piece.impacts += 1
 		piece.last_kind = support
 	_impulse(piece,lever-normal*radius,normal,0. if wet else .12,.31 if wet else .53)
+	if not wet and piece.anisotropic and piece.velocity.length_squared()<4. and piece.spin.length_squared()<4.:
+		_supports(piece,normal,terrain,top,h)
 	var drag := exp((-6.2 if wet else -2.8)*h)
 	var slide: Vector3 = piece.velocity.slide(normal)
 	piece.velocity -= (1.-drag)*slide

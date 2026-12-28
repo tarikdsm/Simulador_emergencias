@@ -78,7 +78,7 @@ A [amerissagem](amerissagem.md) conserva suas 16 regiões de contato. Na estaç�
 
 O [manual de medição de água do Bureau of Reclamation](https://www.usbr.gov/tsc/techreferences/mands/wmm/chap02_08.html) apresenta a relação de descarga por orifício. A [simulação](../game/sim/hydrodynamics.gd) usa `Q = 0,61 A √(2 g |Δh|)`, com a diferença entre a coluna externa e o nível interno equivalente. Na entrada, a área recebe o fator raiz quadrada da fração molhada. O volume varia até o equilíbrio, sem ultrapassá-lo no passo. Ao emergir, o vão escoa pela mesma abertura. A fração livre do jato de ar é `F = 1 − litros / 48`.
 
-Cada litro acrescenta 1 kg à massa do avião e contribui para a inércia conforme sua distância aos eixos de rotação. O braço do peso muda a rolagem e a água admitida inicialmente em repouso resiste ao movimento local. A flutuação bruta do volume externo é preservada, pois a massa do líquido já reduz a força vertical resultante. A aproximação despreza a oscilação interna da água e mantém o referencial do corpo no CG original. Se a asa soltar, o líquido deixa o corpo principal com ela.
+Cada litro acrescenta 1 kg à massa do avião. O [balanço de inércia e momento](inercia.md) recalcula o CG e os braços das forças da água, do solo e do ar. Uma captura inelástica acelera a água admitida inicialmente em repouso. A flutuação bruta do volume externo é preservada, pois a massa do líquido já reduz a força vertical resultante. A aproximação despreza a oscilação interna da água e mantém o referencial da malha no CG original. Se a asa soltar, o líquido deixa o corpo principal com ela.
 
 ### Assistência ao jogador
 

@@ -4,9 +4,9 @@ Uma asa arrancada pode acertar outro obstáculo enquanto a fuselagem ainda se mo
 
 ## Da estrutura à peça livre
 
-O dano acumulado de cada semiasa, da empenagem, do motor, da hélice e das três pernas do trem pode provocar ruptura. Antes de criar o fragmento, o passo resolve o contato que causou a separação e a [deformação da estrutura](estrutura.md). O avião perde a contribuição aerodinâmica ou de apoio da peça. O cálculo de massa distingue asas, bloco do motor e empenagem. As pernas e a hélice não têm desconto individual de massa.
+O dano acumulado de cada semiasa, da empenagem, do motor, da hélice e das três pernas do trem pode provocar ruptura. Antes de criar o fragmento, o passo resolve o contato que causou a separação e a [deformação da estrutura](estrutura.md). O avião perde a contribuição aerodinâmica ou de apoio da peça. O [balanço de massa e inércia](inercia.md) transfere a cada fragmento a massa seca do componente, o combustível e a água que saíram com ele.
 
-Cada parte tem um pivô conferido contra o GLB. A velocidade inicial soma a velocidade de translação da cabine e a parcela de rotação no braço relativo ao centro de gravidade. A variação da flexão acrescenta uma velocidade relativa limitada a 8 m/s. A hélice sai da posição efetiva do cubo, conserva a fase e recebe rotação limitada a 62 rad/s. A posição dos comandos e a forma das sondas ficam congeladas na separação.
+Cada parte tem um pivô conferido contra o GLB. A velocidade inicial soma a translação do avião e a rotação no braço do centro da peça. A variação da flexão pode acrescentar uma velocidade relativa limitada a 8 m/s e à energia cinética dos modos liberados. O avião recebe um impulso oposto. A hélice sai da posição efetiva do cubo, conserva a fase e recebe a rotação do eixo. A posição dos comandos e a forma das sondas ficam congeladas na separação.
 
 O centro do motor e da empenagem incorpora a [deformação da célula](deformacao.md) no momento da ruptura. Cada sonda é deslocada conforme o ponto que representa. A origem da malha continua no pivô original, impedindo que a deformação seja aplicada uma segunda vez. O teste compara os dois referenciais e modifica as estações depois de salvar um instante, confirmando que uma restauração repetida preserva os mesmos vetores.
 
@@ -14,13 +14,14 @@ O centro do motor e da empenagem incorpora a [deformação da célula](deformaca
 
 A integração usa gravidade, vento e resistência quadrática aproximada em relação ao ar. As sondas varrem o caminho entre duas orientações contra a grade de obstáculos da região. A primeira colisão de aproximação resolve um impulso normal no ponto, com atrito tangencial limitado. O cálculo combina a velocidade do centro e a de rotação do braço. O princípio está nas [notas de David Baraff sobre colisões entre corpos rígidos](https://www.cs.cmu.edu/~baraff/pbm/rigid2.pdf).
 
-O modelo usa um momento de inércia escalar por unidade de massa. Para direção normal unitária `n`, velocidade normal de aproximação `vn < 0`, braço de contato `r`, restituição `e` e inércia específica `i`, o impulso por unidade de massa é
+O modelo usa um tensor de inércia completo para as semiasas e uma aproximação isotrópica para as demais peças. Para direção normal unitária `n`, velocidade normal de aproximação `vn < 0`, braço de contato `r`, restituição `e`, massa `m` e tensor `I` em eixos mundiais no CG da peça, o impulso por unidade de massa é
 
 ~~~text
-j = −(1 + e) vn / (1 + |r × n|² / i)
+a = r × n
+j = −(1 + e) vn / (1 + m a · I⁻¹ a)
 ~~~
 
-No solo, a sonda mais penetrada identifica o ponto de apoio e o terreno fornece a normal local. A água amortece mais o movimento. As peças podem entrar em repouso depois de 0,37 s com baixas velocidades de translação e rotação. A posição e a orientação permanecem registradas.
+No solo, a sonda mais penetrada identifica o ponto de apoio e o terreno fornece a normal local. Em uma semiasa lenta, a projeção adicional das velocidades das demais sondas próximas ao piso evita a oscilação de um apoio a outro. A água amortece mais o movimento. As peças podem entrar em repouso depois de 0,37 s com baixas velocidades de translação e rotação. A posição e a orientação permanecem registradas.
 
 ### Coberturas e pontes
 
@@ -38,9 +39,9 @@ $g = ".\.engine\Godot_v4.8-stable_win64_console.exe"
 & $g --headless --fixed-fps 120 --path game --script res://tests/perf_fragments.gd -- --test --paired --endurance
 ~~~
 
-O [ensaio de impactos e saltos no tempo](../game/tests/fragment_test.gd) separa o motor a 86 m/s contra uma parede de 5 cm e um tronco estreito. Confere a reversão da velocidade normal e a dissipação de energia em impulsos isolados. No pátio, uma asa atinge o poste a 3,38 s. Os oito conjuntos se separam ao longo da queda. A hélice colide com o poste e o motor com o carrinho. O ensaio compara os estados de cada peça passo a passo e salta para nove instantes em ordem irregular. Também verifica o retorno ao voo original.
+O [ensaio de impactos e saltos no tempo](../game/tests/fragment_test.gd) separa o motor a 86 m/s contra uma parede de 5 cm e um tronco estreito. Confere a reversão da velocidade normal e a dissipação de energia em impulsos isolados. No pátio, uma asa atinge o poste a 3,38 s. Seis conjuntos se separam ao longo da queda. A hélice e a asa direita colidem com o hangar. O ensaio compara os estados de cada peça passo a passo e salta para nove instantes em ordem irregular. Também verifica o retorno ao voo original.
 
-As 1.474 verificações dessa trajetória passaram na versão de desenvolvimento do Windows. O [teste do modelo](../game/tests/plane_validation.gd) passou nas 142 verificações de pivôs, instrumentos, repouso no solo, remontagem e demais componentes.
+As 1.490 verificações dessa trajetória passaram na versão de desenvolvimento do Windows com a transferência de massa ativa. A caixa-preta preservou a trajetória em todas as buscas. A conferência independente da malha está no [teste do modelo](../game/tests/plane_validation.gd).
 
 ### Verificação do apoio
 
@@ -48,11 +49,13 @@ As 1.474 verificações dessa trajetória passaram na versão de desenvolvimento
 
 Antes da correção, cinco peças atravessavam a cobertura até o chão interno e três permaneciam ativas após 20 s. Com o apoio, todas ficaram sobre o topo a 10,36 m e entraram em repouso. As 70 verificações incluem também uma plataforma girada de 10 cm de espessura, um impacto a 86 m/s, sobreposições iniciais, descida pela borda, contato inferior e contato simultâneo com uma parede.
 
-A opção `--slopes` solta cada peça junto a 32 árvores da base, em pontos igualmente espaçados no arquivo de posições. Das 256 trajetórias, 185 registraram uma ou mais colisões com obstáculos. Após 40 s, 225 peças tinham entrado em repouso e 31 ainda estavam ativas. Essa amostra cobre terrenos inclinados. Não há um limite de tempo para forçar a imobilização de peças que ainda se movem.
+A opção `--slopes` solta cada peça junto a 32 árvores da base, em pontos igualmente espaçados no arquivo de posições. Na revisão de inércia, 187 de 256 trajetórias registraram uma ou mais colisões. Após 40 s, 215 peças tinham entrado em repouso e 41 ainda estavam ativas. Nenhuma ultrapassou cem contatos com obstáculos. Em piso e cobertura plana, todas as peças entraram em repouso.
 
 ### Tempo por passo e memória
 
 O [ensaio de desempenho](../game/tests/perf_fragments.gd) cronometra o avanço da sessão e a gravação de comandos. A meta é manter o percentil 95 abaixo de 1 ms por passo a 120 Hz em voo e no impacto. A opção `--paired` repete as rupturas imobilizando os destroços já separados e compara a assinatura do movimento, dos danos e dos eventos da aeronave em cada passo. A opção `--endurance` preenche a gravação circular e mede a memória aos 60, 120 e 180 s.
+
+A série histórica abaixo antecede a [transferência de massa e o tensor completo](inercia.md). Na revisão de inércia o teste pareado registrou o fim do movimento aos 7,59 s no poste, 9,96 s na encosta e 4,80 s no rio. A trajetória do corpo principal coincidiu em cada passo entre as execuções com os fragmentos livres e imobilizados após a separação.
 
 Os tempos abaixo são medianas dos percentis 95 de cinco execuções em 28/12/2026, com Godot 4.8 em depuração no i7-11800H, sem renderização. O voo saudável dura 12 s. Os demais percursos duram 20 s cada. A encosta e o rio começam com os oito conjuntos soltos simultaneamente para testar a carga máxima de peças.
 
@@ -69,4 +72,4 @@ Nas buscas de 29 passos após o poste, o p95 mediano foi 6,92 ms. A gravação l
 
 ## Limitações
 
-Os contatos são aproximados. O simulador usa um número pequeno de sondas por conjunto e resolve até um impacto de obstáculo e um apoio por peça a cada passo. O teto físico é o topo plano da caixa de colisão. Telhas e inclinações da cobertura visual não são representadas. O simulador não calcula força de retorno dos fragmentos sobre o avião, colisão entre destroços, deformação posterior à ruptura ou danos aos edifícios. O contato de um fragmento com a água é mais simples que a amerissagem do avião. A decomposição do conjunto não impõe conservação global de momento em todas as rupturas. Os parâmetros não equivalem a ensaios de materiais.
+Os contatos são aproximados. O simulador usa um número pequeno de sondas por conjunto e resolve até um impacto de obstáculo por peça a cada subpasso, além dos apoios. O teto físico é o topo plano da caixa de colisão. Telhas e inclinações da cobertura visual não são representadas. O simulador não calcula força de retorno dos fragmentos sobre o avião, colisão entre destroços, deformação posterior à ruptura ou danos aos edifícios. O contato de um fragmento com a água é mais simples que a amerissagem do avião. A transferência de massa e momento é medida no instante de ruptura, antes das forças externas. Os parâmetros não equivalem a ensaios de materiais.

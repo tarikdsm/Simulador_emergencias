@@ -227,13 +227,16 @@ func support(f, dt: float) -> void:
 
 
 static func _effective_mass(f, r: Vector3, direction: Vector3) -> float:
-	var axis: Vector3 = r.cross(f.basis.transposed() * direction)
-	return 1.0 / (1.0 / f.mass + axis.dot(axis / f.inertia))
+	var axis: Vector3 = (r - f.cg_local).cross(f.basis.transposed() * direction)
+	return 1.0 / (1.0 / f.mass + axis.dot(f.inverse_moment(axis)))
 
 
 static func _apply(f, r: Vector3, j: Vector3) -> void:
+	var dw: Vector3 = f.inverse_moment((r - f.cg_local).cross(f.basis.transposed() * j))
 	f.velocity += j / f.mass
-	f.omega += r.cross(f.basis.transposed() * j) / f.inertia
+	f.omega += dw
+	if f.offset_mass:
+		f.velocity -= f.basis * dw.cross(f.cg_local)
 
 
 static func _severity(part: StringName, energy: float) -> float:

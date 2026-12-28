@@ -86,6 +86,7 @@ Invoke-FlightCheck 'archive_demo' 'EXAMPLE failures=0' @('--test')
 Invoke-FlightCheck 'archive_play' 'LIBRARY .+failures=0' @('--test')
 Invoke-FlightCheck 'perf_checkpoint' 'CHECKPOINT .+failures=0' @('--test')
 Invoke-FlightCheck 'soil_validation' 'SOIL .+failures=0'
+Invoke-FlightCheck 'sim_inertia' 'INERTIA .+failures=0'
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
     Invoke-FlightCheck 'sim_response' 'RESPONSE .+failures=0'

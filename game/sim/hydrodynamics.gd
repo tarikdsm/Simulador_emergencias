@@ -41,7 +41,6 @@ var _loads := PackedVector3Array()
 var _arms := PackedVector3Array()
 var _volume := PackedFloat32Array()
 var water_arm := Vector3.ZERO
-var _intake := 0.0
 
 
 func _init() -> void:
@@ -50,12 +49,11 @@ func _init() -> void:
 	_volume.resize(TAIL_SLOT + 1)
 
 
-## Atualizar antes da massa do corpo, inclusive ao retirar a asa da água.
-## O único estado persistente é o volume em Flight, em litros.
+## A abertura segue a flexão da asa. O conteúdo capturado permanece na
+## posição de entrada da primeira parcela, em coordenadas do avião.
 func exchange(f, dt: float) -> void:
-	_intake = 0.0
 	if f.detached[&"wing_l"]:
-		f.hole_water_l = 0.0
+		f.exchange_water(0., water_arm)
 		return
 	if f.hole_water_l == 0.0 and (f.surface != &"water" or f.agl_m > 6.0 + f._structure.reach):
 		return
@@ -73,8 +71,7 @@ func exchange(f, dt: float) -> void:
 	var head := depth - height * old / Perforation.BAY_L
 	var area := PI * cut.w * cut.w * (sqrt(wet) if head > 0.0 else 1.0)
 	var flow := 0.61 * area * sqrt(2.0 * G * absf(head))
-	f.hole_water_l = move_toward(old, wet * Perforation.BAY_L, dt * 1000.0 * flow)
-	_intake = maxf(0.0, f.hole_water_l - old) / dt
+	f.exchange_water(move_toward(old, wet * Perforation.BAY_L, dt * 1000.0 * flow), water_arm)
 
 
 func _water_at(f, r: Vector3, draft: float) -> bool:
@@ -213,19 +210,14 @@ func solve(f, dt: float) -> void:
 	_hull(f)
 	_wheels(f)
 	_wings(f)
-	if f.hole_water_l > 0.0 and _intake > 0.0:
-		# A água recolhida estava em repouso. A parcela que sai acompanha
-		# a velocidade da seção e não aplica um novo impulso de entrada.
-		var entrainment: Vector3 = -(_speed + f.omega.cross(water_arm)) * _intake
-		force += entrainment
-		moment += water_arm.cross(entrainment)
 	if cabin_weight > 0.0:
 		entry = f.position + f.basis * (entry / cabin_weight)
 		entry.y = f.position.y - f.agl_m
 	# Limitar o impulso total de resistência no sistema de 6 graus de
 	# liberdade. Inclui o braço das forças e a rotação local do avião.
 	var power := maxf(0.0, -force.dot(_speed) - moment.dot(f.omega))
-	var q: float = force.length_squared() / f.mass + moment.dot(moment / f.inertia)
+	var torque: Vector3 = moment - f.cg_local.cross(force)
+	var q: float = force.length_squared() / f.mass + torque.dot(f.inverse_moment(torque))
 	var scale := minf(1.0, 0.85 * power / (dt * q)) if q > 0.000001 else 1.0
 	_transfer(f, dt, scale)
 	force = force * scale + _float_force

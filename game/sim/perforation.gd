@@ -49,8 +49,8 @@ static func hit(f, centre: Vector3, rel: Vector3, mass: float, radius: float) ->
 	if closing < 0.01:
 		return {}
 	var arm := centre + Structure.offset(f.flex[PART], centre)
-	var lever := arm.cross(n)
-	var inverse: float = 1.0 / mass + 1.0 / f.mass + lever.dot(lever / f.inertia)
+	var lever: Vector3 = (arm - f.cg_local).cross(n)
+	var inverse: float = 1.0 / mass + 1.0 / f.mass + lever.dot(f.inverse_moment(lever))
 	var available := 0.5 * closing * closing / inverse
 	var initiation := 180.0 + SKIN_WORK * PI * radius * radius
 	var opening_work := maxf(0.0, 0.36 * available - initiation)
@@ -64,8 +64,7 @@ static func hit(f, centre: Vector3, rel: Vector3, mass: float, radius: float) ->
 	var spent := impulse * (closing - 0.5 * inverse * impulse)
 	var skin := initiation + SKIN_WORK * PI * bore * bore if bore > 0.0 else 0.0
 	var j := n * impulse
-	f.velocity += f.basis * j / f.mass
-	f.omega += arm.cross(j) / f.inertia
+	f.apply_local_impulse(arm, j)
 	f._structure.impact(PART, centre, n, maxf(0.0, spent - skin), impulse)
 	f.perforation_s = f.time_s
 	var severity := minf(0.20, spent / 54000.0)

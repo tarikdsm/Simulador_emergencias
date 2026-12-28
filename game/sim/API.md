@@ -61,8 +61,10 @@ Para o [fragmento de meteorito](../../docs/perfuracao.md), `meteor_hit(centre, r
 
 ## Dados para painel, câmera, áudio e avaliação
 
-* `position` e `velocity` no mundo, `basis` de corpo para mundo, `omega` no corpo em rad/s. `wind` no mundo, `time_s` desde o reset.
-* `ias_kt` é a leitura do velocímetro, `cas_kt` é a velocidade calibrada, `tas_kt` a verdadeira e `gs_kt` a horizontal em relação ao solo. `agl_m` é a altura do CG sobre o terreno, `alt_ft` a altitude com elevação base de 750 m, `vsi_fpm` é positiva subindo. `pitch_deg`, `bank_deg`, `heading_deg`, `aoa_deg`, `slip_deg`, `load_g` e `surface` vêm da dinâmica real.
+* `position` e `velocity` acompanham a origem fixa da malha O no mundo. `basis` vai do corpo para o mundo, `omega` é local em rad/s. `wind` está no mundo e `time_s` conta os segundos desde o reset.
+* `cg_local` é o vetor de O ao centro de massa C, em metros no corpo. `cg_position()` e `cg_velocity()` fornecem posição e velocidade de C no mundo. `mass` em kg, `tensor` em kg·m², `inv_tensor` e a diagonal `inertia` descrevem somente o avião remanescente, em eixos do corpo passando por C. O e C coincidem enquanto todas as peças permanecem presas e a asa está sem água.
+* Cada entrada de `fragments` contém `mass`, `fuel_l`, `water_l`, `tensor`, `position` e `velocity` do próprio centro, além de `spin` em eixos mundiais. Use `Fragment.pose(piece)` para o pivô da malha. Consulte o [balanço de massa e inércia](../../docs/inercia.md).
+* `ias_kt` é a leitura do velocímetro, `cas_kt` é a velocidade calibrada, `tas_kt` a verdadeira e `gs_kt` a horizontal em relação ao solo. `agl_m` é a altura de O sobre o terreno, `alt_ft` a altitude com elevação base de 750 m, `vsi_fpm` é positiva subindo. `pitch_deg`, `bank_deg`, `heading_deg`, `aoa_deg`, `slip_deg`, `load_g` e `surface` vêm da dinâmica real.
 * `throttle`, `rpm`, `fuel_l`, `fuel_flow_lph`, `mixture`, `engine_running`, `battery` (0 a 1), `volts`, `fire` (0 a 1), `flaps` e `flap_target` em graus. `elevator`, `aileron` e `rudder` são as deflexões efetivas normalizadas, com os mesmos sinais dos comandos.
 * `power` mede a demanda filtrada do motor, de 0 a 1. A potência no eixo em W é `f._aero.shaft_torque * f.rpm * TAU / 60.0`. `_aero` também expõe `blade_torque` e `roll_torque` em N·m, `thrust` em N e `advance_ratio` adimensional, convencionado zero com eixo parado.
 * `dynamic_propulsion` inicia verdadeiro. Para comparar com a hélice anterior, altere-o **antes de chamar reset**. O campo persiste entre reinícios. Não troque durante a integração ou a reprodução. Veja [dinâmica da hélice](../../docs/helice.md).
@@ -77,7 +79,7 @@ Para o [fragmento de meteorito](../../docs/perfuracao.md), `meteor_hit(centre, r
 
 ## Geometria no espaço local
 
-Centro de gravidade na origem, nariz para −Z, direita +X, cima +Y. Valores em metros. Em repouso no plano o CG fica a 1,25 m do chão. Os sufixos `_l` e `_r` referem-se à esquerda e à direita do piloto.
+Centro de gravidade inicial na origem, nariz para −Z, direita +X, cima +Y. Valores em metros. Em repouso no plano o CG fica a 1,25 m do chão. Os sufixos `_l` e `_r` referem-se à esquerda e à direita do piloto. As coordenadas das peças, sondas, mossas e deformações permanecem relativas à origem inicial mesmo depois de uma ruptura.
 
 | Região | X | Y | Z |
 |---|---:|---:|---:|

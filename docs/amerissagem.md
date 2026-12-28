@@ -30,17 +30,17 @@ Na coluna atual, o centro de gravidade passou de Z = −3.463,06 m após o prime
 
 ## Forças por região
 
-[contact.gd](../game/sim/contact.gd) chama [hydrodynamics.gd](../game/sim/hydrodynamics.gd) quando o CG está sobre água e a menos de 6 m da superfície, com uma margem para a flexão. Cada região também consulta a superfície sob seu próprio centro. Uma asa sobre terra não recebe força hidrodinâmica. A orla usa essa aproximação discreta, com o CG como condição de entrada. A pressão começa quando a parte inferior da região atravessa o plano da água.
+[contact.gd](../game/sim/contact.gd) chama [hydrodynamics.gd](../game/sim/hydrodynamics.gd) quando a origem O do avião está sobre água e a menos de 6 m da superfície, com uma margem para a flexão. Cada região também consulta a superfície sob seu próprio centro. Uma asa sobre terra não recebe força hidrodinâmica. A orla usa essa aproximação discreta, com O como condição de entrada. A pressão começa quando a parte inferior da região atravessa o plano da água.
 
 O conjunto tem quatro regiões da cabine, uma no nariz, uma no cone traseiro, uma na empenagem, três rodas e três pontos por semiasa. A deformação de cada perna move seu eixo. Os pontos das asas, em |X| = 2,10, 3,75 e 5,25 m, seguem as [estações flexíveis](estrutura.md) com interpolação de deslocamento e torção. Uma peça destacada deixa de contribuir.
 
-Cada região possui um volume efetivo `V`, um centro local `c` e uma meia-altura projetada `R`. O vetor unitário `n` é a vertical do mundo expressa nos eixos do avião. Para o casco, `R` é a norma do produto componente a componente dos semieixos da seção por `n`. Para a roda, é o raio. Nas asas, uma espessura efetiva aumenta com a inclinação. A altura do CG sobre a água é `h`.
+Cada região possui um volume efetivo `V`, um centro local `c` e uma meia-altura projetada `R`. O vetor unitário `n` é a vertical do mundo expressa nos eixos do avião. Para o casco, `R` é a norma do produto componente a componente dos semieixos da seção por `n`. Para a roda, é o raio. Nas asas, uma espessura efetiva aumenta com a inclinação. A altura de O sobre a água é `h`.
 
 ~~~text
 profundidade = R − h − c · n
 fração imersa b = limitar(profundidade / (2R), 0, 1)
 braço de aplicação r = c − n R (1 − b)
-velocidade local v = velocidade do CG no corpo + ω × r
+velocidade local v = velocidade de O no corpo + ω × r
 empuxo B = ρ g V b n
 ~~~
 
@@ -69,7 +69,7 @@ As áreas `A` e `S` já incorporam os coeficientes de resistência e pressão. E
 
 ## Estabilidade, dano e gravação
 
-O passo fixo é 1/120 s. Para evitar que grandes forças de resistência invertam artificialmente o movimento do corpo, o integrador limita o impulso da soma das resistências. Para resistência resultante `F`, momento `M`, velocidade do CG `U`, massa `m` e inércia `I`, define-se
+O passo fixo é 1/120 s. Para evitar que grandes forças de resistência invertam artificialmente o movimento do corpo, o integrador limita o impulso da soma das resistências. Para resistência resultante `F`, momento `M` em torno do CG instantâneo, velocidade do CG `U`, massa `m` e inércia `I`, define-se
 
 ~~~text
 P = max(0, −F · U − M · ω)
@@ -81,7 +81,7 @@ Quando `Q` é desprezível usa-se `λ = 1`. A variação de energia cinética do
 
 As rodas transmitem a reação às pernas. Nas asas, a força dinâmica entrega impulso e trabalho aos nós flexíveis. Cada ponto também acumula avaria de revestimento pela potência dissipada acima de 25 kW, com escala de 18,5 kJ. No nariz e na cauda, a fração do trabalho acima dos limites de força de 25 e 12 kN usa escalas de 29 e 16 kJ, respectivamente. A avaria inicial da cabine continua dependendo da velocidade de descida e da atitude. Todos esses limiares são de jogo.
 
-Somente a primeira imersão de uma das quatro seções da cabine registra o toque de água, corta o motor e fixa os campos da esteira. `ditch_entry` é a média dos centros da cabine ponderada pela imersão e projetada no nível do lago. `ditch_speed` é o vetor velocidade do CG no mundo antes de aplicar as forças do passo. `ditch_time` é o tempo do primeiro contato. O objeto de hidrodinâmica recalcula seus temporários a cada passo. A [caixa-preta](../game/play/recorder.gd) continua usando os mesmos campos duráveis.
+Somente a primeira imersão de uma das quatro seções da cabine registra o toque de água, corta o motor e fixa os campos da esteira. `ditch_entry` é a média dos centros da cabine ponderada pela imersão e projetada no nível do lago. `ditch_speed` é o vetor velocidade de O no mundo antes de aplicar as forças do passo. `ditch_time` é o tempo do primeiro contato. O objeto de hidrodinâmica recalcula seus temporários a cada passo. A [caixa-preta](../game/play/recorder.gd) inclui os campos de esteira e o [balanço de massa](inercia.md), que separa a origem O do CG instantâneo em caso de ruptura ou entrada de água na asa.
 
 ## Como verificar
 

@@ -12,9 +12,10 @@ const METEOR_CENTER := Perforation.CENTER
 const METEOR_TOLERANCE := Perforation.TOLERANCE
 const METEOR_RADIUS := Perforation.RADIUS
 const Fragment := preload("res://sim/fragment.gd")
+const Balance := preload("res://sim/mass_balance.gd")
 const BASE_ELEVATION := 750.0
 const TANK_L := 200.6
-const FIXED_MASS := 1012.23
+const FIXED_MASS := Balance.EMPTY
 const PARTS := [&"wing_l", &"wing_r", &"tail", &"engine", &"prop", &"fuselage",
 		&"gear_l", &"gear_r", &"gear_n"]
 const FAILURES := [&"engine", &"partial", &"pump", &"fuel_leak", &"fire",
@@ -30,6 +31,14 @@ var air_local := Vector3.ZERO
 var rho := Aero.RHO0
 var mass := 1156.66
 var inertia := Vector3(2180.0, 3060.0, 1540.0)
+var cg_local := Vector3.ZERO
+var tensor := Basis.IDENTITY
+var inv_tensor := Basis.IDENTITY
+var ballast_arm := Vector3.ZERO
+var offset_mass := false
+var _dry_mass := FIXED_MASS
+var _dry_first := Vector3.ZERO
+var _dry_tensor := Basis.IDENTITY
 var elevation := BASE_ELEVATION
 var time_s := 0.0
 var ias_kt := 0.0
@@ -138,6 +147,10 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_pending.clear()
 	failures.clear()
 	fragments.clear()
+	_dry_mass = FIXED_MASS
+	_dry_first = Vector3.ZERO
+	_dry_tensor = Basis.from_scale(Balance.DRY_I)
+	ballast_arm = Vector3.ZERO
 	prop_angle = 0.
 	_integrating = false
 	for part in PARTS:
@@ -318,7 +331,7 @@ func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -
 		detached[part] = true
 		if not _integrating:
 			_frame.release(part)
-			fragments[part] = Fragment.release(self,part,0.)
+			Balance.separate(self, part, Fragment.release(self,part,0.))
 		events.push_back(_event(&"detach", part, point, 1.0, kind))
 		if part == &"engine":
 			strike(&"prop", point, 1.0, kind)
@@ -339,18 +352,77 @@ func record_touchdown(point: Vector3, kind: StringName, part: StringName) -> voi
 
 
 func _mass_properties() -> void:
-	var wing_loss := float(int(detached[&"wing_l"]) + int(detached[&"wing_r"]))
-	var engine_loss := float(int(detached[&"engine"]))
-	var tail_loss := float(int(detached[&"tail"]))
-	var fuel_mass := fuel_l * 0.72
-	mass = FIXED_MASS + fuel_mass - 57.0 * wing_loss - 142.0 * engine_loss - 24.0 * tail_loss
-	var lateral := 2.8 * fuel_mass - 310.0 * wing_loss
-	var longitudinal := 320.0 * tail_loss + 235.0 * engine_loss
-	inertia = Vector3(2180.0 - longitudinal, 2656.0 + lateral - longitudinal, 1136.0 + lateral)
-	if hole_water_l > 0.0:
-		var arm := _contacts._hydro.water_arm
-		mass += hole_water_l
-		inertia += hole_water_l * (Vector3.ONE * arm.length_squared() - arm * arm)
+	var fuel_mass := fuel_l * Balance.FUEL_KG_L
+	# A peça ainda participa do choque até sua soltura ao fim do passo.
+	offset_mass = not fragments.is_empty() or hole_water_l > 0.0
+	if offset_mass:
+		Balance.update(self, fuel_mass)
+		return
+	mass = FIXED_MASS + fuel_mass
+	cg_local = Vector3.ZERO
+	var lateral := 2.8 * fuel_mass
+	inertia = Vector3(2180.0, 2656.0 + lateral, 1136.0 + lateral)
+	tensor = Basis.from_scale(inertia)
+	inv_tensor = Basis.from_scale(Vector3.ONE / inertia)
+
+
+func cg_position() -> Vector3:
+	return position + basis * cg_local
+
+
+func cg_velocity() -> Vector3:
+	return velocity + basis * omega.cross(cg_local)
+
+
+func inverse_moment(axis: Vector3) -> Vector3:
+	return inv_tensor * axis if offset_mass else axis / inertia
+
+
+func apply_local_impulse(arm: Vector3, j: Vector3) -> void:
+	var dw := inverse_moment((arm - cg_local).cross(j))
+	omega += dw
+	velocity += basis * j / mass
+	if offset_mass:
+		velocity -= basis * dw.cross(cg_local)
+
+
+## A água parada se incorpora de forma inelástica. A que sai leva consigo
+## a velocidade da seção. A força de arrasto da água exterior é independente.
+func exchange_water(litres: float, arm: Vector3) -> void:
+	var added := litres - hole_water_l
+	if added == 0.0:
+		return
+	if hole_water_l <= 0.0:
+		ballast_arm = arm
+	hole_water_l = litres
+	_mass_properties()
+	if added > 0.0:
+		var entrained := basis.transposed() * velocity + omega.cross(ballast_arm)
+		apply_local_impulse(ballast_arm, -entrained * added)
+	elif litres <= 0.0:
+		ballast_arm = Vector3.ZERO
+
+
+## Separar o impulso das forças da rotação livre. Em ambas as fases,
+## position e velocity acompanham O, que pode girar em torno de C.
+func _kick(force: Vector3, moment: Vector3, dt: float) -> void:
+	var dw := inv_tensor * (moment - cg_local.cross(force)) * dt
+	velocity += (basis * force / mass + Vector3.DOWN * Aero.G) * dt - basis * dw.cross(cg_local)
+	omega += dw
+
+
+func _drift(dt: float) -> void:
+	var centre_speed := cg_velocity()
+	var old_arm := basis * cg_local
+	if omega.length_squared() > 1.e-12:
+		var count := clampi(ceili(omega.length() * dt / .20), 1, 16)
+		var h := dt / count
+		for i in count:
+			var mid := Balance.midpoint(omega, tensor, inv_tensor, h)
+			omega += (inv_tensor * (tensor * mid).cross(mid)) * h
+			basis = Basis((basis.get_rotation_quaternion() * Balance.turn(mid,h)).normalized())
+	position += centre_speed * dt + (old_arm - basis * cg_local)
+	velocity = centre_speed - basis * omega.cross(cg_local)
 
 
 func _pressure() -> float:
@@ -453,10 +525,13 @@ func _systems(dt: float, c: Dictionary) -> void:
 	var response := 10.0 if dynamic_propulsion else 3.8
 	_power_rate = clampf(response * (requested - power), -0.4, 0.4) if engine_running else 0.0
 	power = lerpf(power, requested, 1.0 - exp(-dt * (response if engine_running else 7.0)))
-	if dynamic_propulsion:
-		rpm = Propeller.advance(self, start, dt)
-	else:
-		rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
+	# Uma ruptura por fogo neste passo ainda precisa entregar a rotação
+	# do eixo ao fragmento antes de zerar a leitura do tacômetro.
+	if not detached.prop or fragments.has(&"prop"):
+		if dynamic_propulsion:
+			rpm = Propeller.advance(self, start, dt)
+		else:
+			rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
 	fuel_flow_lph = _burn_rate()
 	var leak: float = 1.25 if failures.has(&"fuel_leak") else 0.0
 	fuel_l = maxf(0.0, fuel_l - dt * (fuel_flow_lph / 3600.0 + leak))
@@ -601,16 +676,17 @@ func step(dt: float, controls: Dictionary) -> void:
 	var weight := mass * Aero.G
 	var local_force := _aero.force
 	var local_moment := _aero.moment
-	if hole_water_l > 0.0:
-		var ballast := basis.transposed() * Vector3.DOWN * (hole_water_l * Aero.G)
-		local_moment += _contacts._hydro.water_arm.cross(ballast)
 	_contacts.support(self, dt)
 	local_force += _contacts.force
 	local_moment += _contacts.moment
 	load_g = local_force.y / weight
-	velocity += (basis * local_force / mass + Vector3.DOWN * Aero.G) * dt
-	var accel := (local_moment - omega.cross(omega * inertia)) / inertia
-	omega += accel * dt
+	var initial_spin := omega
+	if offset_mass:
+		_kick(local_force, local_moment, dt)
+	else:
+		velocity += (basis * local_force / mass + Vector3.DOWN * Aero.G) * dt
+		var accel := (local_moment - omega.cross(omega * inertia)) / inertia
+		omega += accel * dt
 	_contacts.collide(self, old_position, old_basis, dt)
 	_structure.advance(self, dt)
 	_frame.advance(self, dt)
@@ -620,14 +696,22 @@ func step(dt: float, controls: Dictionary) -> void:
 	if not events.is_empty():
 		for event in events:
 			if event.type==&"detach" and not fragments.has(event.part):
-				fragments[event.part] = Fragment.release(self,event.part,dt)
+				# A primeira ruptura troca o integrador neste mesmo passo.
+				# Retirar a precessão livre explícita já incluída na previsão
+				# de contato. O passo de Cayley a resolverá em cada novo corpo.
+				if not offset_mass:
+					omega += initial_spin.cross(initial_spin * inertia) / inertia * dt
+				Balance.separate(self, event.part, Fragment.release(self,event.part,dt))
 	for part in fragments:
 		Fragment.advance(fragments[part],dt,env,soil,part)
-	position += velocity * dt
-	var rate := omega.length()
-	if rate > 0.000001:
-		var dq := Quaternion(omega / rate, rate * dt)
-		basis = Basis((basis.get_rotation_quaternion() * dq).normalized())
+	if offset_mass:
+		_drift(dt)
+	else:
+		position += velocity * dt
+		var rate := omega.length()
+		if rate > 0.000001:
+			var dq := Quaternion(omega / rate, rate * dt)
+			basis = Basis((basis.get_rotation_quaternion() * dq).normalized())
 	_read_state()
 	var aerodynamic := not on_ground and cas_kt > 18.0
 	stall_warning = aerodynamic and _aero.peak_alpha >= deg_to_rad(-4.1)
