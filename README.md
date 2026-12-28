@@ -1,11 +1,92 @@
 # Serra do Vento
 
-Simulador de emergências aéreas em desenvolvimento. Um monomotor de instrução, um aeródromo na serra brasileira e uma pergunta que muda a cada voo. Onde ainda dá para pousar?
+**Simulador aberto de emergências aéreas em português brasileiro** · Alfa jogável 0.1 · Windows x64 · Godot 4.8
 
-O primeiro ciclo cobre a decolagem, o voo, as panes e o contato com o terreno. A proposta é manter o voo contínuo, com instrumentos na cabine, um HUD discreto na vista externa e orientações sob demanda.
+![PT-SDV na aproximação da pista 36](docs/imagens/serra.png)
 
-- [Plano de trabalho e critérios de revisão](docs/plano.md)
-- [Escolha da engine](docs/engine.md)
-- [Contrato do modelo de voo](game/sim/API.md)
+O motor parou na aproximação. Você ainda alcança a pista ou precisa escolher um pasto? Pilote o **PT-SDV**, um monomotor de instrução de asa alta inspirado no Cessna 172S, entre as serras de uma região fictícia do Sudeste brasileiro. A cabine tem instrumentos funcionais. Na câmera externa, uma faixa discreta reúne os dados essenciais e pode ser ocultada.
 
-O projeto usa Godot 4.8 estável e Blender. Código original sob [GPLv3](LICENSE). Este é um jogo para entretenimento. Não serve para instrução de voo ou investigação de acidentes.
+## Como jogar
+
+- **No Windows**, extraia o pacote do jogo e execute `SerraDoVento.exe` ao lado de `SerraDoVento.pck`. Uma vez extraído, o jogo funciona offline.
+- **A partir do código**, clone o projeto e abra **Jogar.cmd**. Na primeira execução, o script baixa o Godot portátil do repositório oficial, verifica o SHA-256 e importa os recursos. O editor fica em `.engine/`. Abra **Editor.cmd** para trabalhar nas cenas. Uma instalação existente do Godot 4.8 Standard também pode abrir [game/project.godot](game/project.godot).
+- O projeto usa Forward+ com Vulkan. Comece em qualidade **Equilibrada**. Se necessário, selecione **Desempenho** nas configurações. F11 alterna a tela cheia.
+
+```powershell
+git clone https://github.com/tarikdsm/Simulador_emergencias.git
+Set-Location Simulador_emergencias
+.\Jogar.cmd
+```
+
+### Seu primeiro voo
+
+Selecione **Voo livre → Iniciar voo**. Segure R2 ou W até a potência máxima. No jogo, ao passar de 55 nós, puxe o analógico esquerdo para trás ou pressione a seta para baixo e alivie o comando ao sair do chão. A assistência de manche e leme vem ligada. Nas configurações você pode manter apenas a coordenação do leme ou pilotar manualmente. Não há piloto automático.
+
+Para começar já no ar, escolha **Missões → Silêncio no vale**. O avião estará alinhado com a pista 36 e o motor vai parar cinco segundos depois. Se quiser ajuda, use o touchpad ou F1. Para começar no pátio com o motor desligado, mantenha o direcional para cima ou J pressionado até o motor pegar.
+
+| Ação | DualSense | Teclado e mouse |
+| --- | --- | --- |
+| Aumentar ou reduzir a manete | R2 / L2 | W / S |
+| Arfagem e rolagem | Analógico esquerdo | Setas verticais e A / D |
+| Leme para a esquerda ou direita | L1 / R1 | Q / E |
+| Olhar ao redor | Analógico direito | Arrastar com o botão direito |
+| Centralizar câmera | R3 | V |
+| Alternar cabine e externa | Triângulo | C |
+| Mostrar ou ocultar HUD externo | L3 | H |
+| Frear | Cruz | Espaço |
+| Estender ou recolher flaps em 10° | Quadrado / Círculo | F / G |
+| Percorrer sistemas ou panes | Direcional esquerdo / direito | K / L |
+| Acionar a seleção | Direcional para cima | I |
+| Escolher uma pane no voo livre | Direcional para baixo | B |
+| Mapa e ajuda | Create / Touchpad | Tab / F1 |
+| Pausa, relatório, caixa-preta e reinício | Options | Esc |
+
+Ao soltar os gatilhos, a manete mantém a posição. O trem de pouso é fixo. Para operar a bomba auxiliar, o combustível, o aquecimento de pitot, a ignição, a partida, a mistura ou o compensador, abra a seleção de sistemas. O primeiro toque revela o sistema atual. Mapa e ajuda mantêm o voo em andamento. Se o driver não reconhecer o touchpad, abra **Ajuda em voo** pela pausa. A tela **Configurações → Ajustar controle** mostra eixos, gatilhos e zona morta.
+
+![Instrumentos do PT-SDV vistos do assento do piloto](docs/imagens/cabine.png)
+
+## Escolha a emergência
+
+| Modo | O que experimentar |
+| --- | --- |
+| Voo livre | Sete pontos de partida, seis condições de céu e 15 eventos. Combine combustível, vento, altura, velocidade e falhas manuais, programadas ou aleatórias. |
+| Missões | Doze desafios. Faça um circuito, enfrente panes, chuva ou colisão com ave, pouse no lago, vença a serra com flaps travados ou interrompa a decolagem na grama. |
+| Cenários | Duas adaptações de ocorrências publicadas pela AAIB e pelo ATSB. Crie e salve outros quatro cenários, com até três eventos por voo. |
+| Rever voo | Reveja os últimos dois minutos de comandos a 0,25×, 0,5×, 1× ou 2×. Retome um instante anterior como treino, sem alterar o recorde de missão. |
+
+A conclusão não abre um painel em pleno voo. Quando quiser, abra a pausa e consulte o relatório com a distância, o toque, os eventos e as avarias.
+
+![Linha do tempo do voo com as falhas e o comando para retomar](docs/imagens/gravador.png)
+
+## O que está simulado
+
+O modelo de seis graus de liberdade avança a 120 Hz. Considera velocidade relativa ao ar, densidade, sustentação, arrasto, potência, massa de combustível, estol, rajadas, comandos e contato de cada roda. Uma estrutura deformável nas semiasas e no trem muda a resposta aos esforços. As demais peças usam dano por região. Oito conjuntos podem se desprender.
+
+A região tem 32,768 km de lado, com pista principal de 1.200 m, duas pistas auxiliares, lagos, rios, campos, serra, 187 propriedades e mais de 110 mil árvores. A malha física e o relevo próximo usam as mesmas amostras de altitude. A região se repete nas bordas.
+
+**Limites da alfa.** Há um avião pilotável. A simulação de deformação é parcial, os fragmentos soltos têm contato simplificado e os parâmetros de resistência são estimativas. Os casos históricos usam geografia e cronologia adaptadas. Este jogo é para entretenimento. Não use para treinamento real, investigação ou avaliação de segurança.
+
+## Desenvolvimento e testes
+
+O projeto inclui os modelos e dados de terreno gerados. Python e Blender são opcionais para quem vai recriar os recursos. Os testes locais e a exportação usam o editor portátil.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\test.ps1 -Quick
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\test.ps1 -BothTerrains
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build.ps1 -Zip
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\check-package.ps1
+```
+
+O teste completo pilota as missões com comandos virtuais e compara os estados a cada passo. O empacotador baixa os modelos oficiais de exportação, cria `build/SerraDoVento-Windows-x64.zip` e calcula a soma SHA-256. O último comando confere cada arquivo e inicia uma cópia extraída em modo de teste.
+
+| Para entender | Consulte |
+| --- | --- |
+| Pilotagem e interface | [Instrumentos e carta](docs/interface.md) · [Táxi desde o pátio](docs/taxi.md) · [Pousos de referência](docs/jogabilidade.md) |
+| Casos reais, editor, arquivos e retomada | [Cenários e caixa-preta](docs/cenarios.md) |
+| Planejamento, arquitetura e decisões | [Plano](docs/plano.md) · [Engine](docs/engine.md) · [Orientações de desenvolvimento](AGENTS.md) |
+| Aerodinâmica e impactos | [Física](docs/fisica.md) · [Estrutura](docs/estrutura.md) · [API da simulação](game/sim/API.md) |
+| Pousos e avarias | [Aderência](docs/aderencia.md) · [Amerissagem](docs/amerissagem.md) · [Destroços](docs/destrocos.md) |
+| Construção da aeronave | [Modelo, cockpit e validação](docs/aeronave.md) |
+| Região e desempenho | [Terreno e aeródromo](docs/regiao.md) · [Fazendas](docs/fazendas.md) · [Clima e iluminação](docs/clima.md) · [Desempenho](docs/desempenho.md) |
+
+O código e os recursos originais estão sob [GNU GPL versão 3](LICENSE). O Godot, as fontes Barlow e os materiais de terceiros mantêm suas próprias licenças. Consulte os [créditos dos recursos](game/art/NOTICE.txt).

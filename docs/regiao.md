@@ -22,7 +22,9 @@ Há quatro luzes de aproximação à esquerda de cada cabeceira, 257 m além do 
 
 ### Balizamento noturno
 
-Selecione **Noite de lua** no voo livre ou no editor. As pistas de terra e de grama ficam às escuras. A pista principal tem luzes de borda brancas. Cada cabeceira mostra verde na entrada e vermelho visto de dentro da pista. As luzes azuis acompanham a via de táxi e sete barras de aproximação estão voltadas para quem chega de cada lado. As cores tomam por referência o [AIM da FAA, seções 2-1-4 e 2-1-11](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap2_section_1.html). A disposição é própria do aeródromo fictício.
+Selecione **Noite de lua** no voo livre ou no editor. As pistas de terra e de grama ficam às escuras. A pista principal tem luzes de borda brancas. Cada cabeceira mostra verde na entrada e vermelho visto de dentro da pista. As luzes azuis acompanham a via de táxi e sete barras de aproximação estão voltadas para quem chega de cada lado. As cores tomam por referência o [AIM da FAA, seções 2-1-4 e 2-1-10](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap2_section_1.html). A disposição é própria do aeródromo fictício.
+
+![Luzes da pista 36 no início da decolagem](imagens/noite.png)
 
 Os [pontos luminosos](../game/world/night_lights.gd) de pista, pátio, mastros e casas usam uma única malha com 322 instâncias. A largura aparente depende da projeção de cada ponto e da altura em pixels do quadro. Isso deixa o balizamento visível a distância sem atravessar o terreno ou o painel. A tempestade atenua o alcance. Os quatro refletores do pátio iluminam o piso e os aviões próximos. Na versão diurna o lote e os refletores ficam ocultos.
 

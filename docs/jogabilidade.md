@@ -1,6 +1,6 @@
 # Jogabilidade e reprodução dos pousos
 
-As nove missões e os dois casos inspirados em ocorrências reais permitiram pousar na pista 36 e parar com a assistência padrão. O [ensaio](../game/tests/gameplay_routes.gd) incluiu 110 mil árvores e as construções. A reprodução dos onze voos coincidiu com os 165.419 passos originais. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos, e os comandos abaixo servem exclusivamente para o simulador.
+As doze missões e os dois casos inspirados em ocorrências reais tiveram solução com a assistência padrão. O [ensaio da pista 36](../game/tests/gameplay_routes.gd) reproduziu nove missões e os dois casos em 165.419 passos. O [ensaio de água, terra e grama](../game/tests/diversions.gd) reproduziu mais 15.550 passos nas três últimas missões, totalizando 180.969. Ambas as bancadas rodaram com a região vazia de obstáculos e com as 110.711 árvores e as construções. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos. Os comandos abaixo servem exclusivamente para o simulador.
 
 ## Como repetir no jogo
 
@@ -12,6 +12,9 @@ O analógico esquerdo comanda inclinação e arfagem. R2 aumenta a potência e L
 - **5 · Chuva na final.** O avião já começa com a proa voltada contra o vento lateral e 20° de flaps. O ensaio conservou a configuração na descida e usou toques de R1 perto do solo para alinhar o nariz com o eixo.
 - **8 · Asa avariada.** Compense com o analógico para a direita após o choque. O piloto de teste chegou a cerca de 80 nós com baixa potência e flaps recolhidos. Manteve o comando à direita durante o arredondamento. Puxar demais e perder velocidade nessa fase dificulta manter as asas niveladas.
 - **9 · Freio assimétrico.** Após o toque, alterne pressão e soltura de X. A referência usou ciclos de 0,7 s de freio e 0,3 s livre, com toques de L1 quando o nariz começou a desviar para a direita. A corrida chegou a 338 m.
+- **10 · Entre duas margens.** Mantenha as asas niveladas na direção do lago. O ensaio reduziu a potência e puxou pouco mais de meio curso do manche nos últimos 7 m. A missão usa 500 pés/min como limite de descida no toque.
+- **11 · Flaps travados.** O avião cruza uma encosta antes da pista de terra. O piloto de teste conservou cerca de um terço da manete até cruzá-la, reduziu e fez o arredondamento a cerca de 9 m sobre a cabeceira.
+- **12 · Decolagem interrompida.** Acelere na pista de grama. A perda do motor ocorre ao passar de 44 nós de velocidade no solo. O ensaio usou L2 e X juntos um segundo depois, até parar na pista com a manete recolhida.
 - **Campo à vista.** Aos 9 s, a potência disponível cai para 5%. O teste alinhou com a pista, estendeu os flaps por etapas e reduziu a manete antes do arredondamento.
 - **O motor voltou.** A irregularidade começou aos 6 s, a alimentação cessou aos 14 s e voltou aos 36 s. O motor retomou com a hélice ainda girando. A pane seca veio aos 58 s. A aproximação aproveitou a altura conservada durante a recuperação.
 
@@ -51,6 +54,18 @@ O tempo vai da partida à avaliação de parada. Z diminui de +600 m na cabeceir
 | 9 · Freio assimétrico | 66,5 | 160,4 | 324,0 | 337,6 | 3,68 | −177,2 |
 | report-0 · Campo à vista | 90,3 | 218,5 | 290,1 | 249,6 | 0,80 | −31,1 |
 | report-1 · O motor voltou | 163,7 | 423,6 | 358,7 | 192,6 | 0,47 | 231,1 |
+
+### Outros pisos
+
+Rode também `& $godot --headless --path game --script res://tests/diversions.gd -- populated`. O ensaio verifica o estado final, registra os comandos, compara posição e velocidade a cada passo da reprodução e retrocede pelo contato com a água.
+
+| Missão | Tempo até a avaliação | Referência | Variação sem a correção |
+|---|---:|---|---|
+| Lago | 34,50 s | 386,90 pés/min e 42,41 m na água | 753,69 pés/min sem arredondar |
+| Terra | 65,57 s | 15,1 m de folga na encosta e toque a 302,02 pés/min | Impacto na encosta ao cortar a potência cedo |
+| Grama | 29,52 s | Parada em 318,04 m desde o início da corrida | Frear sem reduzir a manete deixa o objetivo pendente |
+
+O motor já está inoperante ao frear na grama. Por isso a distância nas duas tentativas é a mesma. O resultado da missão também exige reduzir a manete. Os limites são regras deste jogo.
 
 ## Hipótese e critérios
 
