@@ -4,6 +4,7 @@ extends RefCounted
 ## temporários recalculados em solve(). Ver docs/amerissagem.md.
 
 const Structure := preload("res://sim/structure.gd")
+const Perforation := preload("res://sim/perforation.gd")
 const RHO := 1000.0
 const G := 9.80665
 
@@ -39,12 +40,41 @@ var _float_moment := Vector3.ZERO
 var _loads := PackedVector3Array()
 var _arms := PackedVector3Array()
 var _volume := PackedFloat32Array()
+var water_arm := Vector3.ZERO
+var _intake := 0.0
 
 
 func _init() -> void:
 	_loads.resize(TAIL_SLOT + 1)
 	_arms.resize(TAIL_SLOT + 1)
 	_volume.resize(TAIL_SLOT + 1)
+
+
+## Atualizar antes da massa do corpo, inclusive ao retirar a asa da água.
+## O único estado persistente é o volume em Flight, em litros.
+func exchange(f, dt: float) -> void:
+	_intake = 0.0
+	if f.detached[&"wing_l"]:
+		f.hole_water_l = 0.0
+		return
+	if f.hole_water_l == 0.0 and (f.surface != &"water" or f.agl_m > 6.0 + f._structure.reach):
+		return
+	var cut: Vector4 = f.perforation
+	var centre := Vector3(cut.x, cut.y, cut.z)
+	water_arm = centre + Structure.offset(f.flex[&"wing_l"], centre)
+	var up: Vector3 = f.basis.transposed() * Vector3.UP
+	var face := clampf(absf(Perforation.normal(f, centre).dot(up)), 0.0, 1.0)
+	var height := 0.15086 * face + 2.0 * cut.w * sqrt(1.0 - face * face)
+	var depth: float = 0.5 * height - f.agl_m - water_arm.dot(up)
+	if depth < 0.0 or f.surface != &"water" or not _water_at(f, water_arm, depth):
+		depth = 0.0
+	var wet := clampf(depth / height, 0.0, 1.0)
+	var old: float = f.hole_water_l
+	var head := depth - height * old / Perforation.BAY_L
+	var area := PI * cut.w * cut.w * (sqrt(wet) if head > 0.0 else 1.0)
+	var flow := 0.61 * area * sqrt(2.0 * G * absf(head))
+	f.hole_water_l = move_toward(old, wet * Perforation.BAY_L, dt * 1000.0 * flow)
+	_intake = maxf(0.0, f.hole_water_l - old) / dt
 
 
 func _water_at(f, r: Vector3, draft: float) -> bool:
@@ -131,8 +161,11 @@ func _wings(f) -> void:
 			if not _water_at(f, r, draft):
 				continue
 			var j := i + (LEFT_WING if side < 0.0 else RIGHT_WING)
+			var solid := 1.0
+			if j == LEFT_WING + 1 and f.perforation.w > 0.0:
+				solid -= PI * f.perforation.w * f.perforation.w / (1.379 * Structure.SPACING)
 			_pressure(f, j, r, minf(1.0, 0.5 * draft / radius),
-					0.065, 0.012, 46.0, 380.0, 240.0)
+					0.065, 0.012, 46.0, 380.0 * solid, 240.0 * solid)
 
 
 func _transfer(f, dt: float, scale: float) -> void:
@@ -180,6 +213,12 @@ func solve(f, dt: float) -> void:
 	_hull(f)
 	_wheels(f)
 	_wings(f)
+	if f.hole_water_l > 0.0 and _intake > 0.0:
+		# A água recolhida estava em repouso. A parcela que sai acompanha
+		# a velocidade da seção e não aplica um novo impulso de entrada.
+		var entrainment: Vector3 = -(_speed + f.omega.cross(water_arm)) * _intake
+		force += entrainment
+		moment += water_arm.cross(entrainment)
 	if cabin_weight > 0.0:
 		entry = f.position + f.basis * (entry / cabin_weight)
 		entry.y = f.position.y - f.agl_m

@@ -52,6 +52,13 @@ class Axis:
 		k = stiffness * health
 		last_dt = 0.0
 
+	func weaken(factor: Vector4) -> void:
+		# A perda do revestimento persiste mesmo após recalcular o desgaste.
+		stiffness *= factor
+		k *= factor
+		limit *= Vector4(sqrt(factor.x), sqrt(factor.y), sqrt(factor.z), sqrt(factor.w))
+		last_dt = 0.0
+
 	func _column(unit: Vector4, dt: float) -> Vector4:
 		var ku := transpose * (k * (gradient * unit))
 		ku.y += support * unit.y
@@ -100,6 +107,9 @@ class Span:
 	var pressure_center := Vector4.ZERO
 	var slope := 0.0
 	var reach := 0.0
+	var hole_weights := Vector4.ZERO
+	var hole_force := Vector3.ZERO
+	var hole_arm := Vector3.ZERO
 
 	func _init(key: StringName, direction: float) -> void:
 		id = key
@@ -107,14 +117,30 @@ class Span:
 		vertical.hardening = 10.3
 		previous.resize(5)
 
-	func impact(point: Vector3, normal: Vector3, energy: float, available: float) -> void:
-		# Distribuir o impulso entre os vizinhos pela coordenada de repouso.
+	func _weights(point: Vector3) -> Vector4:
 		var at := clampf((absf(point.x) - ROOT_X) / SPACING, 0.0, 4.0)
 		var j := mini(3, int(at))
 		var w := Vector4.ZERO
 		w[j] = at - j
 		if j > 0:
 			w[j-1] = 1.0 - w[j]
+		return w
+
+	func perforate(p: Vector3, radius: float) -> float:
+		hole_weights = _weights(p)
+		var chord_m := 1.604 - 0.378 * (absf(p.x) - 2.37) / 2.94
+		var fraction := PI * radius / (2.0 * chord_m)
+		var loss := hole_weights * fraction
+		axial.weaken(Vector4.ONE - 0.40 * loss)
+		vertical.weaken(Vector4.ONE - 0.36 * loss)
+		chord.weaken(Vector4.ONE - 0.48 * loss)
+		twist.weaken(Vector4.ONE - 1.55 * loss)
+		return fraction
+
+	func impact(point: Vector3, normal: Vector3, energy: float, available: float) -> void:
+		# Distribuir o impulso entre os vizinhos pela coordenada de repouso.
+		var at := clampf((absf(point.x) - ROOT_X) / SPACING, 0.0, 4.0)
+		var w := _weights(point)
 		var lever := (point.y - (0.86 + 0.015 * at)) * normal.z - (point.z - SPAR_Z) * normal.y
 		var inv_mass := w.dot(w / MASS) * (1.0 + lever * lever / GYRATION_SQ)
 		if inv_mass < 0.000001:
@@ -140,7 +166,19 @@ class Span:
 		if f.detached[id] and not hit:
 			return
 		hit = false
+		if hole_force != Vector3.ZERO:
+			# A parcela do furo atua no seu próprio braço, fora da distribuição
+			# de carga do painel íntegro.
+			reaction -= hole_force
+			var impulse := hole_weights * dt
+			axial.impulse += impulse * hole_force.x
+			vertical.impulse += impulse * hole_force.y
+			chord.impulse += impulse * hole_force.z
+			var arm_y := hole_arm.y - (0.86 + 0.015 * ((absf(hole_arm.x) - ROOT_X) / SPACING))
+			twist.impulse += impulse * (arm_y * hole_force.z - (hole_arm.z - SPAR_Z) * hole_force.y)
 		var inertia := MASS * (clampf(f.load_g, -20.0, 20.0) * GRAVITY)
+		if side < 0.0 and f.hole_water_l > 0.0:
+			inertia += hole_weights * (f.hole_water_l * clampf(f.load_g, -20.0, 20.0) * GRAVITY)
 		var dy := vertical.advance(dt, DISTRIBUTION * reaction.y - inertia,
 				0.79 if f.flaps > 0.5 else 1.0, 0.40)
 		var dz := chord.advance(dt, DISTRIBUTION * reaction.z)

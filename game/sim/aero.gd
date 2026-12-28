@@ -2,6 +2,7 @@ extends RefCounted
 ## Forças em N e momentos em N m, no referencial local do avião.
 ## X direita, Y cima, -Z nariz. As taxas aeronáuticas (p,q,r) são (-ωz,ωx,-ωy).
 
+const Perforation := preload("res://sim/perforation.gd")
 const G := 9.80665
 const RHO0 := 1.225
 const KT := 1852.0 / 3600.0
@@ -157,6 +158,13 @@ func _panel(f, side: float, damage: float, ground_factor: float) -> float:
 		right_reaction = reaction
 	force += reaction
 	moment += r.cross(reaction)
+	if side < 0.0 and f.perforation.w > 0.0:
+		var extra := Perforation.aerodynamic(f, cl + balance * (1.0 - separation), S)
+		span.hole_force = extra
+		left_reaction += extra
+		force += extra
+		moment += span.hole_arm.cross(extra)
+		lift -= f.hole_lift_n
 	return lift
 
 
@@ -194,7 +202,16 @@ func evaluate(f) -> void:
 	var ground_factor := height_parameter / (1.0 + height_parameter)
 	left_reaction = Vector3.ZERO
 	right_reaction = Vector3.ZERO
-	left_lift = _panel(f, -1.0, f.damage[&"wing_l"], ground_factor)
+	var left_damage: float = f.damage[&"wing_l"]
+	if f.perforation.w > 0.0:
+		# A abertura já tem força própria. O indicador de integridade inclui
+		# a perda de chapa, que sairia duas vezes se afetasse todo o painel.
+		left_damage = maxf(0.0, left_damage - f._hole_skin)
+		f.hole_flow_m3s = 0.0
+		f.hole_lift_n = 0.0
+		f.hole_drag_n = 0.0
+		f._structure.left.hole_force = Vector3.ZERO
+	left_lift = _panel(f, -1.0, left_damage, ground_factor)
 	right_lift = _panel(f, 1.0, f.damage[&"wing_r"], ground_factor)
 
 	# A empenagem horizontal equilibra o momento próprio da asa. Aplicar a

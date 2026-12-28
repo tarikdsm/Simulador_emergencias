@@ -6,6 +6,10 @@ const Aero := preload("res://sim/aero.gd")
 const Contacts := preload("res://sim/contact.gd")
 const Structure := preload("res://sim/structure.gd")
 const Airframe := preload("res://sim/airframe.gd")
+const Perforation := preload("res://sim/perforation.gd")
+const METEOR_CENTER := Perforation.CENTER
+const METEOR_TOLERANCE := Perforation.TOLERANCE
+const METEOR_RADIUS := Perforation.RADIUS
 const Fragment := preload("res://sim/fragment.gd")
 const BASE_ELEVATION := 750.0
 const TANK_L := 200.6
@@ -90,6 +94,13 @@ var dents := {}
 var compression := {}
 var flex: Dictionary[StringName, PackedVector4Array] = {}
 var frame_flex: Dictionary[StringName, PackedVector4Array] = {}
+var perforation := Vector4.ZERO
+var perforation_s := -1.0
+var hole_flow_m3s := 0.0
+var hole_lift_n := 0.0
+var hole_drag_n := 0.0
+var hole_water_l := 0.0
+var _hole_skin := 0.0
 var events: Array[Dictionary] = []
 
 var _aero := Aero.new()
@@ -136,6 +147,13 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_contacts.reset()
 	_structure.reset(Contacts.GEAR)
 	_frame.reset(frame_flex)
+	perforation = Vector4.ZERO
+	perforation_s = -1.0
+	hole_flow_m3s = 0.0
+	hole_lift_n = 0.0
+	hole_drag_n = 0.0
+	hole_water_l = 0.0
+	_hole_skin = 0.0
 	touchdowns = 0
 	touchdown_fpm = 0.0
 	worst_fpm = 0.0
@@ -220,6 +238,10 @@ func frame_offset(id: StringName, point: Vector3, old := false) -> Vector3:
 	return Airframe.offset(_frame.previous[id] if old else frame_flex[id], id, point)
 
 
+func meteor_hit(centre: Vector3, relative_local: Vector3, rock_mass: float, rock_radius: float) -> Dictionary:
+	return Perforation.hit(self, centre, relative_local, rock_mass, rock_radius)
+
+
 func fail(id: StringName) -> void:
 	if id not in FAILURES or failures.has(id):
 		return
@@ -302,6 +324,10 @@ func _mass_properties() -> void:
 	var lateral := 2.8 * fuel_mass - 310.0 * wing_loss
 	var longitudinal := 320.0 * tail_loss + 235.0 * engine_loss
 	inertia = Vector3(2180.0 - longitudinal, 2656.0 + lateral - longitudinal, 1136.0 + lateral)
+	if hole_water_l > 0.0:
+		var arm := _contacts._hydro.water_arm
+		mass += hole_water_l
+		inertia += hole_water_l * (Vector3.ONE * arm.length_squared() - arm * arm)
 
 
 func _pressure() -> float:
@@ -453,13 +479,21 @@ func _controls(dt: float, c: Dictionary) -> void:
 		var speed := maxf(8.0, -air_local.z)
 		var level_bias := clampf(-_aero.force.x / (mass * Aero.G), -0.02, 0.02)
 		var bank_error := deg_to_rad(38.0 * roll - bank_deg) + level_bias
+		var trim_gain := 1.0
+		if assisted and perforation.w > 0.0 and not detached[&"wing_l"]:
+			# Conservar a resposta ao manche e o amortecimento da rolagem.
+			# A correção de nível e a compensação automática são parciais.
+			var opening := clampf(perforation.w * perforation.w / (METEOR_RADIUS * METEOR_RADIUS), 0.0, 1.0)
+			var near_level := 1.0 - smoothstep(10.0, 26.0, absf(bank_deg))
+			bank_error = deg_to_rad(38.0 * roll - bank_deg * (1.0 - 0.78 * opening * near_level)) + level_bias
+			trim_gain = 1.0 - 0.98 * opening
 		var desired_rate := clampf(bank_error * 1.53, -0.70, 0.70)
 		a = (1.35 * desired_rate + 0.35 * omega.z) / maxf(0.29, speed * 0.015)
 		var slipstream := maxf(0.0, _aero.thrust) * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))
 		var qs := 0.5 * rho * Aero.S * speed * speed
 		a += slipstream * 0.059 / (Aero.SEMI_ARM * qs * Aero.LIFT_SLOPE * Aero.AILERON_ALPHA)
 		if absf(roll) < 0.01 and not on_ground and absf(bank_deg) < 3.0 and absf(yaw) < 0.05:
-			_lateral_trim = clampf(_lateral_trim + bank_error * dt * 0.88, -0.09, 0.09)
+			_lateral_trim = clampf(_lateral_trim + bank_error * dt * 0.88 * trim_gain, -0.09 * trim_gain, 0.09 * trim_gain)
 		else:
 			_lateral_trim = move_toward(_lateral_trim, 0.0, dt * 0.06)
 		a += _lateral_trim
@@ -511,6 +545,8 @@ func step(dt: float, controls: Dictionary) -> void:
 	time_s += dt
 	impact *= exp(-dt * 5.5)
 	_integrating = true
+	if perforation.w > 0.0:
+		_contacts._hydro.exchange(self, dt)
 	_systems(dt, controls)
 	if not detached.prop:
 		prop_angle = fposmod(prop_angle - dt*TAU*rpm/60.,TAU)
@@ -522,6 +558,9 @@ func step(dt: float, controls: Dictionary) -> void:
 	var weight := mass * Aero.G
 	var local_force := _aero.force
 	var local_moment := _aero.moment
+	if hole_water_l > 0.0:
+		var ballast := basis.transposed() * Vector3.DOWN * (hole_water_l * Aero.G)
+		local_moment += _contacts._hydro.water_arm.cross(ballast)
 	_contacts.support(self, dt)
 	local_force += _contacts.force
 	local_moment += _contacts.moment
