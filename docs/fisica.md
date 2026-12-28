@@ -9,6 +9,7 @@ Na raiz do projeto, com Godot 4.8 Standard no caminho abaixo, execute cada coman
 ```powershell
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_validation.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_structure.gd
+& ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_wet.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_stress.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_routes.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_routes.gd -- populated
@@ -46,7 +47,7 @@ A pista principal está a 750 m acima do nível do mar. Os extremos ficam em Z =
 | Falha mecânica | Z = 4.400 m, 400 m de altura sobre o terreno, 70 KIAS, falha aos 5 s | Tocou em Z = 293 m, parou em Z = 139 m |
 | Pane seca | Mesmo início com 0,03135 L utilizável e potência inicial calculada de cerca de 46,3% | Consumo até zerar em 5,000 s. Toque em Z = 335 m e parada em Z = 181 m |
 | Bomba mecânica | Z = 3.600 m sobre o rio, 88 KIAS, falha aos 5 s e bomba auxiliar ligada aos 10 s | A hélice ainda girava. O motor voltou a funcionar e a velocidade chegou a 88,12 KIAS aos 32 s |
-| Rajadas e corrente descendente | Clima 2, fase zero, Z = 2.400 m, 100 m sobre o solo, rumo 349,8°, 69 KIAS, descida inicial de 390 pés/min, flaps 20° | Toque em X = 0,22 m e Z = 258 m a 314 pés/min. Parada em X = −1,45 m e Z = 77 m |
+| Rajadas, corrente descendente e pista molhada | Clima 2, fase zero, Z = 2.400 m, 100 m sobre o solo, rumo 349,8°, 69 KIAS, descida inicial de 390 pés/min, flaps 20° | Toque em X = 0,22 m e Z = 258 m a 314 pés/min. Parada em X = −2,21 m e Z = 37 m |
 
 Nos dois planeios, o ensaio mantém os flaps recolhidos e usa comando de cabrar de 0,70 abaixo de 8 m de altura do centro de gravidade. No cenário com rajadas, usa 0,80 e corrige o rumo com o leme nos últimos 3 m. O teste aciona os freios depois do toque. A reserva da pane seca representa o último volume utilizável. Variar a potência muda o instante da parada.
 
@@ -79,6 +80,8 @@ O modelo de injeção exige combustível, mistura, ignição e alimentação por
 ### Contatos e avarias
 
 [contact.gd](../game/sim/contact.gd) resolve três apoios independentes. A reação normal segue mola, amortecedor e batente progressivo e fica limitada a valores que empurram o avião para fora da pista. O arrasto de rolagem, a força lateral e a frenagem dependem da superfície. Os dois freios principais são independentes e o pedal esterça a roda dianteira. O braço entre cada contato e o CG produz o momento correspondente. A [descrição do modelo de trem de pouso do JSBSim](https://jsbsim-team.github.io/jsbsim/python/FGLGear.html) apresenta a formulação física de referência.
+
+Em tempestade, o pavimento e a grama perdem aderência em função da velocidade de cada roda em relação ao chão. Frear e corrigir a deriva disputam o mesmo limite de atrito. Na bancada sem vento, com freio máximo a partir de 25 m/s, a distância de parada no pavimento passou de 101,9 m a seco para 122,5 m na chuva. A [bancada de aderência](aderencia.md) registra os ensaios, os parâmetros e as limitações.
 
 Contra árvores e estruturas, 29 sondas varrem a trajetória durante o passo. Uma consulta espacial conservadora evita as varreduras detalhadas quando a região está vazia. A massa efetiva do ponto depende do braço `r` e da normal local `n`. Com `a = r × n`, temos `m_ef = 1 / (1/m + a · I⁻¹a)`. A energia normal disponível é `½ m_ef v_n²`. A resposta também considera o atrito tangencial e limita o impulso quando uma peça se solta. Em água, o modelo aplica empuxo de flutuação, arrasto horizontal e resistência vertical crescente com a velocidade de entrada.
 

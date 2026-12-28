@@ -45,6 +45,7 @@ function Invoke-FlightCheck {
 
 Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
 Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
+Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
 Invoke-FlightCheck 'world_validation' 'WORLD .+failures=0'
 Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'

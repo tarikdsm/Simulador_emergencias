@@ -1,6 +1,6 @@
 # Jogabilidade e reprodução dos pousos
 
-As nove missões e os dois casos inspirados em ocorrências reais permitiram pousar na pista 36 e parar com a assistência padrão. O [ensaio](../game/tests/gameplay_routes.gd) incluiu 110 mil árvores e as construções. A reprodução dos onze voos coincidiu com os 165.228 passos originais. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos, e os comandos abaixo servem exclusivamente para o simulador.
+As nove missões e os dois casos inspirados em ocorrências reais permitiram pousar na pista 36 e parar com a assistência padrão. O [ensaio](../game/tests/gameplay_routes.gd) incluiu 110 mil árvores e as construções. A reprodução dos onze voos coincidiu com os 165.419 passos originais. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos, e os comandos abaixo servem exclusivamente para o simulador.
 
 ## Como repetir no jogo
 
@@ -44,7 +44,7 @@ O tempo vai da partida à avaliação de parada. Z diminui de +600 m na cabeceir
 | 2 · O último litro | 122,0 | 335,0 | 387,6 | 153,6 | 0,15 | 181,4 |
 | 3 · Silêncio no vale | 123,2 | 294,9 | 375,6 | 161,4 | 0,18 | 133,7 |
 | 4 · Bomba de combustível | 107,4 | −233,8 | 349,8 | 180,8 | 1,58 | −414,5 |
-| 5 · Chuva na final | 76,3 | 168,3 | 254,8 | 133,7 | 4,44 | 34,8 |
+| 5 · [Chuva na final](aderencia.md) | 77,9 | 168,3 | 254,8 | 165,8 | 4,86 | 2,7 |
 | 6 · Fumaça no capô | 98,5 | 183,1 | 362,5 | 180,7 | 1,38 | 2,5 |
 | 7 · Indicação congelada | 115,5 | −2,1 | 364,6 | 248,7 | 1,48 | −250,7 |
 | 8 · Asa avariada | 84,0 | 50,4 | 373,1 | 245,4 | 7,72 | −194,8 |

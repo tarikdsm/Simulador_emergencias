@@ -78,7 +78,7 @@ static func _normal(f, p: Vector3, kind: StringName) -> Vector3:
 	return Vector3(-dx, 0.6, -dz).normalized()
 
 
-func _wheel(f, i: int, dt: float) -> void:
+func _wheel(f, i: int, dt: float, wet: bool) -> void:
 	var wh: Array = GEAR[i]
 	var id: StringName = wh[0]
 	if f.detached[id]:
@@ -138,6 +138,13 @@ func _wheel(f, i: int, dt: float) -> void:
 	var brake: float = 0.0 if nose else (f.brake_l if i == 0 else f.brake_r)
 	var sliding := 0.74 if kind == &"paved" else (0.44 if kind == &"grass" else 0.57)
 	var rolling := 0.022 if kind == &"paved" else (0.046 if kind == &"grass" else 0.073)
+	if wet and (kind == &"paved" or kind == &"grass"):
+		# Velocidade da roda no plano da pista, sem componente vertical ou
+		# vento. A perda de aderência afeta tanto o freio como a força lateral.
+		# Os fatores são estimativas para o jogo, descritas em docs/aderencia.md.
+		var speed_sq := longitudinal * longitudinal + lateral * lateral
+		var loss := speed_sq / (speed_sq + 15.0 * 15.0)
+		sliding *= (1.0 - 0.45 * loss) if kind == &"paved" else (0.92 - 0.37 * loss)
 	var braking: float = (rolling + brake * sliding * 0.73 + f.damage[id] * 0.24) * tanh(longitudinal / 0.42)
 	var scrub := sliding * tanh(lateral / maxf(0.51, absf(longitudinal) * 0.15))
 	var friction := (front * braking + right * scrub).limit_length(sliding)
@@ -185,8 +192,11 @@ func support(f, dt: float) -> void:
 	force = Vector3.ZERO
 	moment = Vector3.ZERO
 	_on = false
+	# O ambiente de bancada pode omitir o clima. Uma tempestade também
+	# pode começar depois do reset, inclusive durante a corrida de pouso.
+	var wet: bool = f.agl_m <= 3.2 and f.env.get(&"weather") == 2
 	for i in 3:
-		_wheel(f, i, dt)
+		_wheel(f, i, dt, wet)
 	if _embed_time > 0.0:
 		_embed_time -= dt
 		var r := Vector3(0.0, -1.55, -1.27)
