@@ -14,6 +14,9 @@ var _cut := true
 var _eye := Transform3D.IDENTITY
 var _last_target := Vector3.INF
 var _last_input := 0.
+var _last_arm := Vector3.ZERO
+var _avoiding := false
+var _crash_blend := 0.
 
 
 func _ready() -> void:
@@ -28,6 +31,9 @@ func reset(inside: bool) -> void:
 	look = Vector2.ZERO
 	_last_input = 0.
 	_last_target = Vector3.INF
+	_last_arm = Vector3.ZERO
+	_avoiding = false
+	_crash_blend = 0.
 	fov = Trainer.FOV if cockpit else 52.
 	near = .035 if cockpit else .17
 
@@ -70,20 +76,72 @@ func follow(f: Flight, a: Trainer, region: Region, dt: float) -> void:
 		_heading = lerp_angle(_heading,track,1.0 if cut else 1.-exp(-7.1*dt))
 		_elevation = lerpf(_elevation,pitch*.68,1.0 if cut else 1.-exp(-4.6*dt))
 		_bank = lerp_angle(_bank,bank*.22,1.0 if cut else 1.-exp(-5.1*dt))
-		var anchor := body.origin + Vector3.UP * (1.84 if not f.crashed else .72)
-		var radius := (15.1 if not f.crashed else 20.2)+clampf(f.tas_kt*.015,0,2.5)
+		_crash_blend = move_toward(_crash_blend,float(f.crashed),1. if cut else dt*3.6)
+		var spread := smoothstep(0.,1.,_crash_blend)
+		var anchor := body.origin + Vector3.UP * lerpf(1.84,.72,spread)
+		var radius := lerpf(15.1,20.2,spread)+clampf(f.tas_kt*.015,0,2.5)
 		var arm := Basis(Vector3.UP,_heading + look.x) * Basis(Vector3.RIGHT,clampf(_elevation + look.y - .17,-1.46,.8))
 		var camera_position := anchor + arm.z * radius
 		camera_position.y = maxf(camera_position.y,region.ground(camera_position.x,camera_position.z)+1.32)
-		var obstruction := region.sweep(anchor,camera_position,.4)
-		if not obstruction.is_empty() and obstruction.t>.21:
-			camera_position = anchor.lerp(camera_position, maxf(.29,obstruction.t-.023))
-		position = camera_position
-		look_at(anchor,Vector3.UP)
+		position = _line_of_sight(region,anchor,camera_position,dt,cut)
+		# A wall immediately behind the anchor can force a vertical view.
+		var up := -Vector3(arm.z.x,0.,arm.z.z).normalized() if position.direction_to(anchor).abs().y>.9999 else Vector3.UP
+		look_at(anchor,up)
 		rotate_object_local(Vector3.BACK, -_bank)
 		position += basis.y * amp * 4.7 * sin(t*53.)
 	_last_target = body.origin
 	_cut = false
+
+
+## Slide the desired eye along an obstacle instead of jumping through it
+## when a wing strikes the wall. The relative arm follows the moving plane.
+func _line_of_sight(region: Region,anchor: Vector3,wish: Vector3,dt: float,cut: bool) -> Vector3:
+	var hit := region.sweep(anchor,wish,.86)
+	var blocked := not hit.is_empty()
+	var eye := _slide(anchor,wish,hit) if blocked else wish
+	if (blocked or _avoiding) and not cut and dt>0.:
+		eye = (anchor+_last_arm).move_toward(eye,dt*49.)
+	if blocked or _avoiding:
+		eye.y = maxf(eye.y,region.ground(eye.x,eye.z)+1.32)
+		# Never smooth through a second face or leave the lens inside a roof.
+		var start := anchor
+		for i in 3:
+			hit = region.sweep(start,eye,.36)
+			if hit.is_empty(): break
+			eye = _slide(start,eye,hit)
+			if i==0 and not cut and dt>0. and hit.t>.0001:
+				# Travel inwards on the unobstructed side of a thin pole
+				# before orbiting past it. An instantaneous slide can snap.
+				var approach := (anchor+_last_arm).move_toward(eye,dt*49.)
+				var clear := region.sweep(anchor,approach,.36).is_empty()
+				if not clear:
+					# A diagonal approach cuts the corner of a narrow post.
+					# Retract toward the same side while lifting the eye.
+					var raised := anchor+_last_arm*.58+Vector3.UP*5.2
+					approach = (anchor+_last_arm).move_toward(raised,dt*49.)
+					clear = region.sweep(anchor,approach,.36).is_empty()
+				if clear:
+					eye = approach
+					eye.y = maxf(eye.y,region.ground(eye.x,eye.z)+1.32)
+					break
+			eye.y = maxf(eye.y,region.ground(eye.x,eye.z)+1.32)
+			if hit.t<=.0001: start = hit.position+hit.normal*.4
+	_avoiding = blocked or eye.distance_squared_to(wish)>.0001
+	_last_arm = eye-anchor
+	return eye
+
+
+static func _slide(anchor: Vector3,eye: Vector3,hit: Dictionary) -> Vector3:
+	var normal: Vector3 = hit.normal
+	var surface: Vector3 = hit.position+normal*.64
+	var gap := (surface-eye).dot(normal)
+	eye += normal*maxf(0.,gap)
+	# Keep the tail in frame against a perpendicular wall. Only a horizontal
+	# normal can be raised safely along the face.
+	var span := eye-anchor
+	if absf(normal.y)<.1 and span.length_squared()<64.:
+		eye.y = anchor.y+sqrt(maxf(0.,64.-span.x*span.x-span.z*span.z))
+	return eye
 
 
 ## Optional black-box inspection. Stay in the local frame of the affected

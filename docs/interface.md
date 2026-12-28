@@ -10,6 +10,12 @@ Na cabine, o painel do avião é a referência. Na vista externa, uma faixa no c
 | Bússola | Proa em graus, com norte em 000°. |
 | Perfil da asa | Posição efetiva dos flaps em graus, inclusive durante o movimento ou uma falha. |
 
+## Câmera perto de obstáculos
+
+Na vista externa, a câmera procura um caminho livre entre o avião e a posição pedida pelo analógico direito. A varredura considera muros, hangares, veículos, postes e troncos. Junto a uma parede, a câmera desliza sobre a face livre. Em uma quina ou poste, ela pode recuar e subir antes de completar a volta. A vista se afasta progressivamente em um acidente. Na cabine, a câmera permanece presa ao assento.
+
+O [ensaio de obstrução](../game/tests/view_obstructions.gd) combina uma queda no pátio a 120 passos físicos por segundo com órbitas ao redor de uma parede de 5 cm, uma quina, um poste e um tronco. A 60 quadros por segundo, cada sequência tem 480 poses. O teste exige visão desobstruída, altura da câmera acima do terreno, distância mínima de 5,95 m ao alvo externo e deslocamento de até 1,60 m entre quadros nessas trajetórias. Antes da correção, na parede fina a câmera ocupava o obstáculo em 19 poses e havia 148 linhas de visada bloqueadas.
+
 ## Consultas e comandos
 
 | Ação | DualSense | Teclado |
