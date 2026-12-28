@@ -171,6 +171,9 @@ func _water(f) -> void:
 		var severity: float = speed * 0.09 + absf(f.pitch_deg) / 36.0 + absf(f.bank_deg) / 32.0
 		_touch(f, p, &"water", &"fuselage")
 		f.in_water = true
+		f.ditch_entry = p
+		f.ditch_speed = f.velocity
+		f.ditch_time = f.time_s
 		f.engine_running = false
 		f.impact = clampf(severity, 0.34, 1.0)
 		f.strike(&"fuselage", p, clampf(severity * 0.45, 0.09, 1.0), &"water")

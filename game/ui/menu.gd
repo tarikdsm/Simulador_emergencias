@@ -422,21 +422,25 @@ func _home() -> void:
 
 func _missions() -> void:
 	_heading("Missões","ESCOLHA UM CENÁRIO")
+	var id := cursor+1
 	for i in Sortie.MISSION.size()-1:
 		var done := cfg.best.has(str(i+1))
-		_button(i,"%02d     %s" % [i+1,Sortie.MISSION[i+1][0]],315+i*64,646,64,"",27)
-		if done: _txt("OK",535,355+i*64.,20,INK if cursor==i else MINT,SEMI)
+		_button(i,"%02d     %s" % [i+1,Sortie.MISSION[i+1][0]],300+i*52,646,52,"",26)
+		if done: _txt("OK",535,333+i*52.,20,INK if cursor==i else MINT,SEMI)
 	var info: Array = Sortie.MISSION[cursor+1]
 	_txt(info[2],748,362,22,GOLD,SEMI)
 	_txt(info[0],748,436,58,PAPER,TALL)
 	draw_multiline_string(REG,Vector2(left+748,top+501),info[1],HORIZONTAL_ALIGNMENT_LEFT,715,32,5,PAPER)
 	_rule(748,639,706,Color(PAPER,.4))
 	_txt("CONDIÇÕES",748,686,20,DIM,SEMI)
-	_txt("Chuva e rajadas" if cursor==4 else "Boa visibilidade",748,731,29,PAPER,SEMI)
+	var weather := {5:"Chuva e rajadas",Sortie.DIRT:"Neblina matinal",Sortie.ABORT:"Fim de tarde"}
+	_txt(weather.get(id,"Boa visibilidade"),748,731,29,PAPER,SEMI)
 	_txt("INÍCIO",1140,686,20,DIM,SEMI)
-	_txt("Pista 36" if cursor==0 else "Em voo",1140,731,29,PAPER,SEMI)
-	if cfg.best.has(str(cursor+1)):
-		_txt("Concluída    •    Melhor toque  %d pés/min" % roundi(cfg.best[str(cursor+1)]),748,829,23,MINT,SEMI)
+	var start := {1:"Pista 36",Sortie.LAKE:"Sobre o lago",Sortie.DIRT:"Sobre a serra",Sortie.ABORT:"Pista de grama"}
+	_txt(start.get(id,"Em voo"),1140,731,29,PAPER,SEMI)
+	if cfg.best.has(str(id)):
+		var metric := "Menor corrida  %d m" if id==Sortie.ABORT else "Melhor toque  %d pés/min"
+		_txt("Concluída    •    "+metric % roundi(cfg.best[str(id)]),748,829,23,MINT,SEMI)
 
 
 func _free_flight() -> void:

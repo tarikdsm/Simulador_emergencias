@@ -235,7 +235,7 @@ func _physics_process(dt: float) -> void:
 		if effects: effects.event(event,f)
 	if not _has_result and sortie.final_state == "Missão cumprida":
 		var id := sortie.score_key()
-		cfg.best[id] = minf(cfg.best.get(id,9999.), f.worst_fpm)
+		cfg.best[id] = minf(cfg.best.get(id,9999.), sortie.score())
 		cfg.save(pilot)
 		_has_result = true
 
@@ -263,6 +263,7 @@ func _process(dt: float) -> void:
 		plane.sync(f,dt,camera.cockpit)
 		camera.follow(f,plane,region,dt)
 	landscape.set_weather(region.weather,region.daylight)
+	landscape.sync_water(f)
 	landscape.update_view(camera.position,cfg.quality)
 	scenery.update_view(camera.position,cfg.quality)
 	scenery.approach.observe(plane.global_transform * Trainer.EYE)

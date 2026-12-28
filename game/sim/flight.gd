@@ -70,6 +70,9 @@ var failures := {}
 
 var on_ground := true
 var in_water := false
+var ditch_entry := Vector3.ZERO
+var ditch_speed := Vector3.ZERO
+var ditch_time := -1.0
 var crashed := false
 var touchdowns := 0
 var touchdown_fpm := 0.0
@@ -133,6 +136,9 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_lateral_trim = 0.0
 	_nose_trim = 0.0
 	in_water = false
+	ditch_entry = Vector3.ZERO
+	ditch_speed = Vector3.ZERO
+	ditch_time = -1.0
 	crashed = false
 	stalled = false
 	stall_warning = false

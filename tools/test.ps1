@@ -51,6 +51,7 @@ Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
 Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
 Invoke-FlightCheck 'plane_validation' 'PT-SDV .+ 0 erros'
+Invoke-FlightCheck 'plane_crew' 'Piloto .+ 0 erros'
 Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
 Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
 Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
@@ -62,8 +63,10 @@ if (!$Quick) {
     Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'
     Invoke-FlightCheck 'perf_phases' 'PHASES failures=0' @('--test')
     Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @('populated')
+    Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @('populated')
     if ($BothTerrains) {
         Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @() '-bare'
+        Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @() '-bare'
     }
 }
 Write-Host ('Total {0:N1}s. Logs {1}' -f $timer.Elapsed.TotalSeconds,$logs)

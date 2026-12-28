@@ -21,6 +21,9 @@ func run() -> void:
 	await capture("home")
 	app.menu.show_page("missions",2)
 	await capture("missions")
+	app.menu.cursor = 11
+	app.menu.queue_redraw()
+	await capture("abort_mission")
 	app.menu.back()
 	app.menu.show_page("cases",1)
 	await capture("cases")
@@ -96,6 +99,17 @@ func run() -> void:
 	app.sortie.origin = 6
 	app.depart(0)
 	await capture("parked")
+	app.depart(10)
+	app.camera.look = Vector2(.62,.04)
+	app.camera._last_input = -20.
+	for i in 3086: app._physics_process(1./120.)
+	await capture("water_final")
+	for i in 17: await process_frame
+	await capture("ditch")
+	app.depart(11)
+	await capture("hillside")
+	app.depart(12)
+	await capture("grass_strip")
 	app.benchmark_phase(&"impact")
 	for i in 27: await process_frame
 	await capture("touch")

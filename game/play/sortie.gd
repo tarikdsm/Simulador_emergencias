@@ -4,6 +4,11 @@ const Region = preload("res://world/region.gd")
 const Flight = preload("res://sim/flight.gd")
 const Cases = preload("res://play/cases.gd")
 const CASE := -1
+const LAKE := 10
+const DIRT := 11
+const ABORT := 12
+const ABORT_SPEED := 44.
+const LAKE_FPM := 500.
 const LOCATIONS := ["Pista 36", "Lago da Pedra", "Final da 36", "Passo da Serra", "Pista de terra", "Pista de grama", "Pátio • motor desligado"]
 const WEATHER := ["Céu aberto", "Vento cruzado", "Tempestade", "Fim de tarde", "Neblina matinal"]
 const MISSION := [
@@ -16,7 +21,10 @@ const MISSION := [
 	["Fumaça no capô", "Há um incêndio no motor. Corte a alimentação do fogo e escolha onde pousar.", "AVANÇADO"],
 	["Indicação congelada", "O tubo de pitot fica obstruído. Recupere a indicação de velocidade e pouse na pista 36.", "INTERMEDIÁRIO"],
 	["Asa avariada", "Um choque com uma ave compromete a asa esquerda. Controle a assimetria e procure terreno plano.", "AVANÇADO"],
-	["Freio assimétrico", "Uma falha hidráulica deixa a roda esquerda sem freio. Pare na pista mantendo o controle direcional.", "AVANÇADO"]
+	["Freio assimétrico", "Uma falha hidráulica deixa a roda esquerda sem freio. Pare na pista mantendo o controle direcional.", "AVANÇADO"],
+	["Entre duas margens", "O motor para sobre o Lago da Pedra. Faça uma amerissagem com as asas niveladas e descida de até 500 pés/min no toque.", "AVANÇADO"],
+	["Flaps travados", "Os flaps vão travar na aproximação à pista de terra. Ajuste a potência para vencer a encosta e pare nos 880 m disponíveis.", "AVANÇADO"],
+	["Decolagem interrompida", "Acelere na pista de grama. Quando o motor falhar, reduza a manete e freie até parar na pista, sem sair do chão.", "INICIAL"]
 ]
 const FAULTS := [&"engine",&"partial",&"pump",&"fuel_leak",&"empty",&"fire",&"alternator",&"pitot",
 		&"flaps",&"elevator",&"aileron",&"brake_l",&"brake_r",&"bird",&"storm"]
@@ -27,7 +35,8 @@ const NAMES := {
 	&"elevator":"Profundor travado", &"aileron":"Aileron danificado", &"brake_l":"Freio esquerdo",
 	&"brake_r":"Freio direito", &"bird":"Choque com ave", &"storm":"Tempestade"
 }
-const EVENT_BY_MISSION := [&"",&"",&"empty",&"engine",&"pump",&"",&"fire",&"pitot",&"bird",&"brake_l"]
+const EVENT_BY_MISSION := [&"",&"",&"empty",&"engine",&"pump",&"",&"fire",&"pitot",&"bird",&"brake_l",
+	&"engine",&"flaps",&"engine"]
 var f: Flight
 var cases := Cases.new(FAULTS)
 var env: Region
@@ -82,7 +91,7 @@ func begin(id: int) -> void:
 	events.clear()
 	env.clock = 0.0
 	env.seed_phase = 0.0
-	env.select_sky(sky if mission == 0 else (2 if mission == 5 else 0))
+	env.select_sky(sky if mission == 0 else {5:2, DIRT:4, ABORT:3}.get(mission,0))
 	env.wind_offset = Vector3(wind_offset if mission == 0 else 0.0,0,0)
 	scheduled = 5.0
 	match id:
@@ -112,6 +121,9 @@ func begin(id: int) -> void:
 		7: f.reset(Vector3(0,335,3850),86.,0.,385.)
 		8: f.reset(Vector3(-50,355,3010),74.,1.)
 		9: f.reset(Vector3(0,104,1780),67.,0.,495.,20)
+		LAKE: f.reset(Vector3(-1510.,77.,-2480.),65.,0.,320.)
+		DIRT: f.reset(Vector3(Region.AUX_WEST.x,298.,3390.),70.,0.,840.,20)
+		ABORT: f.reset(Vector3(Region.AUX_EAST.x,0.,57.))
 	flown = not f.on_ground
 	maximum_agl = f.agl_m
 
@@ -139,7 +151,10 @@ func step(dt: float, command: Dictionary) -> void:
 		command = cases.tick(self,command)
 	elif mission > 0:
 		var fault: StringName = EVENT_BY_MISSION[mission]
-		if mission == 2 and f.fuel_l <= 0. and not first_event:
+		if mission == ABORT:
+			if not first_event and f.gs_kt >= ABORT_SPEED:
+				trigger(fault)
+		elif mission == 2 and f.fuel_l <= 0. and not first_event:
 			trigger(&"empty")
 		elif not first_event and elapsed >= scheduled and fault != &"" and mission != 2:
 			trigger(fault)
@@ -172,7 +187,8 @@ func step(dt: float, command: Dictionary) -> void:
 		stopped += dt
 	else:
 		stopped = 0.0
-	if (final_state.is_empty() and stopped > 1.35 and flown) or (f.crashed and final_state != "Acidente"):
+	var qualifies := flown or (mission == ABORT and first_event)
+	if (final_state.is_empty() and stopped > 1.35 and qualifies) or (f.crashed and final_state != "Acidente"):
 		_evaluate()
 	if not final_state.is_empty() and not f.on_ground and f.agl_m > 8. and not f.crashed:
 		final_state = ""
@@ -191,12 +207,20 @@ func at_runway() -> bool:
 	return absf(f.position.x) <= 15. and absf(f.position.z) <= 600.
 
 
+func _at_strip(center: Vector2, half_width: float, half_length: float) -> bool:
+	return absf(f.position.x-center.x) <= half_width and absf(f.position.z-center.y) <= half_length
+
+
+func score() -> float:
+	return distance_m if mission == ABORT else f.worst_fpm
+
+
 func _evaluate() -> void:
 	if f.crashed:
 		final_state = "Acidente"
 		detail = "O avião sofreu danos críticos."
 		return
-	if f.in_water:
+	if f.in_water and mission != LAKE:
 		final_state = "Amerissagem"
 		detail = "O avião parou na água."
 		return
@@ -204,9 +228,26 @@ func _evaluate() -> void:
 		final_state = "Pouso com avarias"
 		detail = "Uma peça se desprendeu. Confira os danos no relatório."
 		return
+	var on_dirt := _at_strip(Region.AUX_WEST,13.,440.)
+	var on_grass := _at_strip(Region.AUX_EAST,14.,385.)
 	var goal := "Pouso na pista" if at_runway() else "Pouso fora de pista"
+	if on_dirt: goal = "Pouso na pista de terra"
+	if on_grass: goal = "Pouso na pista de grama"
 	var ok := true
-	if mission in [1,4,5,7,9] and not at_runway():
+	if mission == LAKE:
+		ok = f.in_water and f.worst_fpm <= LAKE_FPM
+		detail = "Amerissagem no Lago da Pedra." if ok else (
+			"Toque na água acima de 500 pés/min." if f.in_water else "O objetivo era pousar na água.")
+	elif mission == DIRT:
+		ok = on_dirt
+		detail = goal if ok else "O objetivo era parar na pista de terra."
+	elif mission == ABORT:
+		ok = on_grass and first_event and maximum_agl < 3. and f.touchdowns == 0 and f.throttle <= .05
+		if ok: detail = "Parada na grama após %d m de corrida." % roundi(distance_m)
+		elif not on_grass: detail = "O avião saiu da pista de grama."
+		elif maximum_agl >= 3. or f.touchdowns: detail = "As rodas deixaram o solo."
+		else: detail = "A manete não foi reduzida durante a parada."
+	elif mission in [1,4,5,7,9] and not at_runway():
 		ok = false
 		detail = "O objetivo era parar na pista principal."
 	elif mission == 1 and maximum_agl < 100.:
@@ -245,6 +286,11 @@ func tip() -> String:
 	if f.failures.has(&"pump") and not f.pump: return "Selecione Bomba auxiliar e ligue-a. Verifique a potência."
 	if f.failures.has(&"pitot"): return "Ligue o aquecimento do pitot. A indicação demora a voltar."
 	if mission == 9: return "Use o freio em toques curtos e corrija o desvio com leme esquerdo."
+	if mission == ABORT:
+		if first_event: return "Reduza totalmente a manete. Segure o freio e mantenha o eixo com o leme."
+		return "Acelere a fundo em linha reta. Interrompa a corrida quando o motor parar."
+	if mission == LAKE: return "Mantenha as asas niveladas. Perto da água, puxe suavemente para reduzir a descida."
+	if mission == DIRT: return "Procure a pista de terra à frente, além da encosta. Use a potência para controlar a descida."
 	if f.on_ground:
 		if flown: return "Reduza a potência, freie e mantenha o rumo com o leme."
 		if mission==0 and origin==6 and not at_runway():

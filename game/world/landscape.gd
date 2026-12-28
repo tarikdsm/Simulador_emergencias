@@ -4,6 +4,7 @@ extends Node3D
 const TILE := 2048
 const SIDE := 16
 const Region = preload("res://world/region.gd")
+const Flight = preload("res://sim/flight.gd")
 const GROUND_SHADER = preload("res://world/terrain.gdshader")
 const WATER_SHADER = preload("res://world/water.gdshader")
 const Weather = preload("res://world/weather.gd")
@@ -19,6 +20,7 @@ var last_quality := -1
 var sky_material := ShaderMaterial.new()
 var last_weather := -1
 var climate := Weather.new()
+var _wake_visible := false
 
 
 func build(region: Region) -> void:
@@ -83,13 +85,30 @@ func build(region: Region) -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lake_material.shader = WATER_SHADER
 	lake_material.set_shader_parameter("elevation", texture)
-	lake_material.set_shader_parameter("ripples", preload("res://art/terrain/grass_path_2.jpg"))
+	lake_material.set_shader_parameter("ripples", preload("res://art/terrain/waves.png"))
 	water.material_override = lake_material
 	add_child(water)
 	add_child(climate)
 	climate.prepare(region, environment, sun, sky_material)
 	set_weather(region.weather)
 	update_view(Vector3.ZERO, 1)
+
+
+func sync_water(f: Flight) -> void:
+	# A replay can jump backward across first contact. Build the wake directly
+	# from the current state, never by accumulating a delta per frame.
+	lake_material.set_shader_parameter(&"clock", f.time_s)
+	if f.in_water and f.time_s-f.ditch_time < 32.:
+		var entry: Vector3 = f.ditch_entry
+		var pos: Vector3 = f.position
+		var vel: Vector3 = f.ditch_speed
+		var speed := Vector2(vel.x,vel.z).length()
+		lake_material.set_shader_parameter(&"trail", Vector4(entry.x,entry.z,pos.x,pos.z))
+		lake_material.set_shader_parameter(&"touch", Vector3(f.time_s-f.ditch_time, speed, absf(vel.y)))
+		_wake_visible = true
+	elif _wake_visible:
+		lake_material.set_shader_parameter(&"touch", Vector3(-1.,0.,0.))
+		_wake_visible = false
 
 
 func set_weather(mode: int, daylight := 0) -> void:
