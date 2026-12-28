@@ -46,20 +46,32 @@ function Invoke-FlightCheck {
 Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
 Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
 Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
+if ($Quick) {
+    Invoke-FlightCheck 'sim_water' 'WATER .+failures=0'
+} else {
+    Invoke-FlightCheck 'sim_water' 'WATER .+failures=0' @('matrix','stress')
+}
 Invoke-FlightCheck 'world_validation' 'WORLD .+failures=0'
 Invoke-FlightCheck 'fleet_validation' 'FLEET .+failures=0'
 Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
+Invoke-FlightCheck 'night_validation' 'LIGHTS .+failures=0'
+Invoke-FlightCheck 'audio_validation' 'SOUND .+failures=0'
 Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
 Invoke-FlightCheck 'plane_validation' 'PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'plane_crew' 'Piloto .+ 0 erros'
+Invoke-FlightCheck 'plane_night' 'Luzes PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
 Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
+Invoke-FlightCheck 'play_usability' 'USABILIDADE .+falhas=0' @('--test')
 Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
     Invoke-FlightCheck 'sim_stress' 'STRESS .+failures=0'
     Invoke-FlightCheck 'fragment_test' 'FRAGMENT .+failures=0' @('--test')
+    Invoke-FlightCheck 'perf_fragment_rest' 'SUPPORT .+failures=0' @('--test')
+    Invoke-FlightCheck 'taxi_route' 'T.XI .+falhas=0' @('--test')
+    Invoke-FlightCheck 'taxi_route' 'T.XI .+falhas=0' @('--test','atraso') '-lag'
     Invoke-FlightCheck 'perf_obstacles' 'OBSTACLES .+failures=0'
     Invoke-FlightCheck 'perf_contacts' 'AGL=7 filtered=true'
     Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'

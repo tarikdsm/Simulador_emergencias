@@ -294,6 +294,12 @@ func _test_cold_start() -> void:
 	check(app.region.daylight==2 and app.region.weather==0,"mist preset")
 	app.sortie.trigger(&"storm")
 	check(app.region.weather==2,"weather override")
+	app.sortie.sky = 5
+	app.depart(0)
+	check(app.region.daylight==3 and app.region.weather==0,"moonlit sky")
+	app.sortie.trigger(&"storm")
+	check(app.region.weather==2 and app.region.daylight==3,"storm preserves time of night")
+	app.sortie.sky = 0
 
 
 func _test_assistance() -> void:

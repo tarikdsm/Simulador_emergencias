@@ -40,6 +40,7 @@ func _run() -> void:
 	result.checks = checks
 	result.failures = failures
 	print("AUDIT_SUPPORT ", JSON.stringify(result))
+	print("SUPPORT checks=%d failures=%d" % [checks,failures])
 	quit(mini(failures, 1))
 
 

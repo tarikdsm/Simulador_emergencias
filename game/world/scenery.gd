@@ -5,6 +5,7 @@ const Props = preload("res://world/props.gd")
 const Region = preload("res://world/region.gd")
 const FARMS = preload("res://world/homesteads.gd")
 const Meadow = preload("res://world/meadow.gd")
+const Lighting = preload("res://world/night_lights.gd")
 const BONE := Color("cfc7af")
 const POST := Color("79796f")
 const TEAL := Color("24535a")
@@ -23,10 +24,12 @@ var blinkers: Array[MeshInstance3D] = []
 var grass
 var clock := 0.0
 var approach := preload("res://world/approach.gd").new()
+var lights := Lighting.new()
 
 
 func build(region: Region, heights: Texture2D = null, forest = null) -> void:
 	env = region
+	add_child(lights)
 	_markers()
 	_airfield()
 	preload("res://world/club.gd").new().build(self, region, detail)
@@ -34,7 +37,9 @@ func build(region: Region, heights: Texture2D = null, forest = null) -> void:
 	_bridge()
 	props.flush(self, 7100.)
 	detail.flush(self, 1300.)
-	var farm_sites := FARMS.new().build(self, region, forest)
+	var farms := FARMS.new()
+	var farm_sites := farms.build(self, region, forest)
+	lights.build(farms, props.windows, detail.windows)
 	if DisplayServer.get_name() != "headless":
 		grass = Meadow.new()
 		add_child(grass)
@@ -43,6 +48,7 @@ func build(region: Region, heights: Texture2D = null, forest = null) -> void:
 
 func update_view(eye: Vector3, quality: int) -> void:
 	if grass: grass.update_view(eye,quality)
+	lights.sync(env,eye)
 	clock = env.clock
 	var w := env.wind(windsock.position)
 	windsock.rotation = Vector3(0, atan2(w.x,w.z) + 0.12 * sin(clock*2.1), lerpf(1.28,.12,clampf(w.length() / 6.0,0,1)))
@@ -59,17 +65,21 @@ func _markers() -> void:
 			if absi(i) == 500 and side > 0: continue
 			var p := Vector3(side*16.45,.16,i)
 			detail.part(p,Vector3(.2,.32,.2),POST)
-			detail.part(p+Vector3.UP*.22,Vector3(.24,.16,.27), Color("ffeba2") if i < -300 else WHITE, Vector3.ZERO,Props.LIGHT)
+			detail.part(p+Vector3.UP*.22,Vector3(.24,.16,.27),WHITE,Vector3.ZERO,Props.LIGHT)
+			lights.point(p+Vector3.UP*.22,Lighting.EDGE)
 		for i in range(-12,13,3):
-			detail.part(Vector3(i,.16,side*604.),Vector3(.28,.18,.28),Color("4df38f"),Vector3.ZERO,Props.LIGHT)
+			detail.part(Vector3(i,.16,side*604.),Vector3(.28,.18,.28),METAL)
+			lights.point(Vector3(i,.245,side*604.),Lighting.THRESHOLD)
 		for i in range(-475,485,50):
 			if side > 0 and i>40 and i<411: continue
 			detail.part(Vector3(57+side*6.35,.19,i),Vector3(.18,.25,.18),Color("2384bf"),Vector3.ZERO,Props.LIGHT)
+			lights.point(Vector3(57+side*6.35,.26,i),Lighting.TAXI)
 		for i in range(7):
 			var p := Vector3(0,.28,side*(616+i*14))
 			detail.part(p,Vector3(5.6,.09,.09),METAL)
 			for j in [-2,0,2]:
 				detail.part(p+Vector3(j,.06,0),Vector3(.34,.14,.17),Color("fff0bc"),Vector3.ZERO,Props.LIGHT)
+				lights.point(p+Vector3(j,.06,0),Lighting.APPROACH)
 		for sign_x in [-1,1]:
 			for point in [Vector3(-3650,115.,1570),Vector3(2120,168.,-260)]:
 				var r := 440. if point.x < 0 else 385.
@@ -82,7 +92,8 @@ func _markers() -> void:
 
 
 func _sign(p: Vector3, number: String, letter: String) -> void:
-	var yaw := 0.0 if p.z > 0. else PI
+	# A face com texto fica visível na paralela e durante a curva para a pista.
+	var yaw := PI * (.75 if p.z > 0. else .25)
 	detail.place(p,yaw)
 	detail.part(Vector3.ZERO,Vector3(3.8,1.,.22), RUBBER)
 	detail.part(Vector3(-.65,0,0),Vector3(2.35,.92,.26),Color("b32117"))
@@ -116,7 +127,7 @@ func _airfield() -> void:
 	props.part(Vector3(0,2.3,0),Vector3(43,4.6,19),BONE)
 	props.part(Vector3(0,4.51,1),Vector3(45,.43,25),TEAL)
 	props.part(Vector3(0,.42,1),Vector3(43.4,.85,20),TEAL)
-	props.part(Vector3(0,2.48,9.55),Vector3(40,2.51,.14),GLASS,Vector3.ZERO,Props.GLASS)
+	props.part(Vector3(0,2.48,9.55),Vector3(40,2.51,.14),GLASS,Vector3.ZERO,Props.WINDOW)
 	props.part(Vector3(0,4.19,12.6),Vector3(45,1.22,.84),TEAL)
 	props.part(Vector3(0,3.59,12.65),Vector3(45,.09,.89),ORANGE)
 	_label(center+Vector3(-13.05,4.19,0),"AEROCLUBE   •   SERRA DO VENTO",.79,-PI/2)
@@ -124,7 +135,7 @@ func _airfield() -> void:
 	for i in range(-4,5):
 		var x := float(i)*4.61
 		detail.part(Vector3(x,2.32,-9.571),Vector3(3.73,2.04,.164),TEAL)
-		detail.part(Vector3(x,2.32,-9.674),Vector3(3.51,1.88,.084),GLASS,Vector3.ZERO,Props.GLASS)
+		detail.part(Vector3(x,2.32,-9.674),Vector3(3.51,1.88,.084),GLASS,Vector3.ZERO,Props.WINDOW)
 		detail.part(Vector3(x,1.16,-9.748),Vector3(3.98,.21,.47),WHITE)
 		detail.part(Vector3(x,3.756,-9.9),Vector3(4.22,.131,1.19),POST)
 		for j in [-1,0,1]:
@@ -138,7 +149,7 @@ func _airfield() -> void:
 		for i in 4:
 			var z := -6.64 + i*4.39
 			detail.part(Vector3(21.573*side,2.45,z),Vector3(.171,2.012,3.55),TEAL)
-			detail.part(Vector3(21.683*side,2.45,z),Vector3(.075,1.83,3.36),GLASS,Vector3.ZERO,Props.GLASS)
+			detail.part(Vector3(21.683*side,2.45,z),Vector3(.075,1.83,3.36),GLASS,Vector3.ZERO,Props.WINDOW)
 			detail.part(Vector3(21.72*side,2.45,z),Vector3(.054,1.84,.063),BONE)
 			detail.part(Vector3(21.91*side,3.7,z),Vector3(1.12,.13,3.89),TEAL)
 		for z in [-9.63,9.63]:
@@ -163,7 +174,7 @@ func _airfield() -> void:
 		props.part(Vector3(-14,6.1+3*h,-.5),Vector3(8,3.25,8),WHITE)
 		props.part(Vector3(-14,6.9+3*h,-.5),Vector3(8.1,.74,8.13),GLASS)
 	props.part(Vector3(-14,10.95,-.5),Vector3(11.2,.48,11.2),TEAL)
-	props.part(Vector3(-14,12.58,-.5),Vector3(9.8,2.8,9.8),GLASS,Vector3.ZERO,Props.GLASS)
+	props.part(Vector3(-14,12.58,-.5),Vector3(9.8,2.8,9.8),GLASS,Vector3.ZERO,Props.WINDOW)
 	props.part(Vector3(-14,14.12,-.5),Vector3(11.3,.45,11.4),TEAL)
 	props.part(Vector3(-14,14.3,-.5),Vector3(11.2,.13,11.4),BONE)
 	for ix in range(-4,5,2):
@@ -239,10 +250,12 @@ func _lamp(p: Vector3) -> void:
 	detail.part(p+Vector3(-.61,10.,0),Vector3(1.37,.14,.12),POST)
 	detail.part(p+Vector3(-1.24,9.92,0),Vector3(.64,.18,.48), RUBBER)
 	detail.part(p+Vector3(-1.24,9.82,0),Vector3(.55,.04,.39), WHITE,Vector3.ZERO,Props.LIGHT)
+	lights.point(p+Vector3(-1.24,9.78,0),Lighting.APRON)
 	env.obstacles.add_box(p+Vector3.UP*5.,Vector3(.18,10,.18),0.,&"pole")
 
 
 func _blink(p: Vector3) -> void:
+	lights.point(p,Lighting.BEACON)
 	var beacon := MeshInstance3D.new()
 	var orb := SphereMesh.new()
 	orb.height = .53

@@ -3,12 +3,20 @@ shader_type spatial;
 render_mode cull_back, diffuse_burley;
 
 uniform sampler2D finish_map : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float night = 0.0;
 varying vec4 paint;
 varying vec2 cloth;
 varying vec3 across;
+varying flat float lit_room;
 
 void vertex() {
 	paint = INSTANCE_CUSTOM;
+	lit_room = 0.;
+	if (paint.a == 10. && length(MODEL_MATRIX[1].xyz) > 1.) {
+		// Escolha estável por vidraça, inclusive ao rever o voo.
+		float light = fract(dot(MODEL_MATRIX[3].xz, vec2(.43195,.76319)));
+		lit_room = night * smoothstep(.32,.96,light);
+	}
 	if (paint.a > 10.5) {
 		vec3 world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 		float bud = .074*sin(world.x*13.75+world.z*8.2);
@@ -78,6 +86,7 @@ void fragment() {
 	} else if (style == 10.) {
 		metal=.36;
 		rough=.18;
+		EMISSION = vec3(.90,.48,.18)*lit_room;
 	} else if (style > 10.5) {
 		vec2 address = vec2(.013,.012) + fract(cloth*.447)*vec2(.218,.45);
 		vec3 leaves = texture(finish_map,address).rgb-.5;

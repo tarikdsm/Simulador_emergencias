@@ -66,7 +66,7 @@ func path_for(slot: int) -> String:
 func valid(plan: Variant) -> bool:
 	if not plan is Dictionary: return false
 	var bounds := {"version":[VERSION,VERSION],"origin":[0,PLACES.size()-1],"height":[75,2500],
-			"speed":[54,130],"heading":[0,359],"weather":[0,4],"wind":[-12,12],"fuel":[0,200.6]}
+			"speed":[54,130],"heading":[0,359],"weather":[0,5],"wind":[-12,12],"fuel":[0,200.6]}
 	for field in bounds:
 		var v = plan.get(field)
 		if typeof(v) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(v): return false

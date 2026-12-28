@@ -10,7 +10,7 @@ const ABORT := 12
 const ABORT_SPEED := 44.
 const LAKE_FPM := 500.
 const LOCATIONS := ["Pista 36", "Lago da Pedra", "Final da 36", "Passo da Serra", "Pista de terra", "Pista de grama", "Pátio • motor desligado"]
-const WEATHER := ["Céu aberto", "Vento cruzado", "Tempestade", "Fim de tarde", "Neblina matinal"]
+const WEATHER := ["Céu aberto", "Vento cruzado", "Tempestade", "Fim de tarde", "Neblina matinal", "Noite de lua"]
 const MISSION := [
 	["Voo livre", "Escolha o ponto de partida e o tempo. Você decide se haverá alguma falha.", "LIVRE"],
 	["Primeiro circuito", "Decole da pista 36, ganhe 100 m de altura e volte para pousar no aeródromo.", "TREINO"],
@@ -278,25 +278,52 @@ func score_key() -> String:
 	return cases.key if mission == CASE else str(mission)
 
 
+func _taxi_tip() -> String:
+	if not f.engine_running: return "Selecione Partida e segure o comando por 1 s para ligar o motor."
+	var x := f.position.x
+	var z := f.position.z
+	var speed := "Táxi a %d kt. " % roundi(f.gs_kt)
+	if at_runway():
+		var north := absf(wrapf(f.heading_deg, -180., 180.)) < 5.
+		var south := absf(f.heading_deg - 180.) < 5.
+		if absf(x) < 5. and ((north and z >= 0.) or (south and z < 0.)): return ""
+		if z > 450. and f.heading_deg > 240. and not north:
+			return speed + "Vire à direita. Solte o leme pouco antes de 000° e alinhe com o eixo da 36."
+		return "Aproxime-se do eixo branco da pista e alinhe o nariz antes de acelerar."
+	# A cerca de 7 nós, comece a curva 15 m antes do encontro das faixas.
+	if x > 45. and z > 130. and z < 170. and f.heading_deg > 190.:
+		if x > 72.:
+			return speed + "Mantenha 6 a 8 nós. Em %d m, vire à esquerda com o leme." % ceili(x - 72.)
+		return speed + "Vire à esquerda. Solte o leme pouco antes da proa 180°."
+	if absf(x - 57.) < 11. and z >= 145. and z < 488.:
+		return speed + "Em %d m, vire à direita para a 36. Mantenha 6 a 8 nós na curva." % ceili(488. - z)
+	if z >= 488. and z <= 514. and x > 15. and x < 68.:
+		if f.heading_deg < 260.:
+			return speed + "Vire à direita. Solte o leme pouco antes da proa 270°."
+		return speed + "Ao cruzar a borda branca, vire à direita para a proa 000°."
+	return "Siga as faixas amarelas até a pista. Use o leme para virar devagar."
+
+
 func tip() -> String:
 	if f.crashed: return "Abra o menu para ver os danos ou repetir o voo."
 	if f.fire > 0.: return "Selecione Combustível e feche a válvula. Prepare um pouso sem motor."
 	if not final_state.is_empty(): return final_state + ". " + detail
+	if f.in_water: return "Aguarde a parada na água. Consulte o relatório de voo no menu de pausa."
 	if f.stall_warning or f.stalled: return "Alivie o manche para baixar o nariz e recuperar velocidade."
 	if f.failures.has(&"pump") and not f.pump: return "Selecione Bomba auxiliar e ligue-a. Verifique a potência."
 	if f.failures.has(&"pitot"): return "Ligue o aquecimento do pitot. A indicação demora a voltar."
-	if mission == 9: return "Use o freio em toques curtos e corrija o desvio com leme esquerdo."
+	if mission == 9: return "No solo, use o freio em toques curtos e corrija o desvio com o leme esquerdo."
 	if mission == ABORT:
 		if first_event: return "Reduza totalmente a manete. Segure o freio e mantenha o eixo com o leme."
 		return "Acelere a fundo em linha reta. Interrompa a corrida quando o motor parar."
 	if mission == LAKE: return "Mantenha as asas niveladas. Perto da água, puxe suavemente para reduzir a descida."
-	if mission == DIRT: return "Procure a pista de terra à frente, além da encosta. Use a potência para controlar a descida."
 	if f.on_ground:
 		if flown: return "Reduza a potência, freie e mantenha o rumo com o leme."
-		if mission==0 and origin==6 and not at_runway():
-			if not f.engine_running: return "Selecione Partida e segure o comando para ligar o motor."
-			return "Taxie devagar. Vire à esquerda na faixa amarela e siga até a entrada da pista 36."
+		if mission == 0 and origin == 6:
+			var instruction := _taxi_tip()
+			if not instruction.is_empty(): return instruction
 		return "Acelere a fundo. Ao passar de 55 nós, puxe o manche e alivie quando sair do chão."
+	if mission == DIRT: return "Procure a pista de terra à frente, além da encosta. Use a potência para controlar a descida."
 	if first_event and mission == 4:
 		if f.engine_running: return "Pressão recuperada. Mantenha a bomba auxiliar ligada e volte à pista."
 		return "Verifique combustível, mistura e ignição. Com a bomba ligada, segure Partida."
@@ -304,6 +331,13 @@ func tip() -> String:
 	if first_event and mission == 7: return "Velocímetro disponível. Continue a aproximação e pare na pista."
 	if not f.engine_running: return "Para planar, procure manter 68 nós. Use flaps quando o pouso estiver garantido."
 	if mission == CASE: return cases.goal
+	if mission == 0:
+		if origin in [0,4,5,6] and air_time < 35.:
+			return "Alivie o manche e mantenha as asas niveladas na subida inicial."
+		return "Use o mapa para localizar as pistas do vale. O painel de panes permite escolher uma falha."
+	if mission == 1:
+		if maximum_agl < 100.: return "Mantenha a subida até alcançar 100 m (328 pés) acima do solo."
+		return "Altura atingida. Faça o circuito e volte para pousar na pista principal."
 	if mission == 5: return "Corrija a deriva com o nariz contra o vento. Alinhe com o leme no fim da aproximação."
 	if mission == 8: return "Mantenha perto de 80 nós, compense a asa esquerda e evite curvas apertadas."
 	return MISSION[mission][1]

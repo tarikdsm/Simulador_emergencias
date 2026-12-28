@@ -99,6 +99,27 @@ func run() -> void:
 	app.sortie.origin = 6
 	app.depart(0)
 	await capture("parked")
+	app.sortie.sky = 5
+	app.depart(0)
+	app.camera.look = Vector2(-2.27,.18)
+	app.camera._last_input = -20.
+	await capture("moon_apron")
+	app.sortie.origin = 0
+	app.depart(0)
+	await capture("moon_strip")
+	app.controls.act(&"camera",app)
+	await capture("moon_cabin")
+	app.sortie.origin = 2
+	app.sortie.custom_height = 220.
+	app.depart(0)
+	await capture("moon_final")
+	app.sortie.f.reset(Vector3(0,72,1750),68.,0.,381.,20)
+	app.controls.act(&"camera",app)
+	await capture("moon_near")
+	app.sortie.trigger(&"storm")
+	for i in 60: await process_frame
+	await capture("moon_rain")
+	app.sortie.sky = 0
 	app.depart(10)
 	app.camera.look = Vector2(.62,.04)
 	app.camera._last_input = -20.

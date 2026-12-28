@@ -9,6 +9,8 @@ const LIGHT := 3
 const GLASS := 4
 const ROOF := 5
 const WALL := 6
+const WINDOW := 7
+var windows: StandardMaterial3D
 var anchor := Transform3D.IDENTITY
 var _groups: Dictionary = {}
 
@@ -85,9 +87,14 @@ func flush(parent: Node3D, distance := 0.0, cast := true) -> void:
 		if key == LIGHT:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.albedo_color = Color(2.0,2.0,2.0)
-		if key == GLASS:
+		if key == GLASS or key == WINDOW:
 			mat.metallic = .58
 			mat.roughness = .2
+			if key == WINDOW:
+				mat.emission_enabled = true
+				mat.emission = Color("ffd4a2")
+				mat.emission_energy_multiplier = 0.
+				windows = mat
 		if key == WALL or key == ROOF:
 			var facade := ShaderMaterial.new()
 			facade.shader = preload("res://world/siding.gdshader")

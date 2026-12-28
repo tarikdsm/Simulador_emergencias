@@ -25,6 +25,7 @@ var keyboard_stick := Vector2.ZERO
 var system_index := 0
 var trim_steps := 0
 var inhibit_brake := true
+var inhibit_starter := false
 var command := {}
 
 
@@ -48,6 +49,7 @@ func reset(f: Flight) -> void:
 	trim_steps = 0
 	pedal = 0.
 	inhibit_brake = held(JOY_BUTTON_A) or key(KEY_SPACE)
+	inhibit_starter = held(JOY_BUTTON_DPAD_UP) or key(KEY_I)
 
 
 func assistance() -> int:
@@ -106,7 +108,10 @@ func sample(dt: float, allow_system := true) -> Dictionary:
 	command.yaw = pedal
 	command.assisted = assisted
 	command.auto_rudder = auto_rudder
-	command.starter = (system_index == 4 and allow_system and (held(JOY_BUTTON_DPAD_UP) or key(KEY_I))) or key(KEY_J)
+	var engage := held(JOY_BUTTON_DPAD_UP) or key(KEY_I)
+	if not engage: inhibit_starter = false
+	elif not allow_system or system_index != 4: inhibit_starter = true
+	command.starter = (engage and not inhibit_starter) or key(KEY_J)
 	return command
 
 

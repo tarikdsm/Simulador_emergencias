@@ -86,6 +86,8 @@ func act(action: StringName,app) -> void:
 				overlay = &"systems"
 				_fade = 4.0
 		&"engage":
+			# Confirmar uma pane fecha o painel antes da próxima amostra do direcional.
+			p.inhibit_starter = overlay == &"faults" or p.system_index != 4
 			if overlay == &"faults":
 				if app.get("recorder"): app.recorder.manual(Sortie.FAULTS[fault])
 				s.trigger(Sortie.FAULTS[fault])

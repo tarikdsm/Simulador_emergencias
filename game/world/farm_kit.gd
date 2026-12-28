@@ -28,6 +28,7 @@ class Batch:
 
 
 var anchor := Transform3D.IDENTITY
+var material: ShaderMaterial
 var count := 0
 var groups: Dictionary[Vector3i,Batch] = {}
 var keys: Array[Vector3i] = []
@@ -129,7 +130,7 @@ static func _primitive(shape: int) -> Mesh:
 func finish(parent: Node3D) -> void:
 	if not active:
 		return
-	var material := ShaderMaterial.new()
+	material = ShaderMaterial.new()
 	material.shader = SURFACE
 	material.set_shader_parameter(&"finish_map", SHEET)
 	var primitives: Array[Mesh] = []

@@ -20,6 +20,18 @@ A via de táxi corre paralela à pista, a 57 m do eixo. O pátio tem cinco aeron
 
 Há quatro luzes de aproximação à esquerda de cada cabeceira, 257 m além do início da pista. Elas sinalizam o ângulo da linha entre o olho do piloto e o conjunto de luzes. Uma câmera externa mais alta não muda a leitura. Neste jogo, abaixo de 2°30′, as quatro luzes ficam vermelhas. A cada limiar de 2°30′, 2°50′, 3°10′ e 3°30′, uma luz fica branca. Duas vermelhas e duas brancas correspondem à faixa central. O ajuste segue a descrição do [PAPI pela FAA](https://www.faa.gov/about/office_org/headquarters_offices/ato/service_units/techops/navservices/lsg/papi) e a [especificação de instalação da CAAP](https://caap.gov.ph/wp-content/uploads/2024/10/Bid-No.-24-096-10-ALPHA-PurchaseInstallation-of-PAPI-System-at-San-Jose-Airport-Bid-Documents.pdf#page=46). A indicação virtual é um auxílio visual do jogo e não avalia obstáculos no caminho.
 
+### Balizamento noturno
+
+Selecione **Noite de lua** no voo livre ou no editor. As pistas de terra e de grama ficam às escuras. A pista principal tem luzes de borda brancas. Cada cabeceira mostra verde na entrada e vermelho visto de dentro da pista. As luzes azuis acompanham a via de táxi e sete barras de aproximação estão voltadas para quem chega de cada lado. As cores tomam por referência o [AIM da FAA, seções 2-1-4 e 2-1-11](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap2_section_1.html). A disposição é própria do aeródromo fictício.
+
+Os [pontos luminosos](../game/world/night_lights.gd) de pista, pátio, mastros e casas usam uma única malha com 322 instâncias. A largura aparente depende da projeção de cada ponto e da altura em pixels do quadro. Isso deixa o balizamento visível a distância sem atravessar o terreno ou o painel. A tempestade atenua o alcance. Os quatro refletores do pátio iluminam o piso e os aviões próximos. Na versão diurna o lote e os refletores ficam ocultos.
+
+O [teste de luzes](../game/tests/night_validation.gd) executa 63 verificações sem janela. Com a GPU, adiciona dez medidas de cor nos pixels da cabeceira, das bordas e do táxi nas duas direções. A borda é amostrada a 1.245 m e 4.056 m, com o circuito isolado sobre fundo preto. A avaliação das obstruções usa as capturas de aproximação da cena completa.
+
+~~~powershell
+& .\.engine\Godot_v4.8-stable_win64_console.exe --path game --resolution 1280x720 --script res://tests/night_validation.gd -- --test
+~~~
+
 ## Relevo, campos e água
 
 O mapa ocupa 32.768 × 32.768 m, ou cerca de 1.074 km². A [semente 783964](../tools/terrain.py) define as serras, duas bacias, o rio principal e afluentes, a posição das fazendas e dos grupos de árvores. A máscara do aeródromo nivela as pistas e protege a área de manobra. O gerador traça as estradas, separa os talhões, atribui uma direção de plantio e distribui 110.000 árvores. Os [pomares e jardins](fazendas.md) acrescentam 711. A densidade concentra-se no vale e nas rotas próximas ao aeródromo.

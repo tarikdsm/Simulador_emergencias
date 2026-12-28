@@ -16,6 +16,18 @@ Use o touchpad ou F1 para pedir ajuda durante o voo. Se o driver não
 reconhecer esse botão, use Ajuda em voo no menu de pausa.
 O relatório com os danos está no menu de pausa. F11 alterna tela cheia.
 
+No voo livre, escolha o pátio para começar com o motor desligado. Mantenha
+o direcional para cima ou J pressionado para dar partida. Para voar à
+noite, escolha Noite de lua e uma saída na pista asfaltada ou no pátio.
+As pistas de terra e de grama não têm balizamento.
+
+Use o direcional para baixo ou B para selecionar uma pane em voo livre.
+Use esquerda ou direita no direcional para percorrer os sistemas e
+pressione para cima para acionar o selecionado. O trem de pouso é fixo.
+
+Na pausa, selecione Rever voo para voltar até dois minutos e tentar outra
+manobra. Retomar o controle do passado transforma o voo em treino.
+
 Código-fonte e documentação
 https://github.com/tarikdsm/Simulador_emergencias
 
