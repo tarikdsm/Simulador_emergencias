@@ -48,3 +48,11 @@ $engine = '.\.engine\Godot_v4.8-stable_win64_console.exe'
 ```
 
 Os testes, o código de deformação e os materiais são originais do projeto, sob GPL-3.0-only. A origem do modelo e das texturas está em [Aeronave](aeronave.md).
+
+## Terra e vegetação
+
+A hipótese de [contaminação por contato](../game/sim/soil.gd) é que uma peça raspada deva carregar o vestígio após sair da faixa, mudar de câmera, separar-se do avião ou reaparecer ao retroceder a gravação. O ponto usado no desenho é uma média local ponderada pelos incrementos de cobertura. Cada peça tem uma mancha, mesmo que bata no solo em mais de um lugar.
+
+A cobertura restante decai exponencialmente com uma dose visual. Para a célula, a dose soma a energia normal disponível dividida por 6.200 J e o trabalho de raspagem dividido por 14.500 J. No trem, a marca só aparece se houver um impacto que cause dano ou uma roda danificada arrastando no solo. No fragmento, usamos a velocidade normal na sonda e o deslocamento tangencial depois da separação. A região molhada volta a ficar limpa em até 0,32 s de imersão. Os ganhos são ajustes artísticos. Não há acréscimo de arrasto ou peso por conta dessa camada.
+
+O [ensaio de solo](../game/tests/soil_validation.gd) exige táxi sem manchas nas três superfícies e nenhuma marca de terra no asfalto, inclusive em capotamento. Também compara a trajetória de cada um dos oito conjuntos com e sem a coleta dos sinais de contato. Uma queda sobre a pista de grama é gravada e revisitada em ordem inversa, com conferência de todas as marcas.

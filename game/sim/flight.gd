@@ -93,6 +93,7 @@ var fragments := {}
 var prop_angle := 0.
 var _integrating := false
 var dents := {}
+var soil := {}
 var compression := {}
 var flex: Dictionary[StringName, PackedVector4Array] = {}
 var frame_flex: Dictionary[StringName, PackedVector4Array] = {}
@@ -143,6 +144,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 		damage[part] = 0.0
 		detached[part] = false
 		dents[part] = Vector3.ZERO
+		soil[part] = Vector4.ZERO
 		_dent_severity[part] = 0.0
 	compression = {&"gear_l": 0.0, &"gear_r": 0.0, &"gear_n": 0.0}
 	for id in [&"wing_l", &"wing_r", &"gear_l", &"gear_r", &"gear_n"]:
@@ -620,7 +622,7 @@ func step(dt: float, controls: Dictionary) -> void:
 			if event.type==&"detach" and not fragments.has(event.part):
 				fragments[event.part] = Fragment.release(self,event.part,dt)
 	for part in fragments:
-		Fragment.advance(fragments[part],dt,env)
+		Fragment.advance(fragments[part],dt,env,soil,part)
 	position += velocity * dt
 	var rate := omega.length()
 	if rate > 0.000001:

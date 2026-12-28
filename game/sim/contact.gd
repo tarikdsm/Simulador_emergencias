@@ -3,6 +3,7 @@ extends RefCounted
 ## O solo usa suspensão e atrito. As colisões rígidas usam massa efetiva
 ## no ponto de impacto e impulsos sequenciais dissipativos.
 
+const Soil := preload("res://sim/soil.gd")
 const REST_HEIGHT := 1.25
 const Airframe := preload("res://sim/airframe.gd")
 const Structure := preload("res://sim/structure.gd")
@@ -133,6 +134,8 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 		if kind == &"dirt" and nose and severity > 6.0 and longitudinal > 11.0:
 			_embed_time = 0.17
 		f.impact = maxf(f.impact, clampf((severity - 0.4) / 6.0, 0.0, 1.0))
+		if amount>0. and kind!=&"paved":
+			Soil.deposit(f.soil,id,wh[1]+Vector3.UP*(.21 if nose else .23),kind,amount*2.2)
 		f.strike(id, p, amount, kind)
 	_wheel_loaded[i] = true
 	f.compression[id] = minf(0.35, depth - extension + collapse)
@@ -168,6 +171,9 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 		var dig := smoothstep(0.12, 0.24, depth) * (1.38 if kind == &"dirt" else 0.46)
 		friction += front * dig * tanh(longitudinal / 4.0)
 		f.strike(id, p, dig * normal_load * dt / 14000.0, kind)
+	if kind!=&"paved" and f.damage[id]>.06 and absf(longitudinal)>4.:
+		var work := normal_load*dt*(absf(lateral*scrub)+absf(braking*longitudinal))
+		Soil.deposit(f.soil,id,wh[1]+Vector3.UP*(.21 if nose else .23),kind,work/15000.)
 	var reaction: Vector3 = f.basis.transposed() * (normal - friction) * normal_load
 	leg.force = reaction
 	force += reaction
@@ -176,6 +182,7 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 
 func _water(f, dt: float) -> void:
 	_hydro.solve(f, dt)
+	Soil.immersed(f,dt)
 	force += _hydro.force
 	moment += _hydro.moment
 	# Rodas e asas podem tocar antes. A entrada que orienta a esteira,
@@ -271,6 +278,8 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 	elif f._frame.active:
 		energy = j * (closing - 0.5 * j / me)
 	var loss := _severity(part, energy)
+	if kind==Soil.EARTH or kind==Soil.GRASS:
+		Soil.deposit(f.soil,part,r,kind,energy/6200.)
 	if part == &"prop" and f.rpm > 320.0:
 		loss = maxf(loss, 0.80)
 	f.strike(part, p, loss, kind)
@@ -295,7 +304,10 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 		var friction := minf(j * limit, speed * tangent_mass)
 		_apply(f, r, -direction * friction)
 		if not f.detached[part]:
-			scrape_j += friction * (speed - 0.5 * friction / tangent_mass)
+			var scrape := friction * (speed - 0.5 * friction / tangent_mass)
+			scrape_j += scrape
+			if kind==Soil.EARTH or kind==Soil.GRASS:
+				Soil.deposit(f.soil,part,r,kind,scrape/14500.)
 			f.strike(part, p, minf(0.08, friction * speed / 330000.0), kind)
 
 

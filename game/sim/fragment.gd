@@ -4,6 +4,7 @@ extends RefCounted
 ## After separation only the world acts on a piece. A piece never pushes the
 ## aircraft, other fragments, buildings or trees.
 
+const Soil := preload("res://sim/soil.gd")
 const Structure = preload("res://sim/structure.gd")
 const PIVOTS := {
 	&"wing_l":Vector3(-2.910,.853,.084), &"wing_r":Vector3(2.910,.853,.084),
@@ -154,7 +155,7 @@ static func _on_top(hit: Dictionary, a: Vector3, b: Vector3, radius: float) -> b
 	return absf(p.x) <= top.z and absf(p.z) <= top.w
 
 
-static func advance(piece: Dictionary, h: float, terrain) -> void:
+static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"") -> void:
 	if piece.sleeping or h<=0.: return
 	var center: Vector3 = piece.position
 	var rotation: Basis = piece.basis
@@ -242,6 +243,17 @@ static func advance(piece: Dictionary, h: float, terrain) -> void:
 	piece.position += normal*(depth*normal.y)
 	var wet := kind==&"water"
 	piece.wet = wet
+	if part!=&"":
+		if wet:
+			Soil.wash(soil,part,h)
+		elif kind==Soil.EARTH or kind==Soil.GRASS:
+			var arm := lever-normal*radius
+			var local: Vector3 = PIVOTS[part]+piece.offset+end.transposed()*arm
+			var closing := maxf(0.,-(v+w.cross(arm)).dot(normal))
+			var rub_speed := (v+w.cross(arm)).slide(normal).length()
+			# Use the normal impact and the length rubbed across the ground.
+			var dose := maxf(0.,closing-.25)**2/56.+maxf(0.,rub_speed-.3)*h/4.
+			Soil.deposit(soil,part,local,kind,dose)
 	if support != &"" and not side_impact:
 		# Resting pressure is not another collision on every fixed tick.
 		if piece.last_kind != support or (v + w.cross(lever)).y < -.5:
