@@ -26,6 +26,7 @@ func _init() -> void:
 	var root_path := ProjectSettings.globalize_path(files.directory)
 	check(not DirAccess.dir_exists_absolute(root_path),"fresh folder")
 	_round_trip(13,1229)
+	_round_trip(Sortie.HAIL,2407)
 	_round_trip(Sortie.CASE,2334)
 	_round_trip(8,1875)
 	if not "--quick" in OS.get_cmdline_user_args():
@@ -79,6 +80,7 @@ func _round_trip(mission: int,ticks: int) -> void:
 	var a := Time.get_ticks_usec()
 	check(files.save(slot,r,true),"write")
 	var b := Time.get_ticks_usec()
+	if mission==Sortie.HAIL: _hail_shapes(r,s)
 	var info := files.describe(slot)
 	check(info.get("title")==s.title(),"visible label")
 	check(not files.save(slot,r),"no implicit replace")
@@ -120,6 +122,15 @@ func _round_trip(mission: int,ticks: int) -> void:
 		for i in 60: target.step(copy.DT,controls)
 		check(target.f.perforation.w>.249,"fork across impact")
 	if mission==9: check(not target.f.fragments.is_empty(),"debris")
+	if mission==Sortie.HAIL:
+		var h := target.env.hazards
+		check(not h.hail_dents_l.is_empty() and not h.hail_dents_r.is_empty(),"both wings marked")
+		check(h.hail_glass.size()==5 and h.hail_recent.size()==6,"glass and recent pellets")
+		copy.open()
+		copy.seek(590)
+		check(h.hail_glass.is_empty() and h.hail_recent.is_empty(),"before hail")
+		copy.exit()
+		check(sample==var_to_bytes(copy._frame.capture()),"hail after seeking")
 	var safe := var_to_bytes(copy._frame.capture())
 	for cut in [0,17,36,encoded.size()-33,-1]:
 		var broken := FileAccess.open(path,FileAccess.WRITE)
@@ -130,3 +141,38 @@ func _round_trip(mission: int,ticks: int) -> void:
 		broken.close()
 		check(not files.restore(slot,copy,target),"reject truncated or damaged flight")
 		check(safe==var_to_bytes(copy._frame.capture()),"keep current session")
+
+
+# A flight crosses different mark counts. All structural rows keep fixed lengths.
+func _hail_shapes(r: Recorder,s: Sortie) -> void:
+	var data: Dictionary = bytes_to_var(Files._pack(r))
+	var initial: Array = data.frames[r.start]
+	var i := r._frame._objects.find(s.env.hazards)
+	var limits := {&"hail_dents_l":14,&"hail_dents_r":14,&"hail_glass":5,&"hail_recent":6}
+	check(Files._valid(data,s),"mixed hail counts")
+	for key in limits:
+		var j: int = data.layout[i].find(key)
+		var marks: PackedVector4Array = initial[i][j]
+		check(marks.is_empty(),"starts without hail " + str(key))
+		for n in range(limits[key]+2):
+			marks.resize(n)
+			check(Files._valid(data,s)==(n<=limits[key]),"limit %s %d" % [key,n])
+		marks.clear()
+		marks.append(Vector4(NAN,0.,0.,0.))
+		check(not Files._valid(data,s),"non-finite mark " + str(key))
+		marks.clear()
+		initial[i][j] = PackedVector3Array()
+		check(not Files._valid(data,s),"wrong mark type " + str(key))
+		initial[i][j] = marks
+	var tested := 0
+	for row in initial.size():
+		if row==i: continue
+		for value in initial[row]:
+			if not value is PackedVector4Array: continue
+			var n: int = value.size()
+			for size in [n-1,n+1]:
+				value.resize(size)
+				check(not Files._valid(data,s),"bad station count in row %d" % row)
+			value.resize(n)
+			tested += 1
+	check(tested>0 and Files._valid(data,s),"structural sizes restored")

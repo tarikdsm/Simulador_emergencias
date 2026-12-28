@@ -18,6 +18,8 @@ const MAX_INFO := 4096
 const MAX_PLAIN := 32*1024*1024
 const MAX_PACKED := 12*1024*1024
 const RING := Recorder.CAPACITY+Recorder.HZ
+# Counts grow independently during a storm. The bounds match hazards.gd.
+const HAIL_LIMITS := {&"hail_dents_l":14,&"hail_dents_r":14,&"hail_glass":5,&"hail_recent":6}
 const SCENE := [&"mission",&"origin",&"sky",&"custom_height",&"custom_speed",&"custom_failure",
 	&"custom_delay",&"remaining_l",&"wind_offset",&"random_seed",&"random_failures",&"free_stone",&"meteor_mass"]
 const PLAN := [&"active",&"title",&"goal",&"key",&"touch_and_go"]
@@ -183,6 +185,7 @@ static func _valid(data: Dictionary,s: Sortie) -> bool:
 	if data.get("layout")!=frame._fields or not data.get("frames") is Dictionary: return false
 	if data.frames.size()!=1+(data.last-data.first)/Recorder.SNAPSHOT_STRIDE: return false
 	var shape := frame.capture()
+	var hail_row := frame._objects.find(s.env.hazards)
 	for t in range(data.first,data.last+1,Recorder.SNAPSHOT_STRIDE):
 		var state = data.frames.get(t)
 		if not state is Array or state.size()!=shape.size(): return false
@@ -192,7 +195,14 @@ static func _valid(data: Dictionary,s: Sortie) -> bool:
 			if not row is Array or row.size()!=model.size(): return false
 			for j in row.size():
 				if typeof(row[j])!=typeof(model[j]): return false
-				if typeof(row[j])==TYPE_PACKED_VECTOR4_ARRAY and row[j].size()!=model[j].size(): return false
+				if typeof(row[j])!=TYPE_PACKED_VECTOR4_ARRAY: continue
+				var field: StringName = frame._fields[i][j]
+				var values: PackedVector4Array = row[j]
+				if i==hail_row and HAIL_LIMITS.has(field):
+					if values.size()>HAIL_LIMITS[field]: return false
+					for mark in values:
+						if not mark.is_finite(): return false
+				elif values.size()!=model[j].size(): return false
 	return true
 
 
