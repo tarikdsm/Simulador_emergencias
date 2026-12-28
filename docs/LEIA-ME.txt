@@ -1,0 +1,23 @@
+SERRA DO VENTO
+Simulador de emergências aéreas • Windows x64
+
+Extraia a pasta inteira e execute SerraDoVento.exe. Mantenha o arquivo
+SerraDoVento.pck na mesma pasta. O jogo roda offline.
+
+Para o primeiro voo, escolha Voo livre e confirme Iniciar voo.
+Segure R2 ou W até a potência máxima. Quando passar de 55 nós, puxe o
+analógico esquerdo para trás ou use a seta para baixo. Assim que o avião
+sair do chão, alivie o manche. A assistência começa ligada.
+Para uma emergência já em voo, escolha Missões e Silêncio no vale.
+
+O menu Controles lista todos os atalhos. Options ou Esc abre a pausa.
+Triângulo ou C alterna as câmeras. Create ou Tab abre o mapa.
+Use o touchpad ou F1 para pedir ajuda durante o voo. Se o driver não
+reconhecer esse botão, use Ajuda em voo no menu de pausa.
+O relatório com os danos está no menu de pausa. F11 alterna tela cheia.
+
+Código-fonte e documentação
+https://github.com/tarikdsm/Simulador_emergencias
+
+Consulte LICENSE e NOTICE.txt. Uso recreativo. Não serve para treinamento
+ou orientação de voo real.
