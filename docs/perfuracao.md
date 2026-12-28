@@ -25,7 +25,7 @@ raio da pedra = [3 m / (4 π ρ_rocha)]^(1/3)
 velocidade terminal = √[2 m g / (ρ_ar Cd π raio²)]
 ~~~
 
-O caso de 5 kg a 1.140 m de altitude dá raio de 70,2 mm e velocidade terminal de 92,17 m/s. A velocidade relativa inclui o avanço, a rotação e a flexão do avião. A normal n da asa considera a inclinação e a torção locais e aponta no sentido da pancada. Com aproximação normal c, braço r, massa do avião M e tensor diagonal de inércia I, a massa inversa conjunta a e a energia disponível são
+O caso de 5 kg a 1.140 m de altitude dá raio de 70,2 mm e velocidade terminal de 92,17 m/s. A velocidade relativa inclui o avanço, a rotação e a flexão do avião. A normal n da asa considera a inclinação e a torção locais e aponta no sentido da pancada. O braço r vai do centro de massa atual ao ponto de contato. Com aproximação normal c, massa do avião M e tensor de inércia I em torno desse centro, a massa inversa conjunta a e a energia disponível são
 
 ~~~text
 a = 1/m + 1/M + (r × n) · I⁻¹ (r × n)

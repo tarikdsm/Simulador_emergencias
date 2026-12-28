@@ -5,7 +5,7 @@ Na cabine, o painel do avião é a referência. Na vista externa, uma faixa no c
 | Instrumento | Leitura |
 |---|---|
 | IAS | Velocidade indicada em nós. Uma obstrução do pitot também afeta este valor. |
-| AGL | Altura do centro de gravidade sobre o solo em pés. Em repouso no plano, indica aproximadamente 4 pés. |
+| AGL | Altura da origem do avião sobre o solo em pés. Ela coincide com o CG inicial. Em repouso no plano, indica aproximadamente 4 pés. |
 | Potência | O número mostra a potência do motor no modelo. A barra âmbar mostra a posição da manete. Em uma pane, os dois podem divergir. |
 | Bússola | Proa em graus, com norte em 000°. |
 | Perfil da asa | Posição efetiva dos flaps em graus, inclusive durante o movimento ou uma falha. |
@@ -30,6 +30,14 @@ O [ensaio de obstrução](../game/tests/view_obstructions.gd) combina uma queda 
 O primeiro toque mostra o sistema atual. Os seguintes mudam a seleção. Para usar o motor de partida, mantenha o comando de acionamento pressionado. No seletor de panes, os mesmos comandos escolhem e aplicam a falha. O seletor fica à esquerda na cabine para deixar a leitura dos instrumentos livre.
 
 O mapa e a ajuda incluem uma dica referente à situação atual. O avião continua voando durante a consulta. A pausa também oferece acesso às duas telas, útil quando o sistema não reconhece o touchpad do controle.
+
+### Pausa e revisão
+
+**Rever voo** abre a linha do tempo do voo atual. **Salvar voo** permite guardar até dois minutos em um dos seis espaços locais. Para retomar de uma gravação, abra **Voos salvos** no início. Nessa tela há também o exemplo **Pedra no céu**. Durante a revisão, L3 ou I focaliza o impacto, e cada nova pressão troca o lado da asa. Quadrado ou F5 assume os comandos como treino. No voo normal, L3 continua controlando a faixa de instrumentos.
+
+![Voos salvos com o exemplo e seis espaços locais](imagens/voos-salvos.png)
+
+Consulte os [comandos da revisão e o formato dos arquivos](cenarios.md) para conferir a compatibilidade de versões.
 
 ## Como ler a carta
 

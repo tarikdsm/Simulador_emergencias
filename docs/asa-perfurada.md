@@ -26,6 +26,8 @@ O gravador pode acessar o passo que já contém a colisão. A inspeção recuper
 
 No exemplo da versão 0.2.0, a primeira chapa é alcançada aos 5,348355 s e a outra aos 5,350067 s. O intervalo estimado de 1,712 ms ocupa cerca de 68,5 ms na parte mais lenta da revisão. A duração da rasgadura é uma escolha artística. Os [ensaios com alumínio de 1 mm e geometrias distintas](https://www.sciencedirect.com/science/article/pii/S0734743X05000953) ajudam a distinguir os modos de ruptura. Os resultados dessas chapas não validam a abertura deste avião.
 
+![Parte inferior da asa durante a inspeção da passagem do meteorito](imagens/saida.png)
+
 O [teste integrado](../game/tests/meteor_sound.gd) verifica a ordem das duas superfícies, o avanço entre passos, o segundo enquadramento, a sincronização do som e a volta ao voo original. O [ensaio gráfico](../game/tests/meteor_view.gd) salva as vistas superior, inferior, externa e de cabine para inspeção.
 
 ## Ensaios de geometria

@@ -2,7 +2,7 @@
 
 **Simulador aberto de emergências aéreas em português brasileiro** · Alfa jogável 0.2.0 · Windows x64 · Godot 4.8
 
-![PT-SDV na aproximação da pista 36](docs/imagens/serra.png)
+![PT-SDV sobre a serra ao entardecer](docs/imagens/serra.png)
 
 O motor parou na aproximação. Você ainda alcança a pista ou precisa escolher um pasto? Pilote o **PT-SDV**, um monomotor de instrução de asa alta inspirado no Cessna 172S, entre as serras de uma região fictícia do Sudeste brasileiro. A cabine tem instrumentos funcionais. Na câmera externa, uma faixa discreta reúne os dados essenciais e pode ser ocultada.
 
@@ -78,6 +78,8 @@ A região tem 32,768 km de lado, com pista principal de 1.200 m, duas pistas aux
 **Limites da alfa.** Há um avião pilotável. A simulação de deformação é parcial, os fragmentos soltos têm contato simplificado e os parâmetros de resistência são estimativas. Os casos históricos usam geografia e cronologia adaptadas. Este jogo é para entretenimento. Não use para treinamento real, investigação ou avaliação de segurança.
 
 ## Desenvolvimento e testes
+
+O [registro da alfa 0.2.0](docs/retomada.md) reúne o estado da versão, a validação do pacote, as limitações conhecidas e o próximo ponto de trabalho.
 
 O projeto inclui os modelos e dados de terreno gerados. Python e Blender são opcionais para quem vai recriar os recursos. Os testes locais e a exportação usam o editor portátil.
 

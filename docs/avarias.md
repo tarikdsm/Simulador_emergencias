@@ -38,3 +38,27 @@ $engine = '.\.engine\Godot_v4.8-stable_win64_console.exe'
 O [teste visual](../game/tests/plane_wreck_view.gd) salva PNGs em `tools/aircraft/preview/wreck_*.png`, fora do Git. As vistas `wall`, `motor`, `rib`, `roof`, `tail`, `boom`, `gear`, `hub` e `shaft` afastam as peças para examinar as duas faces de cada junta. As vistas `contact`, `roll`, `rest` e `rest_back` usam o capotamento simulado na pista auxiliar leste com piso de inspeção plano.
 
 O gerador, as malhas, as cores e os testes são originais do projeto sob GPL-3.0-only. O gerador usa o módulo de malhas do treinador com Python 3.10 ou superior e Pillow. Atribuições dos materiais compartilhados em [Aeronave](aeronave.md).
+
+
+## Resultados
+
+A comparação partiu de `ad9ac33`. A validação de integração usou uma cópia de `d90bdd1` com o histórico de contato do solo e os arquivos visuais desta alteração.
+
+* O [teste de avarias](../game/tests/plane_wreck.gd) passou em 697 verificações. No capotamento, o avião parte 4,95 m acima da pista de grama, a 91 nós, inclinado 109° e com velocidade vertical de −18 m/s. A gravação de 580 passos a 120 Hz foi consultada em 82 posições regressivas e na restauração final. Visibilidade, transformação das faces de fratura, centros de contato e intensidades coincidiram com a primeira passagem.
+* O contato inicial da hélice apareceu em X = −0,924 m e Y = 0,049 m. O disco contínuo pode tocar o terreno fora das duas pás desenhadas. Quando o centro está mais de 13 cm para o lado, o controle visual conserva o raio e o projeta na pá mais próxima, usando o ângulo da simulação. As sondas da hélice livre já são locais e ficam abaixo desse limite.
+* Os seis ensaios de aeronave passaram em 7.427 verificações no conjunto integrado. O teste de solo acrescentou 267. A GPU passou nas 31 sondas da célula e nas 28 da abertura passante com diferença máxima de área de 0,33% em repouso.
+* Onze PNGs a 1440 × 810 coincidiram byte a byte com a referência. São `fore`, `profile`, `chase`, `seat`, `doors`, `flex`, `lcd`, `wreck_whole`, `hole_top`, `hole_bottom` e `hole_flex`. A vista da asa já solta inclui as novas faces da junção e muda de aparência.
+* O GLB adicional mede 2,64 MiB. Os 16 subconjuntos somam 51.328 triângulos quando todas as peças se soltam. A instalação preserva o GLB do avião, sem gerar malha no instante do impacto.
+
+## Custo de apresentação
+
+A medição em Godot 4.8 Forward+ usou uma GeForce RTX 3070 Laptop, 1920 × 1080 e sincronização vertical desligada. Cada execução aqueceu as quatro vistas e percorreu a sequência direta e inversa com 128 quadros úteis por vista. Os valores a seguir são as médias das medianas de duas execuções por versão. A vista de marcas usa a mesma configuração de amassados nas duas versões e injeta terra e capim apenas onde existe suporte no material. A vista de seis peças soltas usa uma câmera mais afastada e deve ser comparada consigo mesma.
+
+| Vista | GPU antes / depois, ms | CPU de render antes / depois, ms | Chamadas antes / depois |
+| --- | --- | --- | --- |
+| Íntegro | 1,182 / 1,300 | 0,519 / 0,470 | 367 / 367 |
+| Amassado | 1,180 / 1,332 | 0,515 / 0,454 | 367 / 367 |
+| Marcas | 1,189 / 1,357 | 0,492 / 0,472 | 367 / 367 |
+| Seis destroços | 1,123 / 1,206 | 0,486 / 0,562 | 474 / 518 |
+
+A cena íntegra preservou 402.633 primitivas. Com seis destroços, elas passaram de 455.767 para 557.784, incluindo passagens de sombra. O maior aumento médio de GPU foi de 0,168 ms. O ensaio mede a apresentação do avião em um piso de referência. A física, o cenário completo e o custo de carregar recursos ficam fora da medida.

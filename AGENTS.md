@@ -1,6 +1,6 @@
 # Serra do Vento
 
-O código e a documentação são organizados para que alterações autônomas sejam revisáveis. A interface e os textos do jogo estão em português brasileiro.
+O código e a documentação são organizados para que alterações autônomas sejam revisáveis. Consulte [o registro de retomada](docs/retomada.md) para identificar o último pacote testado, as limitações conhecidas e o estado das tarefas. A interface e os textos do jogo estão em português brasileiro.
 
 - Leia `docs/plano.md` e os contratos das pastas envolvidas. Registre a hipótese, o caso de teste e a medida de sucesso para cada mudança física ou de desempenho.
 - A raiz Godot é `game/`. Ferramentas e geradores ficam em `tools/`. Mantenha o editor portátil em `.engine/`, protótipos em `.cache/` e pacotes em `build/`.

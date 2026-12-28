@@ -32,6 +32,8 @@ Construir um voo completo e repetível no Windows, em português, com o DualSens
 | Imagem | [Clima, luz e chuva](clima.md), [assento do piloto](aeronave.md) e [região](regiao.md) | Ampliar as medições para outras placas |
 | Tempo de quadro | [Perfis de CPU e GPU](desempenho.md) em trajetórias repetidas | Distribuição de carga em computadores de entrada |
 
+O [fechamento da alfa 0.2.0](retomada.md) identifica a versão empacotada e registra o que falta testar com o controle físico.
+
 ## Próximos ciclos
 
 Comparar o [modelo de massa assimétrica](inercia.md) com mais regimes de carga e centragem. Verificar o repouso de destroços em encostas. Comparar deformação local contra ensaios de impacto. Criar um modelo de rotores específico antes de introduzir helicópteros. Avaliar transmissão progressiva de terreno maior a partir dos tempos de quadro medidos.
