@@ -35,7 +35,8 @@ if (!$run.WaitForExit(120000)) {
 }
 $run.WaitForExit()
 $content = [IO.File]::ReadAllText($log)
-if ($run.ExitCode -ne 0 -or $content -match '(?m)^(SCRIPT ERROR:|ERROR:|WARNING:)' -or $content -notmatch 'FLIGHT_READY') {
+if ($run.ExitCode -ne 0 -or $content -match '(?m)^(SCRIPT ERROR:|ERROR:|WARNING:)' -or
+    $content -notmatch 'FLIGHT_READY' -or $content -notmatch 'EXAMPLE_READY') {
     Get-Content -LiteralPath $log -Tail 30
     throw "Falha no jogo descompactado. Consulte $log"
 }

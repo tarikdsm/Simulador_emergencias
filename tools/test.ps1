@@ -81,6 +81,9 @@ Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
 Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
 Invoke-FlightCheck 'play_usability' 'USABILIDADE .+falhas=0' @('--test')
 Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
+Invoke-FlightCheck 'archive_validation' 'ARCHIVE .+failures=0' @('--test')
+Invoke-FlightCheck 'archive_demo' 'EXAMPLE failures=0' @('--test')
+Invoke-FlightCheck 'archive_play' 'LIBRARY .+failures=0' @('--test')
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
     Invoke-FlightCheck 'sim_response' 'RESPONSE .+failures=0'

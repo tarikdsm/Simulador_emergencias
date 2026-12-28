@@ -27,6 +27,11 @@ pressione para cima para acionar o selecionado. O trem de pouso é fixo.
 
 Na pausa, selecione Rever voo para voltar até dois minutos e tentar outra
 manobra. Retomar o controle do passado transforma o voo em treino.
+Para guardar essa gravação, abra Salvar voo e escolha um dos seis espaços.
+
+Em Voos salvos, o exemplo Pedra no céu abre três segundos antes do choque.
+Use a cruz ou Espaço para assistir. L3 ou I aproxima a câmera do rasgo.
+Use Quadrado ou F5 para assumir o comando no ponto escolhido.
 
 Na missão 13, Pedra no céu, compense a inclinação depois do impacto e
 pare na pista 36. Selecione Rever voo e pressione L3 ou I para acompanhar

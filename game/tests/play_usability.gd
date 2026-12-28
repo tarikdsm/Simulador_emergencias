@@ -48,7 +48,7 @@ func _run() -> void:
 	_camera_and_hud()
 	_fault_list()
 	_fault_and_starter(false)
-	_pause_choice(5)
+	_pause_choice(app.menu.PAUSE.find("Reiniciar"))
 	_fault_and_starter(true)
 	_missions()
 	print("USABILIDADE verificações=%d falhas=%d" % [checks, failures])
@@ -149,7 +149,7 @@ func _fault_and_starter(keyboard: bool) -> void:
 func _missions() -> void:
 	_check(Sortie.MISSION.size() == Sortie.EVENT_BY_MISSION.size(), "cada missão tem uma regra de evento")
 	for id in range(1, Sortie.MISSION.size()):
-		_pause_choice(7)
+		_pause_choice(app.menu.PAUSE.find("Menu inicial"))
 		pad.tap(JOY_BUTTON_DPAD_DOWN)
 		pad.tap(JOY_BUTTON_A)
 		for i in id - 1: pad.tap(JOY_BUTTON_DPAD_DOWN)
@@ -197,7 +197,7 @@ func _abort_and_replay() -> void:
 	_brake_after_failure(120, false)
 	_check(s.final_state == "Objetivo pendente" and not app.cfg.best.has(s.score_key()),
 			"frear sem reduzir mantém o objetivo pendente")
-	_pause_choice(5)
+	_pause_choice(app.menu.PAUSE.find("Reiniciar"))
 	_brake_after_failure(120, true)
 	var record := s.score()
 	_check(s.final_state == "Missão cumprida" and app.cfg.best.get(s.score_key()) == record, "menor corrida registrada")

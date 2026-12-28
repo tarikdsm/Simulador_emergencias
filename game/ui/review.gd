@@ -26,6 +26,7 @@ var _contact := Vector3.ZERO
 var _impact_key := Rect2()
 var effective_rate := 1.
 var display_lag := 0.
+var from_library := false
 
 
 func crossing_rate(rec: Recorder) -> float:
@@ -34,9 +35,11 @@ func crossing_rate(rec: Recorder) -> float:
 	return INSPECTION_RATE if inspecting and rec.rate==0 else rec.RATES[rec.rate]
 
 
-func open(game) -> void:
+func open(game,stored := false) -> void:
 	var rec: Recorder = game.recorder
 	if rec.end <= rec.start: return
+	from_library = stored
+	display_lag = 0.
 	original_cockpit = game.camera.cockpit
 	original_look = game.camera.look
 	inspecting = false
@@ -56,6 +59,17 @@ func open(game) -> void:
 	_drag = false
 	game.menu.show_page("review")
 	rec.open()
+	if stored:
+		var start_at := rec.start
+		if impact_tick>=0: start_at = impact_tick-3*rec.HZ
+		elif not incidents.is_empty():
+			for event in incidents:
+				var incident_tick := roundi(event.t*rec.HZ)
+				if incident_tick>=rec.start:
+					start_at = incident_tick-5*rec.HZ
+					break
+		rec.seek(start_at)
+		rec.playing = false
 	_place(game,true)
 
 
@@ -100,6 +114,7 @@ func _action(game,action: int) -> void:
 			inspecting = false
 		6:
 			if game.sortie.f.crashed: return
+			from_library = false
 			var pilot: Pilot = game.pilot
 			pilot.reset(game.sortie.f)
 			pilot.command = rec.take_over()
@@ -114,6 +129,12 @@ func _action(game,action: int) -> void:
 		7:
 			rec.exit()
 			inspecting = false
+			if from_library:
+				from_library = false
+				game.home()
+				game.menu.cursor = game.menu.HOME.find("Voos salvos")
+				game.menu.library.open(game.menu,false,game.menu.library.slot+1)
+				return
 			_place(game,true)
 			game.menu.back()
 		8,9: _jump(game,rec.tick+(-5 if action==8 else 5)*rec.HZ)

@@ -79,6 +79,24 @@ Abra **Pausa → Rever voo**. A curva clara mostra a altura sobre o solo. Os mar
 
 Quando a gravação contém a colisão, **Rever impacto** retorna cerca de 0,62 s e acompanha a asa esquerda. Na menor velocidade, a inspeção desacelera de 0,25× até 0,025× na passagem e acelera de volta em seguida. O analógico direito permite olhar a parte inferior da asa. Triângulo ou C devolve a câmera externa normal. A energia é a do movimento relativo no choque. A perda de sustentação e a vazão de ar mudam durante o voo.
 
-O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Depois de uma queda, guarda até oito segundos adicionais para preservar o que a antecedeu. A memória é local e temporária. Iniciar outro voo substitui a gravação. O gravador não salva voz, vídeo ou dados do controle no disco.
+O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Depois de uma queda, guarda até oito segundos adicionais para preservar o que a antecedeu. A gravação automática fica na memória e iniciar outro voo substitui esse trecho. Só a opção **Salvar voo** cria um arquivo com a simulação e os comandos no disco.
 
 Ao buscar um instante, o jogo recupera o estado salvo mais próximo no passado e simula até 29 passos. A comparação automatizada verifica estado de voo, sorteio, sistema elétrico e mecânico, danos, flexão das asas, contato com a água e trajetórias dos [destroços](destrocos.md). Partículas, câmera e áudio são reconstruídos para a apresentação e podem diferir entre visualizações. Veja o [teste da gravação](../game/tests/recorder_test.gd) e os [ensaios de pilotagem](jogabilidade.md).
+
+### Guardar uma tentativa e treinar em outro dia
+
+Em **Pausa → Salvar voo**, escolha um dos seis espaços do computador. Um espaço ocupado pede confirmação, com a opção de manter a gravação anterior pré-selecionada. Depois da gravação, Círculo ou Esc volta à pausa. A prévia mostra o nome do voo, duração, ocorrência, resultado e, nos espaços locais, a data e a hora. Depois de uma queda, aguarde a imobilização se quiser incluir a trajetória dos destroços.
+
+No menu inicial, **Voos salvos → Pedra no céu** abre um exemplo protegido contra substituição. Comece a reprodução com a cruz ou Espaço, ou use L3 ou I para rever a colisão de perto. A gravação abre três segundos antes do impacto do meteorito, até cinco segundos antes de outra ocorrência ou no início do trecho disponível. Assuma os comandos com Quadrado ou F5 antes de uma queda. Uma tentativa iniciada pela caixa-preta vale como treino e não altera recordes. Círculo ou Esc fecha a revisão e volta à lista. A retomada preserva o arquivo no disco. Para guardar o novo desfecho, salve outro voo.
+
+O [formato local](../game/play/archive.gd) usa `user://voos/caixa_01.sdv` a `caixa_06.sdv`. No Windows, a pasta fica em `%APPDATA%\Godot\app_userdata\Serra do Vento\voos`. As amostras de comando, os eventos e os estados do modelo são compactados com Zstandard. Não há gravação de microfone, vídeo ou identificação do controle. O jogo verifica limites de tamanho, estrutura e somas de verificação e lê o arquivo temporário antes da substituição. A verificação detecta danos acidentais. Use apenas gravações locais de confiança e da mesma versão do jogo. Mudanças da física podem invalidar gravações antigas.
+
+O [teste de arquivos](../game/tests/archive_validation.gd) compara estados em vários instantes e rejeita gravações truncadas. O [teste do menu](../game/tests/archive_play.gd) verifica substituição, cancelamento, inspeção, treino, volta à lista e restauração do plano de voo. A exportação é testada até o ponto em que o avião do exemplo já parou na pista.
+
+Para recriar o exemplo quando a física mudar, importe o projeto e execute o comando abaixo na raiz.
+
+```powershell
+& .\.engine\Godot_v4.8-stable_win64_console.exe --path game --headless --script res://tests/archive_demo.gd -- --test --generate
+```
+
+Sem `--generate`, o ensaio lê o exemplo existente, reproduz o voo inteiro e compara os estados salvos a cada 30 passos.

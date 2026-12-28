@@ -52,6 +52,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_automated = "--benchmark" in args or "--test" in args
 	cfg.write_enabled = not _automated
+	menu.library.files.write_enabled = not _automated
 	sortie.cases.write_enabled = cfg.write_enabled
 	sortie.cases.load_slots()
 	cfg.load_from_disk(pilot)
@@ -105,6 +106,22 @@ func _ready() -> void:
 	print("Serra do Vento | ", forest.tree_count," árvores | controle ", Input.get_joy_name(pilot.pad) if pilot.pad >= 0 else "teclado")
 	if _automated and "--smoke" in args:
 		for i in 10: await get_tree().process_frame
+		menu.library.open(menu,false)
+		menu.accept()
+		if menu.screen!="review" or review.impact_tick<1 or sortie.f.perforation.w!=0.:
+			printerr("DEMO OPEN ",menu.library.files.error)
+			get_tree().quit(3)
+			return
+		review._jump(self,review.impact_tick)
+		if sortie.f.perforation.w<.249:
+			get_tree().quit(4)
+			return
+		review._jump(self,recorder.end)
+		if sortie.final_state!="Missão cumprida" or not sortie.at_runway():
+			get_tree().quit(5)
+			return
+		print("EXAMPLE_READY")
+		review._action(self,7)
 		depart(3)
 		for i in 25: await get_tree().process_frame
 		if sortie.elapsed<=0. or not menu.screen=="flight":
@@ -137,6 +154,7 @@ func apply_settings(store := true) -> void:
 
 
 func home() -> void:
+	menu.library.restore_settings(sortie)
 	controls.clear()
 	sound.reset()
 	menu.show_page("home")
@@ -272,7 +290,7 @@ func _process(dt: float) -> void:
 	if not _ready_for_flight: return
 	var flying := menu.screen == "flight"
 	var replaying := menu.screen == "review"
-	var front := not flying and not replaying and menu.screen != "pause" and menu.screen != "report"
+	var front := not flying and not replaying and menu.screen not in ["pause","report","store","replace"]
 	if menu.screen in ["options","calibrate","credits"]:
 		for item in menu.history:
 			if item[0] == "pause": front = false

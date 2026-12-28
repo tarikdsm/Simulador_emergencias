@@ -29,3 +29,7 @@ em pista, rolagem em terreno irregular, contato com a água, passagem da pedra,
 rasgo, choque estrutural, vibração, assobio de borda e granizo. A buzina de
 estol e o atuador dos flaps são sintetizados pelo jogo. Sem música.
 As localidades e a pintura do avião são fictícias.
+
+O voo de exemplo em flights/pedra.sdv é gerado por tests/archive_demo.gd
+com comandos sintéticos do piloto de teste e a física do próprio jogo.
+Ele é distribuído com o projeto sob a GNU GPL versão 3.

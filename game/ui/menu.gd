@@ -13,10 +13,11 @@ const DIM := Color("bdd0d3")
 const GOLD := Color("ffb656")
 const INK := Color("0a1a21")
 const MINT := Color("8bd8c4")
-const HOME := ["Voo livre","Missões","Cenários","Controles","Configurações","Sair"]
+const HOME := ["Voo livre","Missões","Cenários","Voos salvos","Controles","Configurações","Sair"]
 const Editor = preload("res://ui/scenario_editor.gd")
 var stone := preload("res://ui/meteor_panel.gd").new()
-const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Rever voo","Reiniciar","Configurações","Menu inicial"]
+var library := preload("res://ui/library.gd").new()
+const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Rever voo","Salvar voo","Reiniciar","Configurações","Menu inicial"]
 const OPTIONS := ["Assistência de voo","Ajustar controle","Câmera inicial","HUD externo","Qualidade gráfica",
 		"Tela cheia","Sincronização vertical","Volume","Créditos","Voltar"]
 const PROFILE := ["Zona morta","Resposta do manche","Velocidade da câmera","Inverter câmera vertical","Vibração","Voltar"]
@@ -108,6 +109,8 @@ func _count() -> int:
 	match screen:
 		"home": return HOME.size()
 		"pause": return PAUSE.size()
+		"archive", "store": return library.entries.size()
+		"replace": return 2
 		"options": return OPTIONS.size()
 		"calibrate": return PROFILE.size()
 		"missions": return Sortie.MISSION.size()-1
@@ -119,7 +122,7 @@ func _count() -> int:
 
 
 func _enabled(i: int) -> bool:
-	if screen=="pause" and i==4: return app.recorder.end>app.recorder.start
+	if screen=="pause" and i in [4,5]: return app.recorder.end>app.recorder.start
 	if screen == "editor": return editor.enabled(i)
 	if screen == "free":
 		if i in [4,5]: return s.origin in [1,2,3]
@@ -175,15 +178,18 @@ func _change(d: int) -> void:
 
 
 func accept() -> void:
+	if not _enabled(cursor): return
 	match screen:
 		"home":
 			match cursor:
 				0: show_page("free",9)
 				1: show_page("missions")
 				2: show_page("cases")
-				3: show_page("controls")
-				4: show_page("options")
-				5: app.quit_game()
+				3: library.open(self,false)
+				4: show_page("controls")
+				5: show_page("options")
+				6: app.quit_game()
+		"archive", "store", "replace": library.accept(self)
 		"free":
 			if cursor == 9: app.depart(0)
 			else: _change(1)
@@ -201,9 +207,10 @@ func accept() -> void:
 				2: app.resume(&"help")
 				3: show_page("report")
 				4: app.review.open(app)
-				5: app.depart(s.mission, true)
-				6: show_page("options")
-				7: app.home()
+				5: library.open(self,true)
+				6: app.depart(s.mission, true)
+				7: show_page("options")
+				8: app.home()
 		_: back()
 	queue_redraw()
 
@@ -396,7 +403,7 @@ func _draw() -> void:
 		return
 	draw_texture_rect(shade if screen == "home" else section_shade, Rect2(Vector2.ZERO,size),false)
 	draw_texture_rect(sky_shade,Rect2(0.,0.,size.x,top+214.),false)
-	if screen in ["controls","credits","report","missions","calibrate","cases","editor","stone"]:
+	if screen in ["controls","credits","report","missions","calibrate","cases","editor","stone","archive","store","replace"]:
 		draw_rect(Rect2(Vector2.ZERO,size), Color(INK,.59))
 	var lower := Rect2(0,top+937.,size.x,size.y-top-937.)
 	draw_rect(lower,Color(INK,.72))
@@ -405,6 +412,7 @@ func _draw() -> void:
 	match screen:
 		"home": _home()
 		"missions": _missions()
+		"archive", "store", "replace": library.draw(self)
 		"cases": editor.library(self)
 		"editor": editor.editor(self)
 		"stone": stone.draw(self)
@@ -416,11 +424,14 @@ func _draw() -> void:
 		"report": _report()
 		"pause":
 			_heading("Voo pausado","PT-SDV    /    " + s.title().to_upper())
-			for i in PAUSE.size(): _button(i,PAUSE[i],311+i*72,560,72)
+			for i in PAUSE.size(): _button(i,PAUSE[i],301+i*66,560,66)
 			if not s.final_state.is_empty(): _txt(s.final_state,670,396,54,GOLD,TALL)
 			if cursor==4:
 				_txt("Veja os últimos dois minutos ou retome de um ponto anterior.",670,643,26,PAPER,SEMI)
 				_txt("Uma retomada vale como treino e não muda seu recorde.",670,682,23,DIM)
+			elif cursor==5:
+				_txt("Guarde até dois minutos deste voo no computador.",670,670,26,PAPER,SEMI)
+				_txt("Para rever e treinar depois, escolha Voos salvos no início.",670,709,23,DIM)
 	_footer()
 
 
@@ -430,7 +441,7 @@ func _home() -> void:
 	_txt("SERRA", -4,357,145,PAPER,TALL)
 	_txt("DO VENTO", -4,470,145,PAPER,TALL)
 	for i in HOME.size():
-		_button(i,HOME[i],531+62*i,465,62,"",31)
+		_button(i,HOME[i],513+56*i,465,56,"",30)
 
 
 func _missions() -> void:

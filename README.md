@@ -52,6 +52,7 @@ Ao soltar os gatilhos, a manete mantém a posição. O trem de pouso é fixo. Pa
 | Voo livre | Sete pontos de partida, seis condições de céu e 18 eventos. Combine combustível, vento, altura, velocidade e falhas manuais, programadas ou aleatórias. |
 | Missões | Quinze desafios. Faça um circuito, enfrente panes, granizo, vento ou colisões, pouse no lago, vença a serra com flaps travados ou interrompa a decolagem na grama. |
 | Cenários | Três adaptações de ocorrências publicadas pela AAIB, pelo ATSB e pelo CENIPA. Crie e salve outros quatro cenários, com até três eventos por voo. |
+| Voos salvos | Reabra o exemplo com o meteorito ou uma das seis gravações locais. Para guardar o trecho mais recente, use **Pausa → Salvar voo**. |
 | Rever voo | Reveja os últimos dois minutos de comandos a 0,25×, 0,5×, 1× ou 2×. Retome um instante anterior como treino, sem alterar o recorde de missão. |
 
 A conclusão não abre um painel em pleno voo. Quando quiser, abra a pausa e consulte o relatório com a distância, o toque, os eventos e as avarias.
@@ -62,7 +63,9 @@ A conclusão não abre um painel em pleno voo. Quando quiser, abra a pausa e con
 
 Na missão 13, um meteorito cruza a trajetória da asa esquerda. O som da chapa se rompendo dá lugar à vibração e ao assobio do ar na abertura. Observe a inclinação e corrija o desvio até a pista. Não há corte de câmera durante o voo.
 
-Para ver o instante do choque, escolha **Pausa → Rever voo → L3 ou I**. A câmera acompanha a asa, desacelera até 1/40 da velocidade e mostra a energia, a perda de sustentação e o fluxo de ar. Em **Cenários** ou **Voo livre**, selecione **Meteorito** como evento programado e pressione **Quadrado ou M** para experimentar outras massas e pontos de impacto.
+Para experimentar agora, abra **Voos salvos → Pedra no céu**. O exemplo começa pausado três segundos antes do impacto. Pressione **Cruz ou Espaço** para assistir, **L3 ou I** para inspecionar a asa e **Quadrado ou F5** para assumir o avião. O piloto de teste consegue chegar à pista com o dano. Você pode tentar outra manobra.
+
+Para ver o instante do choque no seu próprio voo, escolha **Pausa → Rever voo → L3 ou I**. A câmera acompanha a asa, desacelera até 1/40 da velocidade e mostra a energia, a perda de sustentação e o fluxo de ar. Em **Cenários** ou **Voo livre**, selecione **Meteorito** como evento programado e pressione **Quadrado ou M** para experimentar outras massas e pontos de impacto.
 
 ![Abertura passante com detritos e revestimento rasgado](docs/imagens/meteorito.png)
 
@@ -94,9 +97,9 @@ O teste completo pilota as missões com comandos virtuais e compara os estados a
 | Meteorito e fenômenos locais | [Dinâmica da perfuração](docs/perfuracao.md) · [Abertura na malha](docs/asa-perfurada.md) · [Granizo e microexplosão](docs/fenomenos.md) |
 | Som e imagem em voo | [Motor, choques e asa perfurada](docs/som.md) · [Efeitos no vidro e na asa](docs/fenomenos-visuais.md) |
 | Planejamento, arquitetura e decisões | [Plano](docs/plano.md) · [Engine](docs/engine.md) · [Orientações de desenvolvimento](AGENTS.md) |
-| Aerodinâmica e impactos | [Física](docs/fisica.md) · [Estrutura](docs/estrutura.md) · [API da simulação](game/sim/API.md) |
+| Aerodinâmica e impactos | [Física](docs/fisica.md) · [Hélice](docs/helice.md) · [Resposta a comandos](docs/resposta.md) · [Estrutura](docs/estrutura.md) · [API da simulação](game/sim/API.md) |
 | Pousos e avarias | [Aderência](docs/aderencia.md) · [Amerissagem](docs/amerissagem.md) · [Destroços](docs/destrocos.md) |
 | Construção da aeronave | [Modelo e cabine](docs/aeronave.md) · [Deformação da célula](docs/deformacao.md) · [Efeitos no revestimento](docs/danos-visuais.md) |
-| Região e desempenho | [Terreno e aeródromo](docs/regiao.md) · [Fazendas](docs/fazendas.md) · [Clima e iluminação](docs/clima.md) · [Desempenho](docs/desempenho.md) |
+| Região e desempenho | [Terreno e aeródromo](docs/regiao.md) · [Fazendas](docs/fazendas.md) · [Matas e lavouras](docs/paisagem.md) · [Clima e iluminação](docs/clima.md) · [Desempenho](docs/desempenho.md) · [Ensaios de CPU](docs/otimizacao-estrutura.md) |
 
 O código e os recursos originais estão sob [GNU GPL versão 3](LICENSE). O Godot, as fontes Barlow e os materiais de terceiros mantêm suas próprias licenças. Consulte os [créditos dos recursos](game/art/NOTICE.txt).

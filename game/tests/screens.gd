@@ -19,6 +19,9 @@ func run() -> void:
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	await capture("home")
+	app.menu.library.open(app.menu,false)
+	await capture("archive")
+	app.menu.back()
 	app.menu.show_page("missions",2)
 	await capture("missions")
 	app.menu.cursor = 11
@@ -86,7 +89,11 @@ func run() -> void:
 	app.depart(-1)
 	for i in 40*120: app._physics_process(1./120.)
 	app.pause_game()
-	app.menu.cursor = 4
+	app.menu.cursor = app.menu.PAUSE.find("Salvar voo")
+	app.menu.accept()
+	await capture("store")
+	app.menu.back()
+	app.menu.cursor = app.menu.PAUSE.find("Rever voo")
 	await capture("pause")
 	app.menu.accept()
 	app.review._jump(app,16*120)
