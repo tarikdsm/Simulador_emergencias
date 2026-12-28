@@ -22,5 +22,7 @@ https://polyhaven.com/a/rocky_terrain_02
 https://polyhaven.com/a/aerial_grass_rock
 https://polyhaven.com/a/asphalt_02
 
-Efeitos de motor, vento, chuva e colisão gerados com Sound da OpenAI, editados
-para o jogo. Sem música. As localidades e a pintura do avião são fictícias.
+Efeitos sonoros gerados com Sound da OpenAI e editados para o jogo. São dez
+sons de motor, partida, vento, chuva, colisão, fogo, toque dos pneus, rolagem
+em pista, rolagem em terreno irregular e contato com a água. Sem música.
+As localidades e a pintura do avião são fictícias.

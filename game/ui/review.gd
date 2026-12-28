@@ -41,6 +41,7 @@ func open(game) -> void:
 func _place(game,reset := false) -> void:
 	var f = game.sortie.f
 	game.plane.reset()
+	game.sound.reset()
 	game.effects.reset()
 	game._pose = Transform3D(f.basis,f.position)
 	game.plane.global_transform = game._pose

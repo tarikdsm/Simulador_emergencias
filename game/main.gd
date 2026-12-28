@@ -132,6 +132,7 @@ func apply_settings(store := true) -> void:
 
 func home() -> void:
 	controls.clear()
+	sound.reset()
 	menu.show_page("home")
 	region.select_sky(0)
 	region.clock = 0.
@@ -160,6 +161,7 @@ func _showcase(dt: float) -> void:
 
 func depart(id: int, repeat := false) -> void:
 	if not repeat and not _automated: sortie.random_seed = randi()
+	sound.reset()
 	sortie.begin(id)
 	controls.clear()
 	camera.reset(cfg.start_cockpit)
@@ -229,10 +231,10 @@ func _physics_process(dt: float) -> void:
 		if event.type in [&"touchdown",&"crash",&"detach"]:
 			camera.shake = maxf(camera.shake,strength)
 			if not _automated: pilot.shake(strength,.2+strength*.36)
-			sound.hit(strength, event.type==&"touchdown")
+			sound.hit(strength, event.type==&"touchdown",event.kind)
 		elif event.type == &"damage" and strength > .065:
 			camera.shake = maxf(camera.shake,strength*.7)
-			sound.hit(strength,false)
+			sound.hit(strength,false,event.kind)
 		if effects: effects.event(event,f)
 	if not _has_result and sortie.final_state == "Missão cumprida":
 		var id := sortie.score_key()
