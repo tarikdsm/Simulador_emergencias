@@ -4,6 +4,7 @@ extends RefCounted
 ## no ponto de impacto e impulsos sequenciais dissipativos.
 
 const REST_HEIGHT := 1.25
+const Airframe := preload("res://sim/airframe.gd")
 const Structure := preload("res://sim/structure.gd")
 const Hydrodynamics := preload("res://sim/hydrodynamics.gd")
 const GEAR := [
@@ -53,6 +54,7 @@ var _air_time := 0.0
 var _wheel_loaded := [false, false, false]
 var _last_strike := [-1.0, -1.0, -1.0]
 var _embed_time := 0.0
+var _probe := Airframe.Sample.new()
 var _hydro := Hydrodynamics.new()
 ## Cumulative energy removed by skin friction, independent of wheel work.
 ## Difference successive readings to include intermediate contacts at 120 Hz.
@@ -307,42 +309,55 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 		f.on_ground = false
 		_air_time += dt
 		return
+	var up := rotation.transposed() * Vector3.UP
+	var frame: Airframe = f._frame
+	var structure: Structure = f._structure
+	var flex: Dictionary = f.flex
+	var current: Dictionary = f.frame_flex
+	var detached: Dictionary = f.detached
 	for shape in SHELL:
 		var id: StringName = shape[0]
-		if f.detached[id]:
+		var height: float = shape[3]
+		# As esferas de roda só participam da varredura de obstáculos.
+		if detached[id] or (not near_obstacle and height <= 0.0):
 			continue
 		var r: Vector3 = shape[1]
+		var wing_or_gear := flex.has(id)
+		var frame_part := bent and not wing_or_gear and id != &"prop"
 		var node_speed := Vector3.ZERO
-		var frame_part := false
-		if f.flex.has(id):
-			var old_offset := Structure.offset(f._structure.previous[id], r)
-			var new_offset := Structure.offset(f.flex[id], r)
-			node_speed = rotation * (new_offset - old_offset) / dt
-			r += old_offset
-		elif bent:
-			frame_part = true
-			if near_obstacle or id == &"prop":
-				var old_offset: Vector3 = f.frame_offset(id, r, true)
-				if f._frame.moving:
-					node_speed = rotation * (f.frame_offset(id, r) - old_offset) / dt
-				r += old_offset
-		var p := origin + rotation * r
-		var v: Vector3 = f.velocity + rotation * f.omega.cross(r) + node_speed
-		var end := p + v * dt
-		var height: float = shape[3]
+		var p: Vector3
+		var v: Vector3
+		var end: Vector3
+		# A célula amassada toca o solo no pé da esfera. Calcular também
+		# o movimento do centro apenas se houver obstáculo ao alcance.
+		if near_obstacle or not frame_part:
+			if wing_or_gear:
+				var old := Structure.offset(structure.previous[id], r)
+				node_speed = rotation * (Structure.offset(flex[id], r) - old) / dt
+				r += old
+			elif bent:
+				var owner := &"engine" if id == &"prop" else id
+				Airframe.locate(_probe, owner, Airframe.HUB if id == &"prop" else r)
+				var old := _probe.offset(frame.previous[owner])
+				if frame.moving:
+					node_speed = rotation * (_probe.offset(current[owner]) - old) / dt
+				r += old
+			p = origin + rotation * r
+			v = f.velocity + rotation * f.omega.cross(r) + node_speed
+			end = p + v * dt
 		if near_terrain and height > 0.0:
 			var center := p
 			var final := end
 			var local_speed := node_speed
-			# Na célula amassada, amostrar a pele no ponto de apoio real.
-			# O centro da esfera isoladamente perderia a compressão vertical.
-			if frame_part and id != &"prop":
-				var base: Vector3 = shape[1] - rotation.transposed() * Vector3.UP * height
-				var old: Vector3 = f.frame_offset(id, base, true)
-				if f._frame.moving:
-					local_speed = rotation * (f.frame_offset(id, base) - old) / dt
-				center = origin + rotation * (base + old) + Vector3.UP * height
-				final = center + (f.velocity + rotation * f.omega.cross(base + old) + local_speed) * dt
+			if frame_part:
+				var base: Vector3 = shape[1] - up * height
+				Airframe.locate(_probe, id, base)
+				var old := _probe.offset(frame.previous[id])
+				if frame.moving:
+					local_speed = rotation * (_probe.offset(current[id]) - old) / dt
+				var arm := base + old
+				center = origin + rotation * arm + Vector3.UP * height
+				final = center + (f.velocity + rotation * f.omega.cross(arm) + local_speed) * dt
 			var terrain: float = f.env.ground(final.x, final.z)
 			if final.y < terrain + height:
 				var kind: StringName = f.env.surface(final.x, final.z)

@@ -12,6 +12,7 @@ const COUNT := 17
 const RAILS := 14
 const DATUM := 0.10
 const HUB := Vector3(0.0, 0.0, -2.30)
+const ENGINE_REAR := Vector3(0.0, 0.0, -1.112)
 # As três dobras usam XYZ. W nos demais nós equivale à deformação
 # vertical relativa à linha de referência, conjugada a um momento.
 const MASS := [36.0, 48.0, 63.0, 45.0, 18.0, 8.0, 5.0, 3.6]
@@ -158,17 +159,61 @@ static func _tips(p: Vector3) -> Vector2:
 			clampf((p.y - 0.34) / 1.10, 0.0, 1.0)) * _along(4, p.z)
 
 
+## Coordenadas de um ponto material na malha em repouso. As poses atual e
+## anterior são amostradas com os mesmos pesos. Guardar os escalares como
+## float mantém a precisão usada por _weights no cálculo dos impulsos.
+class Sample:
+	var station: int
+	var side_a: float
+	var side_b: float
+	var along: float
+	var height: float
+	var tip: int
+	var tips: Vector2
+
+	static func interpolate(nodes: PackedVector4Array, k: int, a: float, b: float,
+			t: float, y: float, tip_index: int, weights: Vector2) -> Vector3:
+		var first := nodes[k].lerp(nodes[k + 1], a)
+		var second := nodes[k + 2].lerp(nodes[k + 3], b)
+		var u := first.lerp(second, t)
+		u.y += u.w * y
+		if tip_index >= 0:
+			u += nodes[tip_index] * weights.x + nodes[8] * weights.y
+		return Vector3(u.x, u.y, u.z)
+
+	func offset(nodes: PackedVector4Array) -> Vector3:
+		return interpolate(nodes, station, side_a, side_b, along, height, tip, tips)
+
+
+static func locate(sample: Sample, id: StringName, p: Vector3) -> void:
+	var i := _section(id, p.z)
+	sample.station = 2 * (i - ROOT[id])
+	sample.side_a = _right(i, p.x)
+	sample.side_b = _right(i + 1, p.x)
+	sample.along = _along(i, p.z)
+	sample.height = p.y - DATUM
+	sample.tip = -1
+	if id == &"tail":
+		sample.tip = 6 if p.x < 0.0 else 7
+		sample.tips = _tips(p)
+
+
+static func _fixed(id: StringName, p: Vector3) -> Sample:
+	var sample := Sample.new()
+	locate(sample, id, p)
+	return sample
+
+
 static func offset(stations: PackedVector4Array, id: StringName, p: Vector3) -> Vector3:
 	var i := _section(id, p.z)
 	var k: int = 2 * (i - ROOT[id])
-	var a := stations[k].lerp(stations[k + 1], _right(i, p.x))
-	var b := stations[k + 2].lerp(stations[k + 3], _right(i + 1, p.x))
-	var u := a.lerp(b, _along(i, p.z))
-	u.y += u.w * (p.y - DATUM)
+	var tip := -1
+	var tips := Vector2.ZERO
 	if id == &"tail":
-		var tips := _tips(p)
-		u += stations[6 if p.x < 0.0 else 7] * tips.x + stations[8] * tips.y
-	return Vector3(u.x, u.y, u.z)
+		tip = 6 if p.x < 0.0 else 7
+		tips = _tips(p)
+	return Sample.interpolate(stations, k, _right(i, p.x), _right(i + 1, p.x),
+			_along(i, p.z), p.y - DATUM, tip, tips)
 
 
 ## Transposta exata da interpolação da malha. O trabalho no ponto deve
@@ -237,8 +282,13 @@ func _solve(h: float) -> void:
 	var mask := int(engine_free) + 2 * int(tail_free)
 	_op.setup(h, mask)
 	var rhs := _op.rhs
+	var mass := _op.mass
+	var root := _op.root
+	var l1 := _op.l1
+	var l2 := _op.l2
+	var d := _op.d
 	for i in COUNT:
-		rhs[i] = _op.mass[i] * velocity[i] - h * _op.root[i] * (u[i] - plastic_root[i])
+		rhs[i] = mass[i] * velocity[i] - h * root[i] * (u[i] - plastic_root[i])
 	for i in RAILS:
 		if i >= 2:
 			var force := _op.rail[i] * (u[i] - u[i - 2] - plastic_rail[i])
@@ -249,15 +299,15 @@ func _solve(h: float) -> void:
 			rhs[i] -= h * force
 			rhs[i - 1] += h * force
 	for i in range(1, COUNT):
-		rhs[i] -= _op.l1[i] * rhs[i - 1]
+		rhs[i] -= l1[i] * rhs[i - 1]
 		if i >= 2:
-			rhs[i] -= _op.l2[i] * rhs[i - 2]
+			rhs[i] -= l2[i] * rhs[i - 2]
 	for i in range(COUNT - 1, -1, -1):
-		var v := rhs[i] / _op.d[i]
+		var v := rhs[i] / d[i]
 		if i + 1 < COUNT:
-			v -= _op.l1[i + 1] * velocity[i + 1]
+			v -= l1[i + 1] * velocity[i + 1]
 		if i + 2 < COUNT:
-			v -= _op.l2[i + 2] * velocity[i + 2]
+			v -= l2[i + 2] * velocity[i + 2]
 		velocity[i] = v
 
 
@@ -317,27 +367,41 @@ func _publish(output: Dictionary) -> void:
 	active = moving or longest > 0.0
 
 
+# A posição de repouso dos pontos aerodinâmicos é fixa. Somente as
+# coordenadas nodais variam durante o voo.
+var _hub := _fixed(&"engine", HUB)
+var _rear := _fixed(&"engine", ENGINE_REAR)
+var _tail_left := _fixed(&"tail", Vector3(-1.72, 0.23, 4.85))
+var _tail_right := _fixed(&"tail", Vector3(1.72, 0.23, 4.85))
+var _tail_foot := _fixed(&"tail", Vector3(0.0, 0.34, 4.85))
+var _tail_top := _fixed(&"tail", Vector3(0.0, 1.44, 4.85))
+var _tail_front := _fixed(&"tail", Vector3(0.0, 0.23, 4.45))
+var _tail_rear := _fixed(&"tail", Vector3(0.0, 0.23, 5.98))
+var _tail_center := _fixed(&"tail", Vector3(0.0, 0.23, 4.85))
+var _tail_fin := _fixed(&"tail", Vector3(0.0, 0.52, 4.85))
+
+
 func _aerodynamic_axes(f) -> void:
 	if not f.detached[&"engine"]:
-		var rear := Vector3(0.0, 0.0, -1.112)
-		thrust_arm = HUB + f.frame_offset(&"engine", HUB)
-		thrust_axis = (thrust_arm - rear - f.frame_offset(&"engine", rear)).normalized()
+		var engine: PackedVector4Array = f.frame_flex[&"engine"]
+		thrust_arm = HUB + _hub.offset(engine)
+		thrust_axis = (thrust_arm - ENGINE_REAR - _rear.offset(engine)).normalized()
 	if f.detached[&"tail"]:
 		return
 	var tail: PackedVector4Array = f.frame_flex[&"tail"]
-	var left := offset(tail, &"tail", Vector3(-1.72, 0.23, 4.85))
-	var right := offset(tail, &"tail", Vector3(1.72, 0.23, 4.85))
-	var foot := offset(tail, &"tail", Vector3(0.0, 0.34, 4.85))
-	var top := offset(tail, &"tail", Vector3(0.0, 1.44, 4.85))
-	var a := offset(tail, &"tail", Vector3(0.0, 0.23, 4.45))
-	var b := offset(tail, &"tail", Vector3(0.0, 0.23, 5.98))
+	var left := _tail_left.offset(tail)
+	var right := _tail_right.offset(tail)
+	var foot := _tail_foot.offset(tail)
+	var top := _tail_top.offset(tail)
+	var a := _tail_front.offset(tail)
+	var b := _tail_rear.offset(tail)
 	var chord := Vector3.BACK * 1.53 + b - a
 	var span := Vector3.RIGHT * 3.44 + right - left
 	var upright := Vector3.UP * 1.10 + top - foot
 	elevator_axis = chord.cross(span).normalized()
 	fin_axis = upright.cross(chord).normalized()
-	elevator_offset = offset(tail, &"tail", Vector3(0.0, 0.23, 4.85)) * 0.5 + (left + right) * 0.25
-	fin_offset = offset(tail, &"tail", Vector3(0.0, 0.52, 4.85))
+	elevator_offset = _tail_center.offset(tail) * 0.5 + (left + right) * 0.25
+	fin_offset = _tail_fin.offset(tail)
 	elevator_scale = clampf(span.x / 3.44, 0.0, 1.0)
 	fin_scale = clampf(upright.y / 1.10, 0.0, 1.0)
 	incidence = clampf(atan2(elevator_axis.z, elevator_axis.y), -0.20, 0.20)
