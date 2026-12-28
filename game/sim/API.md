@@ -52,6 +52,8 @@ Use `f.fail(id)` uma vez para iniciar uma pane. Consulte `f.failures.has(id)`. A
 | aileron | Perda parcial do controle lateral |
 | brake_l, brake_r | Falha do freio desse lado |
 
+O cenário pode usar `impact_external(part, point, severity, kind)` entre passos para aplicar uma avaria externa, como a colisão com uma ave. Os parâmetros são a chave da peça, o ponto no mundo em metros, o acréscimo de dano entre 0 e 1 e a origem do evento. O dano é imediato. Somente o próximo `step` publica os eventos correspondentes, inclusive separações e danos em cascata. Esse método não acrescenta impulso ao avião.
+
 ## Dados para painel, câmera, áudio e avaliação
 
 * `position` e `velocity` no mundo, `basis` de corpo para mundo, `omega` no corpo em rad/s. `wind` no mundo, `time_s` desde o reset.
@@ -60,6 +62,7 @@ Use `f.fail(id)` uma vez para iniciar uma pane. Consulte `f.failures.has(id)`. A
 * `stall_warning`, `stalled`, `overspeed`, `on_ground`, `crashed` e `in_water` são booleanos. `crashed` indica acidente grave e permanece verdadeiro. A física continua até a parada. `touchdowns` conta toques, `touchdown_fpm` é a última razão de descida no toque, `worst_fpm` o máximo, ambos em módulo. `touchdown_kt` é a velocidade horizontal no toque.
 * Os dicionários `damage` (0 a 1), `detached` (bool) e `dents` (Vector3 do centro do maior amassado em coordenadas locais do avião) têm as chaves `wing_l`, `wing_r`, `tail`, `engine`, `prop`, `fuselage`, `gear_l`, `gear_r`, `gear_n`. A fuselagem é a raiz. O dano acumulado muda aerodinâmica, comando e contato.
 * `compression` traz quanto cada roda sobe em metros em relação ao repouso, por chave `gear_l`, `gear_r`, `gear_n`. `impact` (0 a 1) decai após contato. `events` contém só os eventos do último tick, cada um com `type` (`touchdown`, `damage`, `detach`, `crash`, `failure`), `part`, `position` no mundo, `severity` (0 a 1), `kind` (origem ou superfície). Leia antes do tick seguinte.
+* `flex[part]` é um `PackedVector4Array` de deslocamentos em relação à geometria intacta. Cada `Vector4` traz XYZ em metros no corpo e W em radianos ao redor de +X, inclusive no lado esquerdo. Para `wing_l` e `wing_r`, os índices 0 a 4 correspondem a |X| = 0,50, 1,75, 3,00, 4,25 e 5,50 m. Interpole pelo |X| de repouso. O eixo de torção passa por Z = 0,08 m, com a borda de ataque subindo para W positivo. A estação 0 está presa à cabine. Para cada trem, há somente o índice 0 no centro da roda. Seu Y já inclui `compression[part]`, portanto aplique uma única vez. Uma peça destacada conserva o último estado no instante da separação.
 
 ## Geometria no espaço local
 
@@ -83,4 +86,4 @@ O objeto fornecido em `Flight.new(env)` implementa `ground(x,z) -> float`, `surf
 
 Se houver `may_hit(a, b, radius) -> bool`, retornar falso descarta só os obstáculos dentro desse volume. A rejeição deve ser conservadora. O campo opcional `t` do resultado de `sweep` é a fração percorrida de 0 a 1 e permite resolver primeiro o impacto mais próximo.
 
-Os cenários de referência e os limites da simulação constam em [Física e validação](../../docs/fisica.md). Os testes de integração estão em [sim_routes.gd](../tests/sim_routes.gd).
+Os cenários de referência e os limites da simulação constam em [Física e validação](../../docs/fisica.md). As equações e os ensaios das asas e do trem estão em [Estrutura deformável](../../docs/estrutura.md). Os testes de integração estão em [sim_routes.gd](../tests/sim_routes.gd).

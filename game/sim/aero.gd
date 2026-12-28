@@ -33,6 +33,8 @@ var stall_fraction := 0.0
 var peak_alpha := 0.0
 var left_lift := 0.0
 var right_lift := 0.0
+var left_reaction := Vector3.ZERO
+var right_reaction := Vector3.ZERO
 var thrust := 0.0
 
 
@@ -118,8 +120,12 @@ static func trim_elevator(a: float, flap: float) -> float:
 
 
 func _panel(f, side: float, damage: float, ground_factor: float) -> float:
-	var x := SEMI_ARM * side
-	var r := Vector3(x, 0.0, 0.0)
+	var part: StringName = &"wing_l" if side < 0.0 else &"wing_r"
+	if f.detached[part]:
+		return 0.0
+	var span = f._structure.left if side < 0.0 else f._structure.right
+	var offset: Vector4 = span.pressure_center
+	var r := Vector3(SEMI_ARM * side + offset.x, offset.y, offset.z)
 	var u: Vector3 = f.air_local + f.omega.cross(r)
 	var speed_sq := u.y * u.y + u.z * u.z
 	if speed_sq < 0.0001:
@@ -127,10 +133,7 @@ func _panel(f, side: float, damage: float, ground_factor: float) -> float:
 	var plane_speed := sqrt(speed_sq)
 	var a := atan2(-u.y, -u.z)
 	var control: float = f.aileron * AILERON_ALPHA * (1.0 - damage)
-	var local_a := a + side * (0.050 * sin(beta) - control) - 0.036 * damage
-	var part: StringName = &"wing_l" if side < 0.0 else &"wing_r"
-	if f.detached[part]:
-		return 0.0
+	var local_a := a + side * (0.050 * sin(beta) - control) - 0.036 * damage + offset.w
 	var flap: float = f.flaps * (1.0 - 0.44 * damage)
 	var critical := critical_alpha(flap) - damage * 0.044
 	var separation := smoothstep(critical, critical + 0.21, absf(local_a))
@@ -144,8 +147,14 @@ func _panel(f, side: float, damage: float, ground_factor: float) -> float:
 	cd += 0.155 * damage + 0.050 * sin(beta) ** 2
 	var qs: float = 0.25 * f.rho * speed_sq * S
 	var lift := qs * (cl + balance * (1.0 - separation))
-	var up_axis := Vector3(0.0, -u.z, u.y) / plane_speed
+	# A sustentação permanece perpendicular ao vento local, com inclinação
+	# da normal dada pela flexão da semiasa do passo anterior.
+	var up_axis := (Vector3(0.0, -u.z, u.y) / plane_speed).rotated(u.normalized(), -side * span.slope)
 	var reaction := up_axis * lift - u.normalized() * (qs * cd)
+	if side < 0.0:
+		left_reaction = reaction
+	else:
+		right_reaction = reaction
 	force += reaction
 	moment += r.cross(reaction)
 	return lift
@@ -179,6 +188,8 @@ func evaluate(f) -> void:
 	var h := maxf(0.0, f.agl_m + f.basis.y.y * 0.88)
 	var height_parameter := (16.0 * h / SPAN) ** 2
 	var ground_factor := height_parameter / (1.0 + height_parameter)
+	left_reaction = Vector3.ZERO
+	right_reaction = Vector3.ZERO
 	left_lift = _panel(f, -1.0, f.damage[&"wing_l"], ground_factor)
 	right_lift = _panel(f, 1.0, f.damage[&"wing_r"], ground_factor)
 

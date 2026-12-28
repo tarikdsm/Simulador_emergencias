@@ -4,6 +4,7 @@ extends RefCounted
 
 const Aero := preload("res://sim/aero.gd")
 const Contacts := preload("res://sim/contact.gd")
+const Structure := preload("res://sim/structure.gd")
 const BASE_ELEVATION := 750.0
 const TANK_L := 200.6
 const FIXED_MASS := 1012.23
@@ -79,10 +80,12 @@ var damage := {}
 var detached := {}
 var dents := {}
 var compression := {}
+var flex: Dictionary[StringName, PackedVector4Array] = {}
 var events: Array[Dictionary] = []
 
 var _aero := Aero.new()
 var _contacts := Contacts.new()
+var _structure := Structure.new()
 var _neutral := 0.0
 var _stuck_elevator := 0.0
 var _heat_s := 0.0
@@ -113,7 +116,12 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 		dents[part] = Vector3.ZERO
 		_dent_severity[part] = 0.0
 	compression = {&"gear_l": 0.0, &"gear_r": 0.0, &"gear_n": 0.0}
+	for id in [&"wing_l", &"wing_r", &"gear_l", &"gear_r", &"gear_n"]:
+		var stations := PackedVector4Array()
+		stations.resize(5 if id in [&"wing_l", &"wing_r"] else 1)
+		flex[id] = stations
 	_contacts.reset()
+	_structure.reset(Contacts.GEAR)
 	touchdowns = 0
 	touchdown_fpm = 0.0
 	worst_fpm = 0.0
@@ -210,6 +218,16 @@ func mark_crash(part: StringName, point: Vector3, kind: StringName) -> void:
 	if not crashed:
 		crashed = true
 		events.push_back(_event(&"crash", part, point, 1.0, kind))
+
+
+func impact_external(part: StringName, point: Vector3, severity: float, kind: StringName) -> void:
+	# Cenários podem aplicar danos entre passos. Guardar somente os eventos
+	# novos, inclusive falhas em cascata, sem repetir o passo já concluído.
+	var before := events.size()
+	strike(part, point, severity, kind)
+	for i in range(before, events.size()):
+		_pending.push_back(events[i])
+	events.resize(before)
 
 
 func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -> void:
@@ -438,19 +456,12 @@ func _controls(dt: float, c: Dictionary) -> void:
 	rudder = move_toward(rudder, clampf(r, -1.0, 1.0), dt * 3.0)
 
 
-func _structural_loads(dt: float) -> void:
-	var normal_limit := 3.0 if flaps > 0.5 else 3.8
+func _overspeed_loads(dt: float) -> void:
 	var excessive := maxf(0.0, _true_ias / 163.0 - 1.0)
-	var side := -1.0
-	for part in [&"wing_l", &"wing_r"]:
-		var lift := _aero.left_lift if side < 0.0 else _aero.right_lift
-		var load := lift / (0.5 * mass * Aero.G)
-		var stress := maxf(load / normal_limit, -load / 1.52)
-		var excess := maxf(0.0, stress - 1.05 + damage[part] * 0.45)
-		var hazard := excess * excess * 2.3 + 1.9 * excessive * excessive
-		var joint := position + basis * Vector3(side * 1.16, 0.86, 0.1)
-		strike(part, joint, dt * hazard, &"overload")
-		side = 1.0
+	if excessive > 0.0:
+		for wing in [_structure.left, _structure.right]:
+			var joint := position + basis * Vector3(wing.side * 1.16, 0.86, 0.1)
+			strike(wing.id, joint, dt * 1.9 * excessive * excessive, &"overload")
 	if flaps > 0.1:
 		var limit := 85.0 if flaps > 10.0 else 110.0
 		if _true_ias > 1.16 * limit:
@@ -468,7 +479,7 @@ func step(dt: float, controls: Dictionary) -> void:
 	_systems(dt, controls)
 	_controls(dt, controls)
 	_aero.evaluate(self)
-	_structural_loads(dt)
+	_overspeed_loads(dt)
 	var old_basis := basis
 	var old_position := position
 	var weight := mass * Aero.G
@@ -482,6 +493,7 @@ func step(dt: float, controls: Dictionary) -> void:
 	var accel := (local_moment - omega.cross(omega * inertia)) / inertia
 	omega += accel * dt
 	_contacts.collide(self, old_position, old_basis, dt)
+	_structure.advance(self, dt)
 	position += velocity * dt
 	var rate := omega.length()
 	if rate > 0.000001:

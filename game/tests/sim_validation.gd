@@ -19,6 +19,9 @@ func _init() -> void:
 	_field()
 	_systems()
 	_collisions()
+	if checks < 100:
+		faults += 1
+		printerr("FAIL incomplete simulation suite")
 	print("SIMULATION checks=%d failures=%d" % [checks, faults])
 	quit(1 if faults else 0)
 

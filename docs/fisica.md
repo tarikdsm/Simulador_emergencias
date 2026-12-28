@@ -8,6 +8,7 @@ Na raiz do projeto, com Godot 4.8 Standard no caminho abaixo, execute cada coman
 
 ```powershell
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_validation.gd
+& ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_structure.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_stress.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_routes.gd
 & ".\.engine\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/sim_routes.gd -- populated
@@ -24,13 +25,13 @@ A [ficha do fabricante](https://cessna.txtav.com/en/piston/cessna-skyhawk) e o [
 | Estol sem potência, flaps recolhidos | 53 KCAS, 48 KIAS | 53,00 KCAS, 48,00 KIAS | ±0,3 KCAS |
 | Estol sem potência, flaps 10° | 50 a 51 KCAS | 50,46 KCAS | 50,5 ±0,3 KCAS |
 | Estol sem potência, flaps 30° | 48 KCAS, 40 KIAS | 48,00 KCAS, 40,00 KIAS | ±0,3 KCAS |
-| Melhor planeio, hélice girando com o vento | 68 KIAS | 68,24 KIAS no assistido e 68,06 no manual | ±1 e ±3 KIAS |
-| Razão de planeio, sem vento | Cerca de 9,1 m/m pelo gráfico | 9,37 m/m no assistido e 9,36 no manual | ±0,55 e ±0,70 m/m |
-| Subida perto do nível do mar | 730 pés/min a 74 KIAS | 736 pés/min a 73,94 KIAS | ±60 pés/min |
-| Velocidade máxima perto do nível do mar | 126 KTAS | 126,26 KTAS, descida residual de 10 pés/min | ±2 KTAS e menos de 50 pés/min em módulo |
+| Melhor planeio, hélice girando com o vento | 68 KIAS | 68,29 KIAS no assistido e 68,11 no manual | ±1 e ±3 KIAS |
+| Razão de planeio, sem vento | Cerca de 9,1 m/m pelo gráfico | 9,375 m/m no assistido e 9,352 no manual | ±0,55 e ±0,70 m/m |
+| Subida perto do nível do mar | 730 pés/min a 74 KIAS | 736 pés/min a 74,00 KIAS | ±60 pés/min |
+| Velocidade máxima perto do nível do mar | 126 KTAS | 126,33 KTAS, descida residual de 12 pés/min | ±2 KTAS e menos de 50 pés/min em módulo |
 | Corrida de decolagem com 10° de flaps | 293 m | 285 m | ±40 m |
-| Decolagem até 50 pés sobre a pista | 497 m | 494 m a 56,15 KIAS | ±56 m |
-| Corrida de pouso com flaps completos | 175 m | 179 m, toque a 323 pés/min | ±35 m |
+| Decolagem até 50 pés sobre a pista | 497 m | 495 m a 56,25 KIAS | ±56 m |
+| Corrida de pouso com flaps completos | 175 m | 179 m, toque a 324 pés/min | ±35 m |
 
 A bancada usa pista plana, atmosfera padrão e tanque cheio. A verificação do estol calcula a velocidade de equilíbrio a 1 g no pico da curva de sustentação. É uma conferência dos coeficientes ajustados. Um teste dinâmico separado verifica aviso, estol e recuperação. O ensaio de pouso avalia a distância **desde o toque**, com frenagem máxima. A técnica de arredondamento muda essa distância. A razão de planeio veio da distância horizontal dividida pela altura perdida durante 30 s de voo estabilizado. Para comparar a velocidade máxima, o teste exige simultaneamente potência total, velocidade verdadeira próxima da referência e pequena razão vertical residual.
 
@@ -40,12 +41,12 @@ A pista principal está a 750 m acima do nível do mar. Os extremos ficam em Z =
 
 | Ensaio | Entrada do teste | Resultado medido |
 |---|---|---|
-| Decolagem livre | Z = 561 m, flaps 0°, potência crescente em 0,40/s, cabrar a partir de 55 KIAS até sair do chão | Decolou em 23,01 s a 60,04 KIAS, em Z = 183 m |
-| Manche neutro | Mesma corrida, potência máxima e nenhum comando de arfagem | Ainda no solo ao fim da pista, a 97,64 KIAS em 41,28 s |
-| Falha mecânica | Z = 4.400 m, 400 m de altura sobre o terreno, 70 KIAS, falha aos 5 s | Tocou em Z = 293 m, parou em Z = 140 m |
-| Pane seca | Mesmo início com 0,03135 L utilizável e potência inicial calculada de cerca de 46,3% | Consumo até zerar em 5,000 s. Toque em Z = 334 m e parada em Z = 181 m |
-| Bomba mecânica | Z = 3.600 m sobre o rio, 88 KIAS, falha aos 5 s e bomba auxiliar ligada aos 10 s | A hélice ainda girava. O motor voltou a funcionar e a velocidade chegou a 88,06 KIAS aos 32 s |
-| Rajadas e corrente descendente | Clima 2, fase zero, Z = 2.400 m, 100 m sobre o solo, rumo 349,8°, 69 KIAS, descida inicial de 390 pés/min, flaps 20° | Toque em X = 0,40 m e Z = 260 m a 287 pés/min. Parada em X = −1,14 m e Z = 76 m |
+| Decolagem livre | Z = 561 m, flaps 0°, potência crescente em 0,40/s, cabrar a partir de 55 KIAS até sair do chão | Decolou em 23,02 s a 60,08 KIAS, em Z = 183 m |
+| Manche neutro | Mesma corrida, potência máxima e nenhum comando de arfagem | Ainda no solo ao fim da pista, a 97,65 KIAS em 41,28 s |
+| Falha mecânica | Z = 4.400 m, 400 m de altura sobre o terreno, 70 KIAS, falha aos 5 s | Tocou em Z = 293 m, parou em Z = 139 m |
+| Pane seca | Mesmo início com 0,03135 L utilizável e potência inicial calculada de cerca de 46,3% | Consumo até zerar em 5,000 s. Toque em Z = 335 m e parada em Z = 181 m |
+| Bomba mecânica | Z = 3.600 m sobre o rio, 88 KIAS, falha aos 5 s e bomba auxiliar ligada aos 10 s | A hélice ainda girava. O motor voltou a funcionar e a velocidade chegou a 88,12 KIAS aos 32 s |
+| Rajadas e corrente descendente | Clima 2, fase zero, Z = 2.400 m, 100 m sobre o solo, rumo 349,8°, 69 KIAS, descida inicial de 390 pés/min, flaps 20° | Toque em X = 0,22 m e Z = 258 m a 314 pés/min. Parada em X = −1,45 m e Z = 77 m |
 
 Nos dois planeios, o ensaio mantém os flaps recolhidos e usa comando de cabrar de 0,70 abaixo de 8 m de altura do centro de gravidade. No cenário com rajadas, usa 0,80 e corrige o rumo com o leme nos últimos 3 m. O teste aciona os freios depois do toque. A reserva da pane seca representa o último volume utilizável. Variar a potência muda o instante da parada.
 
@@ -81,7 +82,9 @@ O modelo de injeção exige combustível, mistura, ignição e alimentação por
 
 Contra árvores e estruturas, 29 sondas varrem a trajetória durante o passo. Uma consulta espacial conservadora evita as varreduras detalhadas quando a região está vazia. A massa efetiva do ponto depende do braço `r` e da normal local `n`. Com `a = r × n`, temos `m_ef = 1 / (1/m + a · I⁻¹a)`. A energia normal disponível é `½ m_ef v_n²`. A resposta também considera o atrito tangencial e limita o impulso quando uma peça se solta. Em água, o modelo aplica empuxo de flutuação, arrasto horizontal e resistência vertical crescente com a velocidade de entrada.
 
-O dano fica registrado por semiasa, empenagem, capô/motor, hélice, cabine e pelos três trens. Avarias reduzem sustentação ou autoridade de controle, alteram arrasto, modificam o apoio das rodas e podem interromper o motor. O ponto de maior amassado é fornecido ao modelo visual. A estrutura usa zonas de dano sobre um corpo rígido com peças destacáveis. Os limiares de deformação e ruptura são estimativas de jogo. Não há análise por elementos finitos, simulação estrutural completa por nós e vigas nem previsão de lesões.
+O dano fica registrado por semiasa, empenagem, capô/motor, hélice, cabine e pelos três trens. Avarias reduzem sustentação ou autoridade de controle, alteram arrasto, modificam o apoio das rodas e podem interromper o motor. O ponto de maior amassado é fornecido ao modelo visual.
+
+O corpo rígido de seis graus de liberdade carrega duas longarinas flexíveis e três pernas de trem com memória de deformação. A torção muda a incidência aerodinâmica, a flexão altera a normal e o braço da sustentação, e a forma deformada desloca as sondas de colisão. As mesmas estações movem a malha. A [documentação da estrutura](estrutura.md) descreve como os esforços provocam deformação permanente, perda de rigidez e ruptura. As outras peças usam zonas de dano. Os limiares são estimativas de jogo e não permitem prever a resistência de um avião real ou lesões.
 
 Como verificação qualitativa, a bancada reproduz três combinações de atitude, velocidades e superfície inspiradas nos [ensaios de impacto da NASA Langley](https://ntrs.nasa.gov/citations/20160006503) e na [análise dos três experimentos](https://ntrs.nasa.gov/citations/20220019355). A massa, a geometria e o solo das aeronaves ensaiadas diferem dos do jogo.
 
@@ -91,4 +94,4 @@ Como verificação qualitativa, a bancada reproduz três combinações de atitud
 | Terra macia | 20,91 m/s | 8,75 m/s | −12,20° | Trem dianteiro cedeu, capotamento e danos na cauda |
 | Terra macia | 17,34 m/s | 7,19 m/s | +8,00° | Capotamento após o contato do trem dianteiro |
 
-O teste de estabilidade acrescenta 64 impactos determinísticos, incluindo atitudes invertidas, água e obstáculos finos. Verifica valores finitos, orientação ortonormal, velocidade angular, altura do CG e energia mecânica sem motor. A rodada inicial completa ficou abaixo de 1,00 na razão máxima entre energia instantânea e inicial. A margem do teste é 1,15 para acomodar o contato discreto. Esses ensaios cobrem casos específicos e não certificam o simulador ou a resistência de uma aeronave real.
+O teste de estabilidade acrescenta 64 impactos determinísticos, incluindo atitudes invertidas, água e obstáculos finos. Verifica valores finitos, orientação ortonormal, velocidade angular, altura do CG e energia mecânica sem motor. Incluindo a energia cinética relativa e a energia elástica das peças ainda presas, a razão máxima entre energia instantânea e inicial foi 0,9998. A margem do teste é 1,15 para acomodar o contato discreto. Esses ensaios cobrem casos específicos e não certificam o simulador ou a resistência de uma aeronave real.

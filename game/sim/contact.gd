@@ -4,6 +4,7 @@ extends RefCounted
 ## no ponto de impacto e impulsos sequenciais dissipativos.
 
 const REST_HEIGHT := 1.25
+const Structure := preload("res://sim/structure.gd")
 const GEAR := [
 	[&"gear_l", Vector3(-1.27, -1.25, 0.38), 85000.0, 5100.0],
 	[&"gear_r", Vector3(1.27, -1.25, 0.38), 85000.0, 5100.0],
@@ -80,17 +81,21 @@ static func _normal(f, p: Vector3, kind: StringName) -> Vector3:
 func _wheel(f, i: int, dt: float) -> void:
 	var wh: Array = GEAR[i]
 	var id: StringName = wh[0]
+	if f.detached[id]:
+		_wheel_loaded[i] = false
+		return
 	var nose := i == 2
 	var k: float = wh[2]
 	var damping: float = wh[3]
 	var static_load: float = (0.38 / 1.65 if nose else 0.635 / 1.65) * 11343.0
 	var extension := static_load / k
-	f.compression[id] = -extension
-	if f.detached[id] or f.agl_m > 3.2:
+	var leg = f._structure.legs[i]
+	var collapse: float = 0.36 * f.damage[id] * f.damage[id] + leg.permanent.y
+	f.compression[id] = collapse - extension
+	if f.agl_m > 3.2:
 		_wheel_loaded[i] = false
 		return
-	var r: Vector3 = wh[1]
-	var collapse: float = 0.36 * f.damage[id] * f.damage[id]
+	var r: Vector3 = wh[1] + Vector3(leg.u.x, 0.0, leg.u.z)
 	r.y += collapse - extension
 	var p: Vector3 = f.position + f.basis * r
 	var depth: float = f.env.ground(p.x, p.z) - p.y
@@ -142,6 +147,7 @@ func _wheel(f, i: int, dt: float) -> void:
 		friction += front * dig * tanh(longitudinal / 4.0)
 		f.strike(id, p, dig * normal_load * dt / 14000.0, kind)
 	var reaction: Vector3 = f.basis.transposed() * (normal - friction) * normal_load
+	leg.force = reaction
 	force += reaction
 	moment += r.cross(reaction)
 
@@ -218,14 +224,26 @@ static func _severity(part: StringName, energy: float) -> float:
 	return maxf(0.0, energy - 1600.0) / 117000.0
 
 
-func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap: float) -> void:
+func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap: float,
+		node_speed: Vector3) -> void:
 	var r: Vector3 = f.basis.transposed() * (p - f.position)
 	var v: Vector3 = f.velocity + f.basis * f.omega.cross(r)
 	var closing := -v.dot(n)
+	var combined := closing - node_speed.dot(n)
+	if combined <= 0.0:
+		return
 	if closing <= 0.0:
+		# Só a deformação local fechou a folga. Dissipar o movimento dos
+		# nós sem transferir energia espúria para o corpo inteiro.
+		f._structure.impact(part, r, f.basis.transposed() * n, 0.0, INF)
 		return
 	var me := _effective_mass(f, r, n)
 	var energy := 0.5 * me * closing * closing
+	var j := maxf(0.0, minf(closing, combined) * 1.027 - gap) * me
+	if f.flex.has(part):
+		# Só o trabalho realmente removido do corpo está disponível. Uma
+		# parcela fica reservada para os nós flexíveis da peça.
+		energy = 0.65 * j * (closing - 0.5 * j / me)
 	var loss := _severity(part, energy)
 	if part == &"prop" and f.rpm > 320.0:
 		loss = maxf(loss, 0.80)
@@ -236,7 +254,9 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 		fraction = 0.34 if part == &"engine" else 0.24
 	# A folga até o obstáculo é descontada para permitir a aproximação
 	# dentro do próprio passo sem atravessar superfícies finas.
-	var j := maxf(0.0, closing * 1.027 - gap) * me * fraction
+	j *= fraction
+	if f.flex.has(part):
+		f._structure.impact(part, r, f.basis.transposed() * n, j * (closing - 0.5 * j / me), j)
 	_apply(f, r, n * j)
 	var slide: Vector3 = (f.velocity + f.basis * f.omega.cross(r)).slide(n)
 	var speed := slide.length()
@@ -252,13 +272,15 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 	var nearest := 1.01
 	var closest := {}
+	var closest_speed := Vector3.ZERO
 	var part: StringName = &""
 	var near_terrain: bool = f.agl_m < 8.5
 	# A esfera inclui todas as sondas e o arco de rotação do ponto mais
 	# distante. A rejeição espacial nunca desabilita o teste do terreno.
 	var near_obstacle := true
 	if f.env.has_method(&"may_hit"):
-		near_obstacle = f.env.may_hit(origin, origin + f.velocity * dt, 6.02 + 5.8 * f.omega.length() * dt)
+		var radius: float = 6.02 + f._structure.reach
+		near_obstacle = f.env.may_hit(origin, origin + f.velocity * dt, radius * (1.0 + f.omega.length() * dt))
 	if not near_obstacle and not near_terrain:
 		f.on_ground = false
 		_air_time += dt
@@ -268,8 +290,14 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 		if f.detached[id]:
 			continue
 		var r: Vector3 = shape[1]
+		var node_speed := Vector3.ZERO
+		if f.flex.has(id):
+			var old_offset := Structure.offset(f._structure.previous[id], r)
+			var new_offset := Structure.offset(f.flex[id], r)
+			node_speed = rotation * (new_offset - old_offset) / dt
+			r += old_offset
 		var p := origin + rotation * r
-		var v: Vector3 = f.velocity + rotation * f.omega.cross(r)
+		var v: Vector3 = f.velocity + rotation * f.omega.cross(r) + node_speed
 		var end := p + v * dt
 		var height: float = shape[3]
 		if near_terrain and height > 0.0:
@@ -280,16 +308,17 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 					var n := _normal(f, end, kind)
 					var point := p - n * height
 					_touch(f, point, kind, id)
-					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt))
+					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt), node_speed)
 		if not near_obstacle:
 			continue
 		var hit: Dictionary = f.env.sweep(p, end, shape[2])
 		if not hit.is_empty() and hit.get("t", 0.0) < nearest and v.dot(hit.normal) < -0.001:
 			nearest = hit.get("t", 0.0)
 			closest = hit
+			closest_speed = node_speed
 			part = id
 	if not closest.is_empty():
-		_impact(f, part, closest.position, closest.normal, closest.kind, 0.0)
+		_impact(f, part, closest.position, closest.normal, closest.kind, 0.0, closest_speed)
 	f.on_ground = _on
 	if _on and (f.basis.y.y < 0.32 or (f.detached[&"gear_l"] and f.detached[&"gear_r"])):
 		f.mark_crash(&"fuselage", f.position, f.surface)
