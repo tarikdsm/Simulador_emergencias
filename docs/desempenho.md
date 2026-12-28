@@ -250,9 +250,42 @@ A [floresta](../game/world/forest.gd) registra cada tronco no índice físico e 
 
 As transições variam em até 14% de árvore para árvore. As células de 128 m próximas à câmera mantêm as malhas de galhos de cada espécie. As células distantes de 768 m usam um atlas de cor e outro de normais com oito direções e seis elevações por espécie. O shader interpola as quatro vistas vizinhas e orienta as normais para receber a luz da cena. Na última faixa de 16% de cada modelo 3D, as duas representações compartilham um padrão de recorte por pixel que substitui uma pela outra gradativamente. Os alcances nominais não mudaram.
 
-A malha intermediária projeta as sombras dinâmicas. Uma camada independente usa a [profundidade da cena](https://docs.godotengine.org/en/stable/tutorials/shaders/advanced_postprocessing.html) para escurecer o solo sob as árvores até 3,6 km. O deslocamento da sombra acompanha a direção do sol e sua intensidade diminui em tempo encoberto. O passe é desenhado antes da névoa para que a sombra receba a mesma atenuação atmosférica do terreno.
+A malha intermediária projeta as sombras dinâmicas. Uma camada independente usa a [profundidade da cena](https://docs.godotengine.org/en/stable/tutorials/shaders/advanced_postprocessing.html) para escurecer o solo sob as árvores até 3,6 km em Q0 e 4,3 km em Q1 e Q2. O deslocamento da sombra acompanha a direção do sol e sua intensidade diminui em tempo encoberto. O passe é desenhado antes da névoa para que a sombra receba a mesma atenuação atmosférica do terreno.
 
 O [gerador de árvores](../tools/forest/generate.py) cria a geometria, as folhas, as cascas e as projeções de araucária, eucalipto, canela e angico. São modelos artísticos procedurais. Os arquivos prontos em `game/art/forest/` bastam para jogar. Para gerá-los novamente, use as dependências de `tools/requirements.txt`, execute `python tools/forest/generate.py` e repita a importação. Inclua os arquivos `*.bin` na exportação do Godot.
+
+### Cintilação, recorte e nitidez dos instrumentos
+
+A hipótese era que o filtro de textura estreito e o recorte binário das folhas causavam flashes nas encostas. Aumentar o [MSAA](https://docs.godotengine.org/en/stable/tutorials/3d/3d_antialiasing.html) melhora as bordas geométricas, mas tem pouco efeito sobre esse tipo de recorte. Em Q1 e Q2 o atlas agora usa uma amostra mais larga dos níveis de textura e um limiar de opacidade menor. A cor segue a da árvore 3D durante a transição. A variação de matiz e a redução de brilho crescem gradualmente até 1.750 m. A sombra de contato mais larga tolera declives maiores. Q0 conserva os parâmetros anteriores, a escala de 80% e o FXAA.
+
+O [ensaio de suavização](../game/tests/perf_aa.gd) usa uma câmera repetível a 60 Hz e dois passos físicos por quadro de voo. Em cada vista, excluímos 48 quadros de aquecimento, medimos 72 e só então capturamos 12 quadros em escala de cinza de 8 bits. Por pixel, a medida de oscilação é o módulo de `L[t] − 2 L[t−1] + L[t−2]`. Menor valor indica menos variação rápida, incluindo a causada pelo próprio movimento. A comparação vale para a mesma área e trajetória. Para detectar perda de nitidez, o ensaio também mede a diferença absoluta média entre pixels horizontalmente vizinhos nos mostradores da cabine.
+
+Resultados preliminares de 28/12/2026 em Q1, 1920 × 1080, Vulkan e RTX 3070 Laptop. A meta era reduzir a oscilação na colina acima da asa no menu sem diminuir o contraste dos instrumentos. O teste inicial usa a mesma versão do terreno em todas as linhas.
+
+| Configuração inicial | Oscilação média no menu | p99 | Gradiente nos mostradores | GPU mediana no menu |
+| --- | ---: | ---: | ---: | ---: |
+| MSAA 2× | 2,86 | 36 | 8,58 | 2,46 ms |
+| MSAA 4× | 2,84 | 36 | 8,46 | 2,71 ms |
+| MSAA 2× e SMAA | 2,54 | 24 | 7,93 | 2,69 ms |
+| MSAA 2× e FXAA | 2,83 | 23 | 7,74 | 2,69 ms |
+| TAA | 0,94 | 5 | 7,99 | 2,53 ms |
+| MSAA 2× e TAA | 0,94 | 5 | 7,94 | 3,16 ms |
+| MSAA 2× e folhagem revisada | 2,33 | 26 | 8,58 | 2,36 ms |
+
+Uma experiência com cobertura por amostra nos dois materiais de folha reduziu a média para 2,58 e elevou a mediana de GPU sobre a mata de 4,21 para 5,30 ms. A técnica foi descartada. A folhagem revisada sozinha reduziu a oscilação na encosta da mata de 1,85 para 1,42, com medianas de GPU de 4,21 e 3,95 ms. Os instrumentos se mantiveram em 8,58.
+
+Após a revisão do relevo, repetimos o menu e o voo externo com a folhagem nova. Em Q1, acrescentar TAA ao MSAA 2× levou a oscilação do menu de 2,26 para 0,82 e o p99 de 27 para 4. A mediana de GPU foi de 2,55 para 2,81 ms no menu e de 2,41 para 2,96 ms em voo externo. Em uma órbita de 96°/s, o TAA suavizou as letras da fuselagem. Não se observou imagem dupla persistente da hélice. Combinar os dois filtros preservou melhor os contornos das asas e das rodas.
+
+Por isso, o jogo usa TAA no menu e na vista externa de Q1 e Q2, mantendo o MSAA de cada qualidade. Na cabine, desliga o TAA para preservar os mostradores. O teste sem renderização confere a alternância entre vistas e qualidades. As medidas de GPU acima comparam filtros em trajetórias curtas, sujeitas a variações de frequência da placa. O orçamento de quadro completo é avaliado separadamente no executável.
+
+Para repetir, escolha uma pasta por variante e mantenha o passo fixo. O modo `game` segue o jogo. O modo `native` usa o MSAA da qualidade sem TAA. Outras opções são `taa`, `taa2` para combinar TAA com o MSAA da qualidade, `msaa4`, `fxaa` e `smaa`. As rotas opcionais `--routes=orbit,ground` geram capturas de inspeção sem métrica agregada.
+
+```powershell
+$dir = (New-Item -Force -ItemType Directory .cache\bench\aa\game).FullName
+& $godot --headless --path game --script res://tests/perf_aa.gd -- --test --check-policy
+& $godot --windowed --position 12000,12000 --resolution 1920x1080 --disable-vsync --fixed-fps 60 --audio-driver Dummy --path game --script res://tests/perf_aa.gd -- --test --quality=1 --aa=game --shots=12 "--out=$dir"
+& $godot --headless --path game --script res://tests/perf_aa.gd -- --test "--analyze=$dir"
+```
 
 ## Contato, danos e repetição
 

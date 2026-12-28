@@ -243,6 +243,14 @@ func _physics_process(dt: float) -> void:
 		_has_result = true
 
 
+func _sync_antialiasing(front: bool) -> void:
+	# Temporal accumulation reduces tree shimmer, but smears moving needles
+	# inside the aircraft. Keep only multisampling on the cockpit camera.
+	var temporal := cfg.quality>0 and (front or not camera.cockpit)
+	var vp := get_viewport()
+	if vp.use_taa != temporal: vp.use_taa = temporal
+
+
 func _process(dt: float) -> void:
 	if not _ready_for_flight: return
 	var flying := menu.screen == "flight"
@@ -265,6 +273,7 @@ func _process(dt: float) -> void:
 		plane.global_transform = _pose.interpolate_with(current,alpha)
 		plane.sync(f,dt,camera.cockpit)
 		camera.follow(f,plane,region,dt)
+	if DisplayServer.get_name() != "headless": _sync_antialiasing(front)
 	landscape.set_weather(region.weather,region.daylight)
 	landscape.sync_water(f)
 	landscape.update_view(camera.position,cfg.quality)

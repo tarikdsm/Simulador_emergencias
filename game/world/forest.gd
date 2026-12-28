@@ -55,6 +55,7 @@ var _tiles: Dictionary[Vector2i, Tile] = {}
 var _live: Dictionary[Vector3i, Node3D] = {}
 var _recent: Dictionary[Vector3i, Node3D] = {}
 var _groups: Array[MultiMeshInstance3D] = []
+var _shade_groups: Array[MultiMeshInstance3D] = []
 var _meshes: Array[ArrayMesh] = []
 var _materials: Array[ShaderMaterial] = []
 var _distant := ShaderMaterial.new()
@@ -118,6 +119,7 @@ func build(environment) -> void:
 			shade.material_override = _shade
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			shade.visibility_range_end = 3600.0 + FAR_CELL
+			_shade_groups.append(shade)
 			add_child(shade)
 
 
@@ -207,7 +209,19 @@ func update_view(eye: Vector3, quality: int = 1) -> void:
 			material.set_shader_parameter("ranges", Vector2(ranges.x, ranges.y))
 		_distant.set_shader_parameter("begin_distance", ranges.y)
 		_distant.set_shader_parameter("end_distance", ranges.z)
+		# A wider mip footprint suppresses bright subpixel leaves. A slightly
+		# lower cut keeps narrow branches visible at the same projected size.
+		var low := quality == 0
+		_distant.set_shader_parameter("canopy", Vector4(.55, .36, .65, 1.07) if low else Vector4(.91, .31, .61, 1.))
+		_distant.set_shader_parameter("far_color", Vector4(.32, 0., -.27, 1.) if low else Vector4(.49, .06, -.43, .72))
+		# The contact patch still reaches the trunk when the directional
+		# shadow falls down a steep slope. Both passes reuse the same batch.
+		var fade := Vector2(1800., 3600.) if low else Vector2(2300., 4300.)
+		_shade.set_shader_parameter("fade_distance", fade)
+		_shade.set_shader_parameter("contact_profile", Vector3(.27, .21, .40) if low else Vector3(.64, .31, .48))
 		_shade.set_shader_parameter("shadow_limit", [165.0, 430.0, 700.0][quality])
+		for group in _shade_groups:
+			group.visibility_range_end = fade.y + FAR_CELL
 		for group in _groups:
 			group.visibility_range_end = ranges.z * 1.14 + FAR_CELL
 

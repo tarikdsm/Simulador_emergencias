@@ -7,6 +7,10 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D normals : filter_linear_mipmap, repeat_disable;
 uniform float begin_distance = 650.;
 uniform float end_distance = 6500.;
+// Projected mip size, opacity cut, lower and upper crown irradiance.
+uniform vec4 canopy = vec4(.55, .36, .65, 1.07);
+// RGB tint range and brightness at long range.
+uniform vec4 far_color = vec4(.32, .0, -.27, 1.);
 
 const vec2 TILE = vec2(1. / 16., 1. / 12.);
 varying vec2 view_uv;
@@ -44,7 +48,16 @@ void vertex() {
 		blend = smoothstep(vec2(.08), vec2(.92), fract(vec2(col, row)));
 		coverage = vec2(smoothstep(.90, 1., d / end_distance), lod_blend(d / begin_distance));
 		float variation = INSTANCE_CUSTOM.w - .5;
-		tint = vec3(1. + .32 * variation, .98, 1. - .27 * variation) * INSTANCE_CUSTOM.y;
+		vec3 hue = vec3(.32, .0, -.27);
+		float gain = INSTANCE_CUSTOM.y;
+		// Keep the same hues as the detailed mesh through the LOD crossfade.
+		// Tiny canopies need less direct light after their normals average out.
+		if (far_color.w < 1.) {
+			float distance_mix = smoothstep(begin_distance, 1750., d);
+			hue = mix(hue, far_color.rgb, distance_mix);
+			gain *= mix(1., far_color.w, distance_mix);
+		}
+		tint = (vec3(1., .98, 1.) + hue * variation) * gain;
 	}
 }
 
@@ -57,8 +70,8 @@ void fragment() {
 	vec4 weights = vec4(vec2(1. - blend.x, blend.x) * (1. - blend.y),
 			vec2(1. - blend.x, blend.x) * blend.y);
 	// Limit mip footprints to one view, including the smallest visible trees.
-	vec2 dx = clamp(dFdx(view_uv) * .55, -TILE * .125, TILE * .125);
-	vec2 dy = clamp(dFdy(view_uv) * .55, -TILE * .125, TILE * .125);
+	vec2 dx = clamp(dFdx(view_uv) * canopy.x, -TILE * .125, TILE * .125);
+	vec2 dy = clamp(dFdy(view_uv) * canopy.x, -TILE * .125, TILE * .125);
 	vec4 a = textureGrad(atlas, p, dx, dy);
 	vec4 b = textureGrad(atlas, p + x, dx, dy);
 	vec4 c = textureGrad(atlas, p + y, dx, dy);
@@ -66,7 +79,7 @@ void fragment() {
 	weights *= vec4(a.a, b.a, c.a, e.a);
 	float opacity = dot(weights, vec4(1.));
 	ALPHA = opacity * lod_mask(FRAGCOORD.xy, coverage);
-	ALPHA_SCISSOR_THRESHOLD = .36;
+	ALPHA_SCISSOR_THRESHOLD = canopy.y;
 	weights /= max(.001, opacity);
 	vec3 albedo = a.rgb * weights.x + b.rgb * weights.y + c.rgb * weights.z + e.rgb * weights.w;
 	vec3 n = textureGrad(normals, p, dx, dy).rgb * weights.x
@@ -77,7 +90,7 @@ void fragment() {
 	n.xz = mat2(axis, vec2(-axis.y, axis.x)) * n.xz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	// Keep the lower canopy in shade when many leaf normals share a mip texel.
-	ALBEDO = albedo * tint * mix(.65, 1.07, smoothstep(.35, .69, 1. - UV.y));
+	ALBEDO = albedo * tint * mix(canopy.z, canopy.w, smoothstep(.35, .69, 1. - UV.y));
 	ROUGHNESS = .93;
 	BACKLIGHT = ALBEDO * .32;
 }
