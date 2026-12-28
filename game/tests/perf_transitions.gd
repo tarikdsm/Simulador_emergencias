@@ -59,9 +59,9 @@ class AudioProbe extends "res://audio/flight_sound.gd":
 	func cue_count(player: AudioStreamPlayer) -> int:
 		return int(cues.get(player.stream.resource_path.get_file(), 0))
 
-	func hit(severity: float, soft: bool, kind: StringName) -> void:
+	func contact(event: Dictionary,rate := 1.) -> void:
 		var t := Time.get_ticks_usec()
-		super(severity, soft, kind)
+		super(event,rate)
 		hit_us += Time.get_ticks_usec() - t
 
 class ForestProbe extends "res://world/forest.gd":
@@ -150,8 +150,8 @@ func _run() -> void:
 
 func _check_streams() -> void:
 	# The default WAV importer can apply lossy compression and disable loops.
-	var loops := [wing.buffet, wing.edge, wing.hail]
-	for player: AudioStreamPlayer in loops + [wing.flyby, wing.shear, wing.jolt, wing.glass, wing.shell]:
+	var loops := [wing.buffet, wing.edge, wing.hail, sound.skid, sound.engine, sound.piston.idle, sound.piston.prop]
+	for player: AudioStreamPlayer in loops + [wing.flyby, wing.shear, wing.jolt, wing.glass, wing.shell, sound.snap, sound.crumple]:
 		var wav := player.stream as AudioStreamWAV
 		var path := player.stream.resource_path
 		_check(wav != null and wav.format == AudioStreamWAV.FORMAT_16_BITS, "PCM " + path)

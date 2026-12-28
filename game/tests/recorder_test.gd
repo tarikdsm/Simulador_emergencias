@@ -34,7 +34,7 @@ func sample() -> PackedByteArray:
 		f.damage,f.detached,f.fire,f.compression,
 		f.aileron,f.elevator,f.flap_target,f.failures,f.crashed,f.touchdown_fpm,
 		f.in_water,f.ditch_entry,f.ditch_time,f.ditch_speed,
-		f._structure.left.wear,f._contacts._wheel_loaded])
+		f._structure.left.wear,f._contacts._wheel_loaded,f._contacts.scrape_j])
 
 
 func run() -> void:

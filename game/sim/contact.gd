@@ -54,6 +54,9 @@ var _wheel_loaded := [false, false, false]
 var _last_strike := [-1.0, -1.0, -1.0]
 var _embed_time := 0.0
 var _hydro := Hydrodynamics.new()
+## Cumulative energy removed by skin friction, independent of wheel work.
+## Difference successive readings to include intermediate contacts at 120 Hz.
+var scrape_j := 0.0
 
 
 func reset() -> void:
@@ -62,6 +65,7 @@ func reset() -> void:
 	_wheel_loaded.fill(false)
 	_last_strike.fill(-1.0)
 	_embed_time = 0.0
+	scrape_j = 0.0
 
 
 func _touch(f, p: Vector3, kind: StringName, part: StringName) -> void:
@@ -278,9 +282,11 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 	if speed > 0.0001:
 		var direction := slide / speed
 		var limit := 0.54 if kind == &"paved" else 0.66
-		var friction := minf(j * limit, speed * _effective_mass(f, r, direction))
+		var tangent_mass := _effective_mass(f, r, direction)
+		var friction := minf(j * limit, speed * tangent_mass)
 		_apply(f, r, -direction * friction)
 		if not f.detached[part]:
+			scrape_j += friction * (speed - 0.5 * friction / tangent_mass)
 			f.strike(part, p, minf(0.08, friction * speed / 330000.0), kind)
 
 

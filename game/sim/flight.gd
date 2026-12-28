@@ -262,7 +262,7 @@ func fail(id: StringName) -> void:
 
 
 func _event(type: StringName, part: StringName, point: Vector3, value: float, kind: StringName) -> Dictionary:
-	return {"type": type, "part": part, "position": point,
+	return {"type": type, "part": part, "position": point, "at_s": time_s,
 			"severity": clampf(value, 0.0, 1.0), "kind": kind}
 
 

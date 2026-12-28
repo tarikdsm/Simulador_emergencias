@@ -35,6 +35,7 @@ func _run() -> void:
 	var s := game.sortie
 	var f := s.f
 	game.cfg.start_cockpit = false
+	if "--mix-max" in OS.get_cmdline_user_args(): game.sound.volume = 1.
 	_start("menu")
 	await _render(60)
 	_start("decolagem")

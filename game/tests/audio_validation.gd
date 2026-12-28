@@ -24,6 +24,12 @@ func check(ok: bool, hint: String) -> void:
 func run() -> void:
 	root.add_child(sound)
 	await process_frame
+	var protected := false
+	for n in AudioServer.get_bus_effect_count(0):
+		var fx := AudioServer.get_bus_effect(0,n) as AudioEffectHardLimiter
+		if fx and AudioServer.is_bus_effect_enabled(0,n) and fx.ceiling_db<=-1. and fx.pre_gain_db==0.:
+			protected = true
+	check(protected,"master limiter")
 	for channel in sound.get_children():
 		check(not channel.playing and channel.stream.get_length()>.41,"loaded")
 	f.engine_running = false
@@ -55,11 +61,11 @@ func run() -> void:
 	await create_timer(.05).timeout
 	sound.update(f,1.,true,true,true,false)
 	check(sound.engine.volume_db<outside,"cockpit")
-	sound.hit(.37,true,&"grass")
+	sound.contact(f._event(&"touchdown",&"gear_l",f.position,.37,&"grass"))
 	check(sound.tire.playing and not sound.impact.playing,"soft contact")
-	sound.hit(.55,true,&"water")
+	sound.contact(f._event(&"touchdown",&"fuselage",f.position,.55,&"water"))
 	check(sound.splash.playing and not sound.impact.playing,"splash")
-	sound.hit(.87,false,&"tree")
+	sound.contact(f._event(&"damage",&"wing_l",f.position,.87,&"tree"))
 	check(sound.impact.playing,"collision")
 	await create_timer(.05).timeout
 	sound.update(f,.5,false,false,false,false)
@@ -70,7 +76,7 @@ func run() -> void:
 	sound.reset()
 	for player in sound._oneshots: check(not player.playing,"cleared")
 	sound.volume=0.
-	sound.hit(.72,false,&"pole")
+	sound.contact(f._event(&"damage",&"wing_r",f.position,.72,&"pole"))
 	sound.update(f,.5,false,true,true,false)
 	for player in sound.get_children(): check(not player.playing,"silence")
 	# Allow the dummy audio thread to release queued playbacks before shutdown.

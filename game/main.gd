@@ -241,6 +241,7 @@ func _physics_process(dt: float) -> void:
 		if not _automated: pilot.shake(.22*h.hail_hit,.055)
 	for event in f.events:
 		var strength: float = event.severity
+		sound.contact(event)
 		if event.type==&"damage" and event.kind==&"meteor":
 			var shock := smoothstep(0.,7200.,sortie.meteor.spent_j)
 			camera.shake = maxf(camera.shake,.68*shock)
@@ -249,10 +250,8 @@ func _physics_process(dt: float) -> void:
 		if event.type in [&"touchdown",&"crash",&"detach"]:
 			camera.shake = maxf(camera.shake,strength)
 			if not _automated: pilot.shake(strength,.2+strength*.36)
-			sound.hit(strength, event.type==&"touchdown",event.kind)
 		elif event.type == &"damage" and strength > .065:
 			camera.shake = maxf(camera.shake,strength*.7)
-			sound.hit(strength,false,event.kind)
 		if effects: effects.event(event,f)
 	if not _has_result and sortie.final_state == "Missão cumprida":
 		var id := sortie.score_key()
@@ -304,6 +303,7 @@ func _process(dt: float) -> void:
 	var rate: float = review.effective_rate if replaying else 1.
 	hazard_fx.sync(f,region,camera,camera.cockpit,front,rate)
 	if effects: effects.update(camera,f,region,dt,live,front,hazard_fx.local_rain)
+	sound.locate(plane.global_transform,camera,dt,rate)
 	sound.update(f,dt,camera.cockpit,region.weather==2,live,front,hazard_fx.local_rain,region.hazards.microburst)
 	var lag := (1.-Engine.get_physics_interpolation_fraction())*recorder.DT if flying else 0.
 	if replaying: lag = review.display_lag

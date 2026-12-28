@@ -23,7 +23,8 @@ https://polyhaven.com/a/aerial_grass_rock
 https://polyhaven.com/a/asphalt_02
 
 Os efeitos de áudio foram gerados com Sound da OpenAI e editados para o jogo.
-Incluem motor, partida, vento, chuva, colisão, fogo, toque dos pneus, rolagem
+Incluem escape, hélice, marcha lenta, partida, vento, chuva, colisão, ruptura
+de peças, esmagamento e atrito de chapa, fogo, toque dos pneus, rolagem
 em pista, rolagem em terreno irregular, contato com a água, passagem da pedra,
 rasgo, choque estrutural, vibração, assobio de borda e granizo. A buzina de
 estol e o atuador dos flaps são sintetizados pelo jogo. Sem música.

@@ -68,6 +68,7 @@ Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
 Invoke-FlightCheck 'night_validation' 'LIGHTS .+failures=0'
 Invoke-FlightCheck 'audio_validation' 'SOUND .+failures=0'
+Invoke-FlightCheck 'impact_sound' 'IMPACT_SOUND .+failures=0'
 Invoke-FlightCheck 'meteor_sound' 'METEOR_SOUND .+failures=0' @('--test')
 Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
 Invoke-FlightCheck 'plane_validation' 'PT-SDV .+ 0 erros'

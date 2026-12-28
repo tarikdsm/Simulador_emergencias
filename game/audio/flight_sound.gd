@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 extends Node
 ## Wind and piston tones track airspeed and engine rpm independently.
 
@@ -7,6 +8,9 @@ var wind: AudioStreamPlayer
 var rain: AudioStreamPlayer
 var horn: AudioStreamPlayer
 var impact: AudioStreamPlayer
+var snap: AudioStreamPlayer
+var crumple: AudioStreamPlayer
+var skid: AudioStreamPlayer
 var roll: AudioStreamPlayer
 var rough: AudioStreamPlayer
 var fire: AudioStreamPlayer
@@ -15,14 +19,22 @@ var tire: AudioStreamPlayer
 var splash: AudioStreamPlayer
 var flaps: AudioStreamPlayer
 var volume := .72
-var impact_lock := 0.0
 var _starting := false
 var _oneshots: Array[AudioStreamPlayer] = []
 var wing := preload("res://audio/wing_sound.gd").new()
+var piston := preload("res://audio/piston_sound.gd").new()
+var _last_work := 0.
+var _last_time := -1.
+var _grind := 0.
+var _broke_at := -1.
+var _dent_at := -1.
+var _crashed := false
+var _tempo := 1.
 
 
 func _ready() -> void:
-	engine = _loop(preload("res://audio/engine.ogg"))
+	piston.bind(self)
+	engine = piston.exhaust
 	wind = _loop(preload("res://audio/wind.ogg"))
 	rain = _loop(preload("res://audio/rain.ogg"))
 	roll = _loop(preload("res://audio/roll.ogg"))
@@ -31,6 +43,9 @@ func _ready() -> void:
 	horn = _loop(_signal(812.0, 0.51))
 	flaps = _loop(_signal(166.0, .31))
 	impact = _oneshot(preload("res://audio/impact.ogg"))
+	snap = _oneshot(preload("res://audio/snap.wav"))
+	crumple = _oneshot(preload("res://audio/crumple.wav"))
+	skid = _loop(preload("res://audio/skid.wav"))
 	starter = _oneshot(preload("res://audio/starter.ogg"))
 	tire = _oneshot(preload("res://audio/tire.ogg"))
 	splash = _oneshot(preload("res://audio/splash.ogg"))
@@ -39,6 +54,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	wing.release()
+	piston.release()
 
 
 func _oneshot(stream: AudioStream) -> AudioStreamPlayer:
@@ -76,11 +92,19 @@ func _signal(hz: float, harmonic: float) -> AudioStreamWAV:
 	return wav
 
 
-func reset() -> void:
+func reset(restored: Flight = null) -> void:
 	for player in _oneshots: player.stop()
 	wing.reset()
+	piston.reset()
+	if skid and skid.playing: skid.stop()
 	_starting = false
-	impact_lock = 0.
+	_last_time = restored.time_s if restored else -1.
+	_last_work = restored._contacts.scrape_j if restored else 0.
+	_grind = 0.
+	_broke_at = -1.
+	_dent_at = -1.
+	_crashed = restored.crashed if restored else false
+	_tempo = 1.
 
 
 func _cue(player: AudioStreamPlayer, gain: float, pitch: float) -> void:
@@ -90,16 +114,60 @@ func _cue(player: AudioStreamPlayer, gain: float, pitch: float) -> void:
 	player.play()
 
 
-func hit(severity: float, soft: bool, kind: StringName) -> void:
-	if kind == &"water":
-		if soft: _cue(splash,.53+severity,.95)
-		return
-	if soft:
-		_cue(tire,.24+severity*1.7,1.11 if kind==&"paved" else .82)
-		if severity<.52: return
-	if impact_lock>0. or severity<.048: return
-	_cue(impact,severity*1.08,.93 if severity>.7 else 1.08)
-	impact_lock = .48
+func contact(event: Dictionary,rate := 1.) -> void:
+	# The stone, high-speed ice strikes and combustion have their own cues.
+	# A spar torn off by one of those loads still makes its own fracture sound.
+	var kind: StringName = event.kind
+	var tempo := clampf(sqrt(rate),.58,1.32)
+	match event.type:
+		&"detach":
+			if event.at_s-_broke_at<.17: return
+			_broke_at = event.at_s
+			var pitch := .92
+			match event.part:
+				&"prop": pitch = 1.29
+				&"gear_l",&"gear_r",&"gear_n": pitch = 1.12
+				&"engine": pitch = .76
+				&"tail": pitch = 1.02
+			_cue(snap,.45 if _crashed else .59,pitch*tempo)
+		&"crash":
+			if _crashed: return
+			_crashed = true
+			if kind not in [&"water",&"fire",&"meteor",&"hail",&"overload"]:
+				_cue(crumple,.88,tempo*(.92 if event.part==&"fuselage" else 1.04))
+		&"touchdown",&"damage":
+			if _crashed or kind in [&"fire",&"meteor",&"hail",&"overload"]: return
+			var severity: float = event.severity
+			if kind==&"water":
+				if event.type==&"touchdown": _cue(splash,.53+severity,.95*tempo)
+				return
+			if event.type==&"touchdown" and String(event.part).begins_with("gear"):
+				_cue(tire,.24+severity*1.7,(1.11 if kind==&"paved" else .82)*tempo)
+				if severity<.52: return
+			if severity<=.065 or event.at_s-_dent_at<.48: return
+			_dent_at = event.at_s
+			_cue(impact,minf(.46,severity*.83),(1.15-.27*severity)*tempo)
+
+
+func locate(body: Transform3D,camera: Camera3D,dt: float,rate: float) -> void:
+	_tempo = clampf(sqrt(rate),.62,1.3)
+	piston.locate(body,camera,dt)
+
+
+func _scrape(f: Flight,dt: float,cockpit: bool,live: bool) -> void:
+	var delta := f.time_s-_last_time
+	var current: float = f._contacts.scrape_j
+	if _last_time<0. or delta<0. or delta>.28:
+		_grind = 0.
+	elif delta>0.:
+		var watts := maxf(0.,current-_last_work)/delta
+		_grind = maxf(_grind*exp(-delta*11.),sqrt(smoothstep(300.,85000.,watts)))
+	_last_time = f.time_s
+	_last_work = current
+	if _grind<.001 and not skid.playing: return
+	var gain := .84 if f.surface==&"paved" else .55
+	skid.pitch_scale = (.57+.68*minf(f.gs_kt/85.,1.))*_tempo
+	_fade(skid,_grind*gain*(.86 if cockpit else 1.) if live and not f.in_water else 0.,dt)
 
 
 func _fade(p: AudioStreamPlayer, gain: float, dt: float) -> void:
@@ -117,7 +185,7 @@ func _fade(p: AudioStreamPlayer, gain: float, dt: float) -> void:
 
 func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu: bool,
 		wet := 0., gust := 0.) -> void:
-	impact_lock = maxf(0.,impact_lock-dt)
+	_scrape(f,dt,cockpit,flying)
 	for player in _oneshots:
 		if player.playing or player.stream_paused:
 			if volume<=.0001: player.stop()
@@ -126,16 +194,13 @@ func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu
 	var cranking: bool = f._starter_s>0. and not f.engine_running and not (f.in_water or f.detached.engine)
 	if cranking and not _starting and flying: _cue(starter,.83,1.1)
 	_starting = cranking
-	var motor := (.33+.56*f.power) if f.engine_running else .05 * minf(f.rpm/1300.,1.)
-	if cranking: motor = .27
+	piston.sync(f,dt,cockpit,cranking,level,_tempo)
 	var hiss := clampf(f.tas_kt/120.,0.,1.4)
-	engine.pitch_scale = clampf(f.rpm/2250.,.35,1.44)
-	wind.pitch_scale = .68+.49*hiss+.065*gust
-	_fade(engine, motor*(.54 if cockpit else .85)*level,dt)
+	wind.pitch_scale = (.68+.49*hiss+.065*gust)*_tempo
 	_fade(wind,(hiss*hiss+.58*gust)*(.48 if cockpit else .87)*level,dt)
 	_fade(rain,(.79 if cockpit else .57)*level*(1. if storm else wet),dt)
 	_fade(horn, .34*level if f.stall_warning and not f.crashed and not f.on_ground else 0.,dt)
-	var travelling := smoothstep(.2,23.,f.gs_kt) if f.on_ground and not f.in_water else 0.
+	var travelling := smoothstep(.2,23.,f.gs_kt) if f.on_ground and not f.in_water and not f.crashed else 0.
 	var paved := f.surface == &"paved"
 	var speed := minf(f.gs_kt/60.,1.4)
 	if travelling>0.:

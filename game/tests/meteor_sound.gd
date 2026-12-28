@@ -45,8 +45,10 @@ func _run() -> void:
 	var stone := s.meteor
 	var a := g.sound.wing
 	g.sound.volume = .73
-	check(AudioServer.bus_count==buses+1 and a.shear.bus==a.edge.bus,"ala em canal espacial")
-	check(a.jolt.bus!=a.edge.bus and a.jolt.bus==g.sound.engine.bus,"choque na estrutura")
+	check(AudioServer.bus_count==buses+2 and a.shear.bus==a.edge.bus,"asa em canal espacial")
+	check(a.jolt.bus==&"Master" and a.edge.bus!=a.jolt.bus,"choque na estrutura central")
+	check(g.sound.engine.bus not in [a.edge.bus, a.jolt.bus],"motor separado da asa e do choque")
+	check(AudioServer.get_bus_index(g.sound.engine.bus)>0 and AudioServer.get_bus_index(a.edge.bus)>0,"canais disponíveis")
 	_step(598,6)
 	check(not a._whoosh and not a._impact and not a.edge.playing,"sem antecipação")
 	_step(36)

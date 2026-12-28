@@ -31,7 +31,7 @@ func _run() -> void:
 	pad.prefer_pad = true
 	game.cfg.hud = false
 	game.cfg.start_cockpit = false
-	game.sound.volume = .7
+	game.sound.volume = 1. if "--mix-max" in OS.get_cmdline_user_args() else .7
 	game.menu.show_page("missions",game.sortie.METEOR-1)
 	await render("missão",68)
 	game.depart(game.sortie.METEOR)

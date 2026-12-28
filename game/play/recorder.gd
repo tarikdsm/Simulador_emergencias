@@ -17,6 +17,9 @@ var playing := false
 var practice := false
 var marks: Array[Dictionary] = []
 var current := {}
+# Preserves brief contacts when a drawn frame spans several simulation steps.
+# Do not emit these while rebuilding an arbitrary point on the timeline.
+var advanced_events: Array[Dictionary] = []
 var _samples := PackedFloat64Array()
 var _checkpoints := {}
 var _events := {}
@@ -29,6 +32,7 @@ var _initial := {}
 
 
 func begin(session: Sortie,command: Dictionary) -> void:
+	advanced_events.clear()
 	_s = session
 	start = 0
 	end = 0
@@ -101,6 +105,7 @@ func open() -> void:
 
 
 func seek(target: int) -> void:
+	advanced_events.clear()
 	_advance = 0.
 	var wanted := clampi(target,start,end)
 	tick = wanted - wanted%SNAPSHOT_STRIDE
@@ -118,21 +123,26 @@ func _step() -> void:
 
 
 func advance(dt: float) -> void:
+	advanced_events.clear()
 	if not playing: return
 	_advance += dt*HZ*RATES[rate]
 	var count := mini(floori(_advance),end-tick)
 	_advance -= count
-	for _i in count: _step()
+	for _i in count:
+		_step()
+		if not _s.f.events.is_empty(): advanced_events.append_array(_s.f.events)
 	if tick >= end: playing = false
 
 
 func exit() -> void:
+	advanced_events.clear()
 	playing = false
 	_frame.restore(_live)
 	_live.clear()
 
 
 func take_over() -> Dictionary:
+	advanced_events.clear()
 	playing = false
 	practice = true
 	_live.clear()

@@ -92,6 +92,7 @@ O teste completo pilota as missões com comandos virtuais e compara os estados a
 | Pilotagem e interface | [Instrumentos e carta](docs/interface.md) · [Táxi desde o pátio](docs/taxi.md) · [Pousos de referência](docs/jogabilidade.md) |
 | Casos reais, editor, arquivos e retomada | [Cenários e caixa-preta](docs/cenarios.md) |
 | Meteorito e fenômenos locais | [Dinâmica da perfuração](docs/perfuracao.md) · [Abertura na malha](docs/asa-perfurada.md) · [Granizo e microexplosão](docs/fenomenos.md) |
+| Som e imagem em voo | [Motor, choques e asa perfurada](docs/som.md) · [Efeitos no vidro e na asa](docs/fenomenos-visuais.md) |
 | Planejamento, arquitetura e decisões | [Plano](docs/plano.md) · [Engine](docs/engine.md) · [Orientações de desenvolvimento](AGENTS.md) |
 | Aerodinâmica e impactos | [Física](docs/fisica.md) · [Estrutura](docs/estrutura.md) · [API da simulação](game/sim/API.md) |
 | Pousos e avarias | [Aderência](docs/aderencia.md) · [Amerissagem](docs/amerissagem.md) · [Destroços](docs/destrocos.md) |

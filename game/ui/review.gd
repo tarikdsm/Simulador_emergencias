@@ -62,7 +62,7 @@ func open(game) -> void:
 func _place(game,reset := false) -> void:
 	var f = game.sortie.f
 	game.plane.reset()
-	game.sound.reset()
+	game.sound.reset(f)
 	game.effects.reset()
 	game._pose = Transform3D(f.basis,f.position)
 	game.plane.global_transform = game._pose
@@ -194,7 +194,9 @@ func update(dt: float,game) -> void:
 	game.plane.sync(f,step,game.camera.cockpit)
 	_observe(game,dt)
 	if step>0.:
-		for event in f.events: game.effects.event(event,f)
+		for event in rec.advanced_events:
+			game.effects.event(event,f)
+			game.sound.contact(event,effective_rate)
 	game.menu.queue_redraw()
 
 
