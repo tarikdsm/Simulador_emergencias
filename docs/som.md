@@ -6,7 +6,7 @@ A simulação roda no mesmo passo de 120 Hz com ou sem áudio. As fontes recebem
 
 O disparo da pedra inicia a trajetória e o silvo antecede a possível passagem pela asa. Existe um segundo som de chapa rasgada, localizado no ponto de impacto, e um pulso mais grave conduzido pela estrutura. Se a pedra errar, nenhum dos dois dispara. A energia gasta na ruptura determina a intensidade.
 
-Na cabine o para-brisa e a fuselagem abafam o som do lado de fora. A posição estéreo da asa acompanha a direção do olhar. O pulso estrutural continua no centro. Depois do impacto, a vazão pela abertura alimenta a vibração de baixa frequência e a razão entre vazão e área altera o assobio da borda. O som cessa quando a asa se separa ou o avião entra na água. O [misturador da asa](../game/audio/wing_sound.gd) recebe a velocidade efetiva da revisão, inclusive na desaceleração a 1/40.
+Na cabine o para-brisa e a fuselagem abafam o som do lado de fora. A posição estéreo da asa acompanha a direção do olhar. O pulso estrutural continua no centro. Depois do impacto, a vazão pela abertura alimenta a vibração de baixa frequência e a razão entre vazão e área altera o assobio da borda. O som cessa quando a asa se separa ou o avião entra na água. O [misturador da asa](../game/audio/wing_sound.gd) recebe a velocidade efetiva da revisão, inclusive na desaceleração a 1/40. A segunda pressão de L3 ou I inicia outra tomada pelo lado oposto. A revisão rearma a passagem e o impacto em cada tomada, com o som posicionado em relação à nova câmera. A [inspeção das chapas](asa-perfurada.md) detalha o que é interpolado.
 
 ## Motor e hélice
 

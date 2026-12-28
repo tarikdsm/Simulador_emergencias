@@ -72,12 +72,12 @@ Abra **Pausa → Rever voo**. A curva clara mostra a altura sobre o solo. Os mar
 | Percorrer o tempo | Analógico esquerdo | Arrastar a linha do tempo |
 | Velocidade de 0,25× a 2× | Direcional para baixo e para cima | Setas verticais ou roda |
 | Cabine ou externa | Triângulo | C |
-| Inspecionar o impacto do meteorito | L3 | I ou clique em Rever impacto |
+| Inspecionar o impacto e alternar os lados da asa | L3, repetível | I ou clique no botão de inspeção |
 | Olhar ao redor e centralizar | Analógico direito e R3 | Arrastar com botão direito e V |
 | Assumir daqui | Quadrado | F5 |
 | Voltar à pausa sem alterar o voo | Círculo | Esc |
 
-Quando a gravação contém a colisão, **Rever impacto** retorna cerca de 0,62 s e acompanha a asa esquerda. Na menor velocidade, a inspeção desacelera de 0,25× até 0,025× na passagem e acelera de volta em seguida. O analógico direito permite olhar a parte inferior da asa. Triângulo ou C devolve a câmera externa normal. A energia é a do movimento relativo no choque. A perda de sustentação e a vazão de ar mudam durante o voo.
+Quando a gravação contém a colisão, **Rever impacto** retorna cerca de 0,62 s e acompanha a asa esquerda. Na menor velocidade, a inspeção desacelera de 0,25× até 0,025× na passagem e acelera de volta em seguida. Pressione novamente L3 ou I para repetir a passagem vista de baixo. Os próximos toques alternam entre cima e baixo. O analógico direito permite ajustar a vista. Triângulo ou C devolve a câmera externa normal. A energia é a do movimento relativo no choque. A perda de sustentação e a vazão de ar mudam durante o voo.
 
 O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Depois de uma queda, guarda até oito segundos adicionais para preservar o que a antecedeu. A gravação automática fica na memória e iniciar outro voo substitui esse trecho. Só a opção **Salvar voo** cria um arquivo com a simulação e os comandos no disco.
 
@@ -89,7 +89,7 @@ Em **Pausa → Salvar voo**, escolha um dos seis espaços do computador. Um espa
 
 No menu inicial, **Voos salvos → Pedra no céu** abre um exemplo protegido contra substituição. Comece a reprodução com a cruz ou Espaço, ou use L3 ou I para rever a colisão de perto. A gravação abre três segundos antes do impacto do meteorito, até cinco segundos antes de outra ocorrência ou no início do trecho disponível. Assuma os comandos com Quadrado ou F5 antes de uma queda. Uma tentativa iniciada pela caixa-preta vale como treino e não altera recordes. Círculo ou Esc fecha a revisão e volta à lista. A retomada preserva o arquivo no disco. Para guardar o novo desfecho, salve outro voo.
 
-O [formato local](../game/play/archive.gd) usa `user://voos/caixa_01.sdv` a `caixa_06.sdv`. No Windows, a pasta fica em `%APPDATA%\Godot\app_userdata\Serra do Vento\voos`. As amostras de comando, os eventos e os estados do modelo são compactados com Zstandard. Não há gravação de microfone, vídeo ou identificação do controle. O jogo verifica limites de tamanho, estrutura e somas de verificação e lê o arquivo temporário antes da substituição. A verificação detecta danos acidentais. Use apenas gravações locais de confiança e da mesma versão do jogo. Mudanças da física podem invalidar gravações antigas.
+O [formato local](../game/play/archive.gd) usa `user://voos/caixa_01.sdv` a `caixa_06.sdv`. No Windows, a pasta fica em `%APPDATA%\Godot\app_userdata\Serra do Vento\voos`. As amostras de comando, os eventos e os estados do modelo são compactados com Zstandard. Não há gravação de microfone, vídeo ou identificação do controle. O jogo verifica limites de tamanho, estrutura e somas de verificação e lê o arquivo temporário antes da substituição. A verificação detecta danos acidentais. Use apenas gravações locais de confiança e da mesma versão do jogo. A versão 0.2.0 usa o modelo `pt-sdv/2` devido aos novos campos de inércia e contato. Voo gravado em `pt-sdv/1` aparece como indisponível. O arquivo original permanece no computador até que o jogador confirme a substituição. Para vê-lo, use a versão 0.1.0 que o gravou.
 
 O [teste de arquivos](../game/tests/archive_validation.gd) compara estados em vários instantes e rejeita gravações truncadas. O [teste do menu](../game/tests/archive_play.gd) verifica substituição, cancelamento, inspeção, treino, volta à lista e restauração do plano de voo. A exportação é testada até o ponto em que o avião do exemplo já parou na pista.
 

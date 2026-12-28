@@ -23,6 +23,7 @@ Para reconstruir, rode na raiz do projeto com Python 3.10 ou superior e Pillow. 
 python -m pip install Pillow==12.2.0
 python tools/aircraft/build.py
 python tools/aircraft/pilot.py
+python tools/aircraft/wreck.py
 $godot = '.\.engine\Godot_v4.8-stable_win64_console.exe'
 & $godot --headless --path game --import
 & $godot --headless --path game --script res://tests/plane_validation.gd
@@ -37,6 +38,8 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 & $blender --background --factory-startup --python-exit-code 1 --python tools/aircraft/blender_check.py
 & $blender --background --factory-startup --python-exit-code 1 --python tools/aircraft/blender_check.py -- --pilot
 ```
+
+A geração do [conjunto de rupturas](avarias.md) cria `game/art/plane/wreck.glb` à parte. Ele acrescenta até 51.328 triângulos com todas as peças destacadas. O [teste das avarias](../game/tests/plane_wreck.gd) confere posições, marcas e a recuperação dos dois lados das junções ao retroceder o voo.
 
 ## Integração
 

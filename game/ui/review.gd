@@ -22,6 +22,8 @@ var _timeline := Rect2()
 var _keys: Array[Rect2] = []
 var impact_tick := -1
 var inspecting := false
+var underside := false
+var penetration := preload("res://aircraft/penetration.gd").new()
 var _contact := Vector3.ZERO
 var _impact_key := Rect2()
 var effective_rate := 1.
@@ -43,6 +45,8 @@ func open(game,stored := false) -> void:
 	original_cockpit = game.camera.cockpit
 	original_look = game.camera.look
 	inspecting = false
+	underside = false
+	penetration.reset()
 	_impact_key = Rect2()
 	var stone = game.sortie.meteor
 	impact_tick = roundi(stone.collision_s*rec.HZ)+1
@@ -59,6 +63,12 @@ func open(game,stored := false) -> void:
 	_drag = false
 	game.menu.show_page("review")
 	rec.open()
+	if impact_tick>=0:
+		# Reconstruct the swept intersection before presenting either side.
+		var cursor := rec.tick
+		rec.seek(impact_tick)
+		penetration.sample(game.sortie.f,game.sortie.meteor,rec.DT)
+		rec.seek(cursor)
 	if stored:
 		var start_at := rec.start
 		if impact_tick>=0: start_at = impact_tick-3*rec.HZ
@@ -90,7 +100,7 @@ func _place(game,reset := false) -> void:
 func _observe(game,dt: float) -> void:
 	if inspecting:
 		var r: Recorder = game.recorder
-		game.camera.inspect_left(game.sortie.f,game.plane,game.region,_contact,(r.tick+1-impact_tick)*r.DT-display_lag)
+		game.camera.inspect_left(game.sortie.f,game.plane,game.region,_contact,(r.tick-impact_tick)*r.DT-display_lag,underside)
 	else:
 		game.camera.follow(game.sortie.f,game.plane,game.region,dt)
 
@@ -141,6 +151,7 @@ func _action(game,action: int) -> void:
 		10: game.camera.look = Vector2.ZERO
 		11:
 			if impact_tick<0: return
+			underside = inspecting and not underside
 			inspecting = true
 			_axis = 0.
 			_stick_centered = false
@@ -212,7 +223,8 @@ func update(dt: float,game) -> void:
 	var speed: float = f.omega.length()
 	if display_lag>0. and speed>.00001: body *= Basis(f.omega/speed,-speed*display_lag)
 	game.plane.global_transform = Transform3D(body,f.position-f.velocity*display_lag)
-	game.plane.sync(f,step,game.camera.cockpit)
+	if inspecting: penetration.align(f.time_s,display_lag)
+	game.plane.sync(f,step,game.camera.cockpit,display_lag,effective_rate,penetration if inspecting else null)
 	_observe(game,dt)
 	if step>0.:
 		for event in rec.advanced_events:
@@ -282,7 +294,8 @@ func draw(m) -> void:
 		_keys.append(Rect2(m.left+x-11,m.top+984.,w+177,60))
 	if impact_tick>=0:
 		m._badge(543.,1014.,"L3" if pad else "I")
-		m._txt("Rever impacto",600.,1022,23,GOLD,SEMI)
+		var caption := ("Ver por cima" if underside else "Ver por baixo") if inspecting else "Rever impacto"
+		m._txt(caption,600.,1022,23,GOLD,SEMI)
 		_impact_key = Rect2(m.left+526.,m.top+984.,237.,60.)
 		m._txt("←  →   Tempo      ↑  ↓   Velocidade",790,1022,22,DIM,SEMI)
 	else:

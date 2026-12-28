@@ -155,6 +155,8 @@ Ensaios preliminares na RTX 3070 Laptop, 1920 × 1080, Vulkan, Godot 4.8 em depu
 
 As seis janelas registraram zero compilações nos contadores `draw`, `surface` e `specialization`. Em Q1 e Q2 houve cinco compilações de desenho na fase da cabine fora dessa janela. O p95 ficou abaixo de 16,67 ms, com quadros isolados acima desse limite. Na execução direta, use `-- --test --benchmark --bench-meteor`. O teste retorna erro se faltar o choque esperado, se a abertura não atingir o diâmetro previsto ou se a simulação terminar antes das janelas.
 
+O [ensaio de inicialização](inicializacao.md) separa o tempo de chegada ao primeiro menu dos tempos de quadro em voo. Os ensaios de [mudança de centro de massa](inercia.md) e de [junções rompidas](avarias.md) documentam os custos adicionais nos acidentes.
+
 ### Passo crítico e caixa-preta
 
 A [reavaliação com o gravador otimizado](otimizacao-caixa-preta.md) traz a comparação da captura de estado em lote, incluindo leitura, restauração e memória para a nova hélice.

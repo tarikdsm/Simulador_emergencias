@@ -17,6 +17,9 @@ uniform float roughness;
 uniform float metal;
 uniform vec4 hole;
 uniform float age;
+// Delay to the second skin, stone / cut ratio, entry side, transit over one diameter.
+uniform vec4 sheet_timing = vec4(.0017, .28, 1., .0016);
+varying float skin_age;
 uniform bool preparing;
 varying vec2 uv_detail;
 varying vec3 axis;
@@ -97,6 +100,7 @@ void fit_bay(inout vec3 p, inout vec2 uv, float layer) {
 
 void vertex() {
 	style = UV2.x;
+	skin_age = age - (UV2.y * sheet_timing.z < .0 ? sheet_timing.x : .0);
 	fit_bay(VERTEX,UV,UV2.y);
 	offset = VERTEX + mount.xyz - hole.xyz;
 	uv_detail = vec2(VERTEX.x + VERTEX.z * .68, VERTEX.y + VERTEX.z * .82);
@@ -106,11 +110,18 @@ void vertex() {
 		float r = length(offset.xz);
 		float collar = min(.047, hole.w * .188);
 		float weight = 1. - smoothstep(hole.w, hole.w + collar - .001, r);
-		float opening = smoothstep(.0, .019, age);
-		float wave = sin(age * 116. - offset.x * 9. + offset.z * 5.);
-		float decay = exp(-age * 16.) * min(1., 6. * hole.w);
-		VERTEX.xz -= offset.xz * (.73 * (1. - opening) * weight);
-		VERTEX.y += weight * decay * (.029 * wave - .018);
+		float t = max(.0, skin_age);
+		float transit = max(.0005, sheet_timing.w);
+		// The leading hemisphere pushes the skin first. The teeth then
+		// open in a slightly irregular wave around the impact centre.
+		float seed = dot(offset.xz,vec2(53.,87.));
+		float grow = smoothstep(transit * .39, .018 + .003*sin(seed), t);
+		float bore = sheet_timing.y * sqrt(smoothstep(.0, transit * .51, t));
+		float opening = max(.006, mix(bore,1.,grow));
+		float wave = sin(t * 116. - offset.x * 9. + offset.z * 5.);
+		float decay = exp(-t * 16.) * min(1., 6. * hole.w);
+		VERTEX.xz -= offset.xz * ((1. - opening) * weight);
+		VERTEX.y += weight * decay * (.029 * wave - .018) * smoothstep(.0,transit,t);
 	}
 	flex_wing(VERTEX, NORMAL);
 	if (strike.w > .0) {
@@ -135,8 +146,8 @@ void fragment() {
 	ROUGHNESS = clamp(roughness + detail*.045, .12, 1.);
 	CLEARCOAT = .38;
 	CLEARCOAT_ROUGHNESS = .205;
-	if (crushed > .0) {
-		scuff(ALBEDO,ROUGHNESS,METALLIC,NORMAL,tx,ty);
+	if (crushed > .02) {
+		scuff(ALBEDO,ROUGHNESS,METALLIC,NORMAL,CLEARCOAT,VERTEX,field);
 	}
 	float radius = length(offset.xz);
 	float range = min(.066, .38 * hole.w);
@@ -163,12 +174,16 @@ void fragment() {
 			ROUGHNESS = .41 + variation*.21;
 			CLEARCOAT = .0;
 		}
-		EMISSION = vec3(1.,.318,.052) * bare * exp(-age * 57.) * 3.;
+		float glint = smoothstep(.0,.0014,skin_age) * exp(-max(skin_age,.0)*68.);
+		EMISSION = vec3(1.,.59,.26) * bare * glint * 1.86;
 	}
 	if (!FRONT_FACING && style < .05) {
 		ALBEDO = vec3(.072,.071,.057) + detail*.017;
 		METALLIC = .34;
 		ROUGHNESS = .69;
 		CLEARCOAT = .0;
+	}
+	if (soil.w != .0) {
+		contamination(ALBEDO,ROUGHNESS,METALLIC,NORMAL,CLEARCOAT,field,tx,ty);
 	}
 }

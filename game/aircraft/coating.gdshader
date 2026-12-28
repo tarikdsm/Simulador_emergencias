@@ -95,8 +95,11 @@ void fragment() {
 	ROUGHNESS = clamp(roughness + detail * (0.032 + relief), .12, 1.);
 	CLEARCOAT = sheen;
 	CLEARCOAT_ROUGHNESS = .205;
-	if (crushed > 0.) {
-		scuff(ALBEDO, ROUGHNESS, METALLIC, NORMAL, tx, ty);
+	if (crushed > .02) {
+		scuff(ALBEDO, ROUGHNESS, METALLIC, NORMAL, CLEARCOAT, VERTEX, field);
+	}
+	if (soil.w != .0 && lining.x == .0) {
+		contamination(ALBEDO, ROUGHNESS, METALLIC, NORMAL, CLEARCOAT, field, tx, ty);
 	}
 	EMISSION = dye * glow * (1. - crushed);
 }

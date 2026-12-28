@@ -49,6 +49,12 @@ func _run() -> void:
 	check(game.recorder.tick>game.review.impact_tick+15 and game.recorder.playing,"revisão em detalhe")
 	game.menu.visible = true
 	await render("gravação",63)
+	game.review._action(game,11)
+	game.review._jump(game,game.review.impact_tick-29)
+	game.recorder.playing = true
+	game.menu.visible = false
+	await render("saída",147)
+	check(game.review.underside and f.perforation.w>.249 and game.recorder.tick>game.review.impact_tick+5,"lado inferior da asa")
 	game.review._action(game,5)
 	game.review._action(game,5)
 	game.review._jump(game,game.review.impact_tick-192)

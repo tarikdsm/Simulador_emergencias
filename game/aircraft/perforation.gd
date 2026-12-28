@@ -10,6 +10,7 @@ var _torn: ArrayMesh
 var _coating: ShaderMaterial
 var _hole := Vector4.ZERO
 var _last_age := -1.
+var _layers := Vector4.ZERO
 var _active := false
 
 
@@ -49,7 +50,7 @@ func bind(wing: MeshInstance3D, origin: Vector3) -> void:
 			preload("res://world/weather_warmup.gd").retire(proxy)
 
 
-func sync(parts: Dictionary, hole: Vector4, elapsed: float) -> void:
+func sync(parts: Dictionary, hole: Vector4, elapsed: float, layers := Vector4(.0017,.28,1.,.0016)) -> void:
 	if hole.w <= 0. or elapsed < 0.:
 		reset(parts)
 		return
@@ -57,6 +58,9 @@ func sync(parts: Dictionary, hole: Vector4, elapsed: float) -> void:
 	if hole != _hole:
 		_coating.set_shader_parameter(&"hole",hole)
 		_hole = hole
+	if _layers!=layers:
+		_layers = layers
+		_coating.set_shader_parameter(&"sheet_timing",layers)
 	if not _active:
 		wing.mesh = _torn
 		_active = true

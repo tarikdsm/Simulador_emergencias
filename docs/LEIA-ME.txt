@@ -1,9 +1,10 @@
 SERRA DO VENTO
-Simulador de emergências aéreas • Windows x64
+Simulador de emergências aéreas • Alfa 0.2.0 • Windows x64
 
 Extraia a pasta inteira e execute SerraDoVento.exe. Mantenha o arquivo
 SerraDoVento.pck na mesma pasta. O jogo roda offline.
 
+Na primeira abertura, a preparação gráfica pode levar cerca de 45 segundos.
 Para o primeiro voo, escolha Voo livre e confirme Iniciar voo.
 Segure R2 ou W até a potência máxima. Quando passar de 55 nós, puxe o
 analógico esquerdo para trás ou use a seta para baixo. Assim que o avião
@@ -31,7 +32,9 @@ Para guardar essa gravação, abra Salvar voo e escolha um dos seis espaços.
 
 Em Voos salvos, o exemplo Pedra no céu abre três segundos antes do choque.
 Use a cruz ou Espaço para assistir. L3 ou I aproxima a câmera do rasgo.
-Use Quadrado ou F5 para assumir o comando no ponto escolhido.
+Repita L3 ou I para observar por baixo da asa. Use Quadrado ou F5 para
+assumir o comando no ponto escolhido. Esta versão usa o modelo pt-sdv/2.
+Guarde a versão anterior para abrir gravações antigas da caixa-preta.
 
 Na missão 13, Pedra no céu, compense a inclinação depois do impacto e
 pare na pista 36. Selecione Rever voo e pressione L3 ou I para acompanhar

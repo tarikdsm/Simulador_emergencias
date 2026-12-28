@@ -27,11 +27,11 @@ Construir um voo completo e repetível no Windows, em português, com o DualSens
 | --- | --- | --- |
 | Instalação independente | Clone limpo, importação, exportação Windows, SHA-256 e abertura de um voo com a cópia extraída | Outros sistemas operacionais |
 | Pilotagem | [15 missões, três casos e suas variantes](jogabilidade.md) e [táxi com atraso no leme](taxi.md) | Conforto do controle físico em sessões longas |
-| Acidentes | [Flexão e torção](estrutura.md), [água](amerissagem.md), [impactos e repouso](destrocos.md) | Calibração contra ensaios de esmagamento |
-| Continuidade | [Gravador e retomada](cenarios.md) com comandos a 120 Hz | Compatibilidade de gravações entre versões |
+| Acidentes | [Flexão e torção](estrutura.md), [água](amerissagem.md), [transferência de massa](inercia.md), [impactos e repouso](destrocos.md) | Calibração contra ensaios de esmagamento |
+| Continuidade | [Gravador e retomada](cenarios.md) a 120 Hz, seis espaços locais, exemplo de voo e inspeção dos dois lados da asa | Os modelos pt-sdv/1 e pt-sdv/2 têm estados diferentes |
 | Imagem | [Clima, luz e chuva](clima.md), [assento do piloto](aeronave.md) e [região](regiao.md) | Ampliar as medições para outras placas |
 | Tempo de quadro | [Perfis de CPU e GPU](desempenho.md) em trajetórias repetidas | Distribuição de carga em computadores de entrada |
 
 ## Próximos ciclos
 
-Validar a dinâmica com mais regimes de peso e centragem. Comparar deformação local contra ensaios de impacto. Criar um modelo de rotores específico antes de introduzir helicópteros. Avaliar transmissão progressiva de terreno maior a partir dos tempos de quadro medidos.
+Comparar o [modelo de massa assimétrica](inercia.md) com mais regimes de carga e centragem. Verificar o repouso de destroços em encostas. Comparar deformação local contra ensaios de impacto. Criar um modelo de rotores específico antes de introduzir helicópteros. Avaliar transmissão progressiva de terreno maior a partir dos tempos de quadro medidos.

@@ -4,7 +4,7 @@
 
 A hipótese visual é que o revestimento pode seguir a mesma deformação usada para calcular contatos sem precisar trocar a malha ou o material no impacto. A [estrutura da simulação](../game/sim/airframe.gd) é a única fonte de deslocamento global. O [controlador visual](../game/aircraft/frame.gd) lê `Flight.frame_flex` e atualiza os parâmetros das peças quando a curva muda. A origem, a orientação e a trajetória de cada destroço continuam sob o controle da física.
 
-O [programa de vértices](../game/aircraft/frame.gdshaderinc) trabalha em metros no referencial do CG. Em cada seção, interpola esquerda e direita pelo X de repouso e acrescenta à altura o produto do gradiente por Y − 0,10 m. Em seguida interpola entre as seções anterior e seguinte pelo Z. As normais seguem a inversa transposta da transformação local, calculada pelas derivadas desse mesmo campo.
+O [programa de vértices](../game/aircraft/frame.gdshaderinc) trabalha em metros no referencial do CG original. O [centro de massa atual](inercia.md) pode se afastar dessa origem. Em cada seção, interpola esquerda e direita pelo X de repouso e acrescenta à altura o produto do gradiente por Y − 0,10 m. Em seguida interpola entre as seções anterior e seguinte pelo Z. As normais seguem a inversa transposta da transformação local, calculada pelas derivadas desse mesmo campo.
 
 | Conjunto | Seções em Z, m | Acabamentos solidários |
 | --- | --- | --- |
@@ -17,6 +17,8 @@ Os três deslocamentos adicionais da empenagem descrevem a ponta de cada estabil
 O leme e o profundor giram primeiro em suas dobradiças. O programa leva o vértice ao referencial do CG, calcula ali o deslocamento e o devolve à base móvel. A hélice acompanha a translação do cubo e mantém a fase angular da simulação. Na soltura, os destroços conservam os últimos deslocamentos e os comandos retidos pela física. O reinício restaura as formas e oculta as cavernas expostas. A integração não muda a massa, o passo de 120 Hz, o piloto, a câmera ou a curva da longarina da asa.
 
 ## Limites visuais
+
+As duas faces das junções rompidas, os vincos de metal e as marcas de solo estão em [Rupturas e marcas de contato](avarias.md).
 
 A [dobra local de chapa](../game/aircraft/impact.gdshaderinc) soma uma pequena reentrância e marcas de primer e metal exposto em torno do maior choque. A dobra se anula junto às cavernas compartilhadas. A pintura pode conservar riscos na junção. O centro do assento dianteiro, os mostradores e os controles continuam alinhados com as mãos e a câmera. O acabamento lateral do painel recua até 18 mm sob a porta curva para eliminar uma pequena quina que atravessava a faixa laranja no GLB original. O arquivo de origem permanece intacto.
 

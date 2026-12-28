@@ -146,7 +146,7 @@ static func _slide(anchor: Vector3,eye: Vector3,hit: Dictionary) -> Vector3:
 
 ## Optional black-box inspection. Stay in the local frame of the affected
 ## wing, including structural flex and the flight of a separated panel.
-func inspect_left(f: Flight, a: Trainer, region: Region, hit: Vector3, elapsed: float) -> void:
+func inspect_left(f: Flight, a: Trainer, region: Region, hit: Vector3, elapsed: float, underside := false) -> void:
 	var bent := hit + Flight.Structure.offset(f.flex.wing_l,hit)
 	var wing: Transform3D = a.parts.wing_l.global_transform
 	var center: Vector3 = wing * (bent-a.rest.wing_l.origin)
@@ -154,11 +154,16 @@ func inspect_left(f: Flight, a: Trainer, region: Region, hit: Vector3, elapsed: 
 	var radius := 2.84 - .66*track
 	var swing := -.91 - track*.82 + look.x
 	var tilt := clampf(-.52 - .34*track + look.y,-1.49,1.46)
+	if underside:
+		radius = 2.26 - .27*track
+		swing = -1.07 - track*.61 + look.x
+		tilt = clampf(.59+.23*track+look.y,-1.49,1.46)
 	var b := wing.basis.orthonormalized()
 	var arm := b * Basis(Vector3.UP,swing) * Basis(Vector3.RIGHT,tilt)
 	var eye_point := center + arm.z*radius
 	eye_point.y = maxf(eye_point.y,region.ground(eye_point.x,eye_point.z)+.35)
 	var target := center + arm.y*lerpf(.27,-.143,smoothstep(-.043,.068,elapsed))
+	if underside: target = center - arm.y*lerpf(.038,.21,smoothstep(-.009,.024,elapsed))
 	# A short, damped mechanical impulse only while crossing the sheet.
 	if elapsed>=0. and elapsed<.27:
 		eye_point += arm.y*(.044*exp(-elapsed*16.)*sin(elapsed*117.))

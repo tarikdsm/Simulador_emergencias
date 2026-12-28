@@ -33,6 +33,7 @@ func _ready() -> void:
 	for node in model.find_children("*", "Node3D", true, false):
 		parts[node.name] = node
 		rest[node.name] = node.transform
+	_damage.install(parts,rest)
 	_finish.apply(parts)
 	_install_displays()
 	_install_prop_disc()
@@ -191,7 +192,7 @@ func _panel(f: Flight, dt: float, cockpit: bool) -> void:
 		parts[id].rotation.x = -.38
 
 
-func sync(f: Flight, dt: float, cockpit: bool) -> void:
+func sync(f: Flight, dt: float, cockpit: bool, lag := 0., tempo := 1., crossing = null) -> void:
 	_finish.sync(f,cockpit)
 	_panel(f, dt, cockpit)
 	_crew.sync(f, dt, cockpit)
@@ -236,15 +237,17 @@ func sync(f: Flight, dt: float, cockpit: bool) -> void:
 		parts.blades.visible = true
 		parts.blades.transparency = 0.
 	else:
-		_spin(f, cockpit)
-	_damage.sync(f, parts, rest)
+		_spin(f, cockpit, lag, tempo)
+	_damage.sync(f, parts, rest, crossing)
 
 
-func _spin(f: Flight, cockpit: bool) -> void:
-	parts.prop.rotation.z = f.prop_angle
-	var blur := smoothstep(220., 550., f.rpm)
+func _spin(f: Flight, cockpit: bool, lag: float, tempo: float) -> void:
+	# The exposure also slows down when the camera follows the impact.
+	parts.prop.rotation.z = f.prop_angle + lag*TAU*f.rpm/60.
+	var exposed := tempo*f.rpm
+	var blur := smoothstep(220., 550., exposed)
 	parts.blades.visible = blur < 1.
 	parts.blades.transparency = blur
 	_prop_disc.visible = blur > 0.
 	_prop_shader.set_shader_parameter("opacity", blur * (.36 if cockpit else 1.))
-	_prop_shader.set_shader_parameter("speed", smoothstep(400., 1650., f.rpm))
+	_prop_shader.set_shader_parameter("speed", smoothstep(400., 1650., exposed))

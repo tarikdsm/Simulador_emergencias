@@ -77,6 +77,7 @@ Invoke-FlightCheck 'plane_crew' 'Piloto .+ 0 erros'
 Invoke-FlightCheck 'plane_night' 'Luzes PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'plane_frame' 'C.lula do PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'plane_perforation' 'Asa PT-SDV .+ 0 erros'
+Invoke-FlightCheck 'plane_wreck' 'Avarias visuais .+ 0 erros'
 Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
 Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
 Invoke-FlightCheck 'play_usability' 'USABILIDADE .+falhas=0' @('--test')

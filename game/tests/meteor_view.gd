@@ -40,7 +40,11 @@ func _run() -> void:
 		await capture("asa_%03d"%(frame+10),frame)
 	app.menu.visible = true
 	await capture("inspecao",146)
+	app.review._action(app,11)
+	await capture("reverso",5)
 	app.menu.visible = false
+	for frame in [-2,-1,0,1,3,6,12,26,64]:
+		await capture("saida_%03d"%(frame+10),frame)
 	app.review._action(app,5)
 	for frame in [-10,-3,0,4,9,13,20,50]:
 		await capture("externa_%03d"%(frame+10),frame)

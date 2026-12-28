@@ -2,7 +2,7 @@
 
 ## Escopo
 
-A [física do impacto](../game/sim/perforation.gd) decide se a pedra atravessou o revestimento, onde ocorreu o choque e qual foi o raio da abertura. O [controlador de apresentação](../game/aircraft/perforation.gd) recebe `Flight.perforation` em metros no referencial do CG. XYZ representam o centro na asa de repouso e W representa o raio. Um raio zero mantém a asa íntegra. O relógio usa `Flight.time_s − Flight.perforation_s`, inclusive na revisão em câmera lenta ou ao voltar no tempo.
+A [física do impacto](../game/sim/perforation.gd) decide se a pedra atravessou o revestimento, onde ocorreu o choque e qual foi o raio da abertura. O [controlador de apresentação](../game/aircraft/perforation.gd) recebe `Flight.perforation` em metros no referencial do CG inicial. XYZ representam o centro na asa de repouso e W representa o raio. Um raio zero mantém a asa íntegra. Em voo, o relógio usa `Flight.time_s − Flight.perforation_s`. Na inspeção, a [reconstrução do encontro](../game/aircraft/penetration.gd) também resolve a fração de passo e o intervalo entre as duas chapas.
 
 A região modelada fica no vão da asa esquerda entre os apoios a 25% e 70% da corda. O centro nominal fica em (−4,12, 0,910195, 0,11) m. A física admite até 0,30 m de variação em X e 0,08 m em Z, respeitando a folga de 0,02 m das longarinas. A espessura do perfil na posição nominal é de aproximadamente 151 mm. A abertura chega a 500 mm de diâmetro.
 
@@ -12,11 +12,21 @@ O [gerador da malha](../game/aircraft/wing_cut.gd) lê a superfície `Airfoil` d
 
 A nova superfície contém 2.802 vértices e 3.772 triângulos. Cada face tem um bordo próprio de 96 segmentos, dobras estreitas, avesso e línguas de alumínio ainda presas à chapa. A saída inferior apresenta abas mais profundas. Dentro da abertura aparecem duas longarinas, nervuras, fixadores e pontas de reforços interrompidos. O espaço entre as bordas fica aberto, inclusive para a projeção de sombras. As demais superfícies do modelo e seus materiais permanecem iguais. Uma [correção localizada de UV](../game/aircraft/wing_markings.gdshaderinc) preserva a leitura de “NÃO PISE” e “AVGAS” nas faces espelhadas do atlas.
 
-O [programa de vértices](../game/aircraft/torn_skin.gdshader) posiciona o recorte no ponto de contato real. As direções dos raios da abertura são recalculadas mantendo a fronteira exterior fixa. A altura de cada face segue o perfil de [foils.py](../tools/aircraft/foils.py). A animação abre as bordas em 19 ms e amortece a vibração local até 380 ms. A pintura e a superfície recortada usam a mesma curva de cinco estações e a mesma torção da [asa original](../game/aircraft/structure.gdshaderinc).
+O [programa de vértices](../game/aircraft/torn_skin.gdshader) posiciona o recorte no ponto de contato real. As direções dos raios da abertura são recalculadas mantendo a fronteira exterior fixa. A altura de cada face segue o perfil de [foils.py](../tools/aircraft/foils.py). A animação abre as bordas em cerca de 15 a 21 ms e amortece a vibração local até 380 ms. A pintura e a superfície recortada usam a mesma curva de cinco estações e a mesma torção da [asa original](../game/aircraft/structure.gdshaderinc).
 
 O contato que já abriu a passagem não cria uma segunda depressão larga sobre o mesmo local. Se outro choque atingir uma região diferente, a deformação local dessa região continua disponível. A ruptura mantém a abertura na própria malha da asa, na pose do fragmento comandada pela simulação. Reiniciar restaura a referência ao GLB intacto.
 
 Esta é uma aproximação visual de uma perfuração única dentro do vão autorizado. As aparas que ficam presas usam uma geometria determinística. A espessura da dobra foi ampliada para leitura em câmera externa. O modelo não resolve fratura progressiva das longarinas, colisão individual das aparas ou perfurações arbitrárias fora desse painel.
+
+## Inspeção do impacto
+
+Em **Voos salvos → Pedra no céu**, pressione L3 ou I. O primeiro toque focaliza a entrada. Cada novo toque repete a passagem alternando entre a parte inferior e a superior. A câmera limita a velocidade do trecho central a 1/40. As pás da hélice são desenhadas conforme a rotação e o intervalo visual dessa tomada. O modelo de voo mantém os passos originais de 1/120 s e um único impulso por encontro.
+
+O gravador pode acessar o passo que já contém a colisão. A inspeção recupera o instante em que o centro da pedra cruzou o plano médio a partir da posição de contato, da velocidade de saída e da distância percorrida no restante do passo. Em seguida, calcula a altura de cada chapa no ponto atingido. A primeira borda começa a ceder quando o raio da pedra alcança essa superfície. Para estimar a segunda passagem, usa as componentes normais da velocidade relativa antes e depois da perda de energia. Primeiro aparece a seção da pedra, depois a borda de ruptura se expande com pequenas diferenças entre as dobras. O cálculo visual não participa das forças nem antecipa danos durante a pilotagem.
+
+No exemplo da versão 0.2.0, a primeira chapa é alcançada aos 5,348355 s e a outra aos 5,350067 s. O intervalo estimado de 1,712 ms ocupa cerca de 68,5 ms na parte mais lenta da revisão. A duração da rasgadura é uma escolha artística. Os [ensaios com alumínio de 1 mm e geometrias distintas](https://www.sciencedirect.com/science/article/pii/S0734743X05000953) ajudam a distinguir os modos de ruptura. Os resultados dessas chapas não validam a abertura deste avião.
+
+O [teste integrado](../game/tests/meteor_sound.gd) verifica a ordem das duas superfícies, o avanço entre passos, o segundo enquadramento, a sincronização do som e a volta ao voo original. O [ensaio gráfico](../game/tests/meteor_view.gd) salva as vistas superior, inferior, externa e de cabine para inspeção.
 
 ## Ensaios de geometria
 

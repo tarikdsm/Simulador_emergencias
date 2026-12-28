@@ -82,6 +82,13 @@ func _run() -> void:
 	g.review.handle(key,g)
 	check(g.review.inspecting and g.recorder.playing and g.recorder.rate==0,"L3 em câmera lenta")
 	check(f.time_s<when and not a.jolt.playing and not a._impact,"rearmar impacto")
+	var passage_view := g.review.penetration
+	check(passage_view.entry_s<passage_view.middle_s and passage_view.middle_s<passage_view.exit_s,"ordem das chapas")
+	check(passage_view.layers.x>.001 and passage_view.layers.x<.0026,"tempo entre chapas")
+	print("CROSSING entry=%.7f middle=%.7f exit=%.7f delay_ms=%.4f ratio=%.4f" %
+		[passage_view.entry_s,passage_view.middle_s,passage_view.exit_s,passage_view.layers.x*1000.,passage_view.layers.y])
+	var partial := 0
+	var prior := -1.
 	var slowest := .25
 	var steps := 0
 	var passage := -1
@@ -90,8 +97,15 @@ func _run() -> void:
 		g._process(1./30.)
 		if a._whoosh and passage<0: passage = steps
 		if a._impact and strike<0: strike = steps
+		if passage_view.opening():
+			var cut := g.plane._damage._puncture
+			check(cut._active and cut._last_age>prior and is_equal_approx(cut._last_age,passage_view.age),"avanço fracionário")
+			prior = cut._last_age
+			if passage_view.age<passage_view.layers.x: partial += 1
 		slowest = minf(g.review.effective_rate,slowest)
 		steps+=1
+	check(partial>=1 and partial<=4,"abertura de entrada antes da saída")
+	check(g.plane.parts.blades.visible,"pás na passagem em câmera lenta")
 	check(passage>=0 and strike-passage>=6 and strike-passage<=9,"som e pedra sincronizados durante a rampa")
 	check(slowest<=.026 and steps>90 and steps<165,"rampa de tempo no impacto")
 	check(when==stone.collision_s and a.shear.playing and a.jolt.pitch_scale<attack,"novo choque em 0,25×")
@@ -99,6 +113,14 @@ func _run() -> void:
 	var delta := center-g.camera.position
 	check(delta.length()<3.1 and delta.normalized().dot(-g.camera.basis.z)>.98,"enquadramento da asa")
 	await create_timer(.05).timeout
+	g.review.handle(key,g)
+	check(g.review.underside and g.recorder.playing and g.recorder.tick<g.review.impact_tick,"L3 alterna para o intradorso")
+	g.review._jump(g,g.review.impact_tick+5)
+	g._process(1./60.)
+	delta = g.camera.position-(f.position+f.basis*stone.hole_centre)
+	check(delta.length()<2.9 and delta.dot(f.basis.y)<-.6,"câmera por baixo")
+	g.review.handle(key,g)
+	check(not g.review.underside and g.review.inspecting,"L3 volta a olhar de cima")
 	g.review._jump(g,g.recorder.end-41)
 	g.recorder.playing = true
 	g._process(.1)

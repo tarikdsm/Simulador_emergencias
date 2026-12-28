@@ -5,10 +5,10 @@ extends RefCounted
 ## a curva antes da transformação de mundo do avião ou do fragmento.
 
 const GROUPS := {
-	&"engine": [&"engine"],
+	&"engine": [&"engine", &"break_back_engine", &"break_prop", &"break_gear_n"],
 	&"fuselage": [&"fuselage", &"Windows", &"panel", &"upholstery", &"break_engine", &"break_tail",
-			&"break_wing_l", &"break_wing_r"],
-	&"tail": [&"tail", &"elevator", &"rudder"],
+			&"break_wing_l", &"break_wing_r", &"break_gear_l", &"break_gear_r"],
+	&"tail": [&"tail", &"elevator", &"rudder", &"break_back_tail"],
 }
 const MODE := {&"engine": -1., &"fuselage": -2., &"tail": -3.}
 # Limites internos em |X| e |Z|. Os instrumentos e a região central do
