@@ -76,16 +76,33 @@ static func release(f, id: StringName, dt: float) -> Dictionary:
 			_inertia = .101
 			_drag = .018
 	var pivot: Vector3 = PIVOTS[id]
+	var frame_id := &"engine" if id==&"prop" else id
+	var frame_piece: bool = f.frame_flex.has(frame_id)
+	var mount_shift := Vector3.ZERO
+	if frame_piece:
+		# The visual shell deforms in the original GLB frame. Put the mass
+		# centre and the support probes in the same frame before release.
+		mount_shift = f.frame_offset(frame_id,pivot)
+		if id == &"prop":
+			# The blades follow the displaced shaft as a rigid spinning disc.
+			pivot += mount_shift
+		else:
+			for i in _probes.size():
+				_probes[i] += f.frame_offset(id,pivot+_probes[i])-mount_shift
+			_local_centre = mount_shift
 	var pose: Transform3D = Transform3D(f.basis,f.position).translated_local(pivot)
 	var spin: Vector3 = f.basis*f.omega
 	var center := pose*_local_centre
 	var v: Vector3 = f.velocity + spin.cross(center-f.position)
-	# Carry relative motion of the failing spar or spring into the free body.
+	# Carry relative motion of the failing structure into the free body.
 	# An upper bound prevents coarse structural probes from acting as a launcher.
 	if dt > 0. and f.flex.has(id):
 		var arm := pivot+_local_centre
 		var displacement := Structure.offset(f.flex[id],arm)-Structure.offset(f._structure.previous[id],arm)
 		v += f.basis * (displacement/dt).limit_length(8.)
+	elif dt > 0. and frame_piece:
+		var previous: Vector3 = f.frame_offset(frame_id,PIVOTS[id],true)
+		v += f.basis * ((mount_shift-previous)/dt).limit_length(8.)
 	if id == &"prop":
 		pose.basis = pose.basis * Basis(Vector3.BACK, f.prop_angle)
 		spin -= pose.basis.z * minf(62., f.rpm * TAU / 60.)

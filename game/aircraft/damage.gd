@@ -6,7 +6,7 @@ extends RefCounted
 const Flight := preload("res://sim/flight.gd")
 const Fragment := preload("res://sim/fragment.gd")
 const NODES := {
-	&"fuselage": [&"fuselage", &"upholstery"],
+	&"fuselage": [&"fuselage", &"Windows", &"panel", &"upholstery"],
 	&"wing_l": [&"wing_l", &"aileron_l", &"flap_l"],
 	&"wing_r": [&"wing_r", &"aileron_r", &"flap_r"],
 	&"tail": [&"tail", &"elevator", &"rudder"],
@@ -17,18 +17,27 @@ const NODES := {
 	&"gear_n": [&"spring_n", &"bogie_n", &"wheel_n"],
 }
 const STATIONS := [&"flex0", &"flex1", &"flex2", &"flex3", &"flex4"]
+const SEAMS := {
+	&"engine": Vector2(-2.228,-1.112),
+	&"fuselage": Vector2(-1.112,2.94),
+	&"tail": Vector2(2.94,5.98),
+}
+var _frame := preload("res://aircraft/frame.gd").new()
 var _fragments := {}
 var _amount := {}
 var _centres := {}
 
 
 func reset(parts: Dictionary) -> void:
+	_frame.reset(parts)
 	for id in _fragments:
 		parts[id].top_level = false
 	for id in _amount:
 		for key in NODES[id]:
 			parts[key].set_instance_shader_parameter(&"strike", Vector4.ZERO)
 			parts[key].set_instance_shader_parameter(&"dent", Vector4.ZERO)
+			if SEAMS.has(id):
+				parts[key].set_instance_shader_parameter(&"seams", Vector2.ZERO)
 	_amount.clear()
 	_centres.clear()
 	_fragments.clear()
@@ -59,6 +68,10 @@ func _wing(id: StringName, data: PackedVector4Array, parts: Dictionary, rest: Di
 
 
 func sync(f: Flight, parts: Dictionary, rest: Dictionary) -> void:
+	_frame.sync(f.frame_flex, parts, rest)
+	if not f.detached.prop:
+		var hub: Vector3 = rest.prop.origin
+		parts.prop.position = hub + f.frame_offset(&"prop", hub)
 	for id in [&"wing_l", &"wing_r"]:
 		if not _fragments.has(id):
 			_wing(id,f.flex[id],parts,rest)
@@ -84,9 +97,9 @@ func _apply(id: StringName, centre: Vector3, severity: float, parts: Dictionary,
 	var inward := Vector3(-centre.x, .04 - centre.y, 0.)
 	match id:
 		&"fuselage":
-			distance = .157
-			if centre.z > 1.5:
-				distance = .251
+			# A malha de cavernas já leva o deslocamento estrutural.
+			# O amassado local representa apenas a dobra da chapa.
+			distance = .092 if centre.z > 1.5 else .058
 		&"wing_l", &"wing_r":
 			inward = Vector3(clampf(centre.x, -5.05, 5.05) - centre.x,
 					.79 + .029 * (absf(centre.x) - .46) - centre.y, .07 - centre.z)
@@ -95,10 +108,11 @@ func _apply(id: StringName, centre: Vector3, severity: float, parts: Dictionary,
 		&"tail":
 			inward = Vector3(-centre.x, .23 - centre.y, clampf(centre.z, 2.94, 5.2) - centre.z)
 			radius = .95
+			distance = .084
 		&"engine":
 			inward = Vector3(0., -.065, -1.56) - centre
 			radius = .94
-			distance = .42
+			distance = .154
 		&"prop":
 			# Flight contacts trace a disc, but the model only has two blades.
 			var local: Vector3 = parts.prop.basis.inverse() * (centre - rest.prop.origin)
@@ -124,3 +138,5 @@ func _apply(id: StringName, centre: Vector3, severity: float, parts: Dictionary,
 		var q := centre - offset
 		node.set_instance_shader_parameter(&"strike", Vector4(q.x,q.y,q.z,severity))
 		node.set_instance_shader_parameter(&"dent", Vector4(inward.x,inward.y,inward.z,radius))
+		if SEAMS.has(id):
+			node.set_instance_shader_parameter(&"seams", SEAMS[id] - Vector2.ONE * offset.z)

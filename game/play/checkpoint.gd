@@ -21,6 +21,7 @@ func attach(s: Sortie) -> void:
 	_add_model(s.f)
 	_add_model(s.f._aero)
 	_add_model(s.f._contacts)
+	_add_model(s.f._frame)
 	var frame = s.f._structure
 	_add(frame,[&"reach"])
 	for span in [frame.left,frame.right]:
@@ -51,8 +52,10 @@ func _copy(value: Variant) -> Variant:
 		TYPE_DICTIONARY:
 			var data: Dictionary = value.duplicate(true)
 			# Packed arrays have reference semantics even when stored inside a
-			# Dictionary. Keep the recorded wing stations independent of the sim.
-			if data.has(&"wing_l") and typeof(data[&"wing_l"]) == TYPE_PACKED_VECTOR4_ARRAY:
+			# Dictionary. Keep every frame, wing and gear station independent
+			# of the live structures, both on capture and on restoration.
+			if typeof(data.get(&"wing_l")) == TYPE_PACKED_VECTOR4_ARRAY \
+					or typeof(data.get(&"fuselage")) == TYPE_PACKED_VECTOR4_ARRAY:
 				for part in data: data[part] = data[part].duplicate()
 			return data
 		TYPE_PACKED_VECTOR4_ARRAY: return value.duplicate()

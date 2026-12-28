@@ -213,5 +213,8 @@ func sync(f: Flight, night: bool, strobe: float, beacon: float) -> void:
 			(Vector3(.006,.84,.233) + flash) * level, intensity)
 	_reflector.emit(on, Vector3(2.55,2.19,1.56) * level, 0.)
 	var tail: bool = level > 0. and not f.detached.tail
+	if tail:
+		_beacon.node.position = _beacon.rest + f.frame_offset(&"tail", _beacon.rest)
+		_rear.node.position = _rear.rest + f.frame_offset(&"tail", _rear.rest)
 	_beacon.emit(tail and beacon > .003, Vector3(.91,.019,.006) * (beacon * level), .115 * beacon * level)
 	_rear.emit(tail, Vector3(.73,.69,.56) * level, .048 * level)

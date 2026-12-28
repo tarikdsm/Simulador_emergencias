@@ -30,7 +30,8 @@ func sample() -> PackedByteArray:
 	return var_to_bytes([s.elapsed,s.maximum_agl,s.distance_m,s.final_state,s.events,s.first_event,
 		s.env.weather,s.rng.state,s.scheduled,s.cases.next_event,f.position,f.velocity,f.basis,f.omega,
 		f.fuel_l,f.rpm,f.ias_kt,f.battery,f.volts,f.power,f.pump,f.ignition,f.pitot_heat,
-		f.flex,f._structure.previous,f.damage,f.detached,f.fire,f.compression,
+		f.flex,f._structure.previous,f.frame_flex,f._frame.previous,
+		f.damage,f.detached,f.fire,f.compression,
 		f.aileron,f.elevator,f.flap_target,f.failures,f.crashed,f.touchdown_fpm,
 		f.in_water,f.ditch_entry,f.ditch_time,f.ditch_speed,
 		f._structure.left.wear,f._contacts._wheel_loaded])

@@ -86,6 +86,8 @@ func _hull(f) -> void:
 		if f.detached[part]:
 			continue
 		var center: Vector3 = section[1]
+		if f._frame.active:
+			center += f.frame_offset(part, center)
 		var radius: float = (_up * section[2]).length()
 		var draft: float = radius - f.agl_m - center.dot(_up)
 		if not _water_at(f, center, draft):
@@ -152,6 +154,8 @@ func _transfer(f, dt: float, scale: float) -> void:
 			var limit := 25000.0 if i == NOSE_SLOT else 12000.0
 			var overload := 1.0 - limit / maxf(limit, load.length())
 			damage = overload * power * dt / (29000.0 if i == NOSE_SLOT else 16000.0)
+			if damage > 0.0:
+				f._frame.impact(id, arm, load.normalized(), overload * power * dt, overload * load.length() * dt)
 		else:
 			id = &"wing_l" if i < RIGHT_WING else &"wing_r"
 			if f.detached[id] or load == Vector3.ZERO:

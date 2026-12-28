@@ -32,9 +32,8 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _run() -> void:
-	var dir := ProjectSettings.globalize_path(OUTPUT)
-	DirAccess.make_dir_recursive_absolute(dir)
+func _setup() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	world.environment = env
@@ -88,6 +87,11 @@ func _run() -> void:
 	plane.position = f.position
 	for i in 8:
 		await RenderingServer.frame_post_draw
+
+
+func _run() -> void:
+	await _setup()
+	var dir := ProjectSettings.globalize_path(OUTPUT)
 	var views := {
 		"fore": [Vector3(-7,3.3,-10),Vector3(0,.1,.6),31.],
 		"profile": [Vector3(-13,.95,1.3),Vector3(0,0,1.68),24.],

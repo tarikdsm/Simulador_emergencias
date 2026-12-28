@@ -182,6 +182,10 @@ func evaluate(f) -> void:
 	thrust = powered - 0.5 * rho * S * prop_drag * absf(v.z) * (-v.z)
 	force = Vector3.FORWARD * thrust
 	moment = Vector3.ZERO
+	var cell = f._frame
+	if cell.active and not f.detached[&"engine"]:
+		force = cell.thrust_axis * thrust
+		moment = cell.thrust_arm.cross(force)
 	peak_alpha = -PI
 	stall_fraction = 0.0
 	# A altura da asa, e não a altura do CG, governa o efeito solo.
@@ -198,25 +202,44 @@ func evaluate(f) -> void:
 	var tail_health: float = 0.0 if f.detached[&"tail"] else 1.0 - 0.87 * f.damage[&"tail"]
 	var cm_wing := -(0.058 + 0.003 * flap) * (1.0 - stall_fraction)
 	var alpha_eff := clampf(alpha, -0.42, 0.42)
+	var bent: bool = cell.active and not f.detached[&"tail"]
+	if bent:
+		alpha_eff = clampf(alpha + cell.incidence, -0.42, 0.42)
 	var cm := 0.021 - 0.83 * alpha_eff - 0.00075 * flap
 	cm -= 0.060 * signf(alpha) * stall_fraction
 	var tail_qs := q_s + powered * 1.55
 	var q_rate := pitch_rate * CHORD / maxf(6.0, 2.0 * speed)
 	var control_moment: float = (ELEVATOR_CM * f.elevator - 11.4 * q_rate) * tail_qs
 	var tail_force := -((cm - cm_wing) * q_s + control_moment) * tail_health * CHORD / TAIL_ARM
-	force.y += tail_force
-	moment.x += q_s * CHORD * cm_wing - TAIL_ARM * tail_force
+	if bent:
+		var reaction: Vector3 = cell.elevator_axis * (tail_force * cell.elevator_scale)
+		force += reaction
+		moment.x += q_s * CHORD * cm_wing
+		moment += (Vector3.BACK * TAIL_ARM + cell.elevator_offset).cross(reaction)
+	else:
+		force.y += tail_force
+		moment.x += q_s * CHORD * cm_wing - TAIL_ARM * tail_force
 
 	# As velocidades laterais locais do estabilizador incorporam o
 	# amortecimento de guinada. Não se aplica outro Cnr ao mesmo efeito.
 	var side_speed := v.x - yaw_rate * TAIL_ARM + roll_rate * 0.52
+	var fin_arm := Vector3(0.0, 0.52, TAIL_ARM)
+	if bent:
+		fin_arm += cell.fin_offset
+		side_speed = (v + f.omega.cross(fin_arm)).dot(cell.fin_axis)
 	var tail_speed := sqrt(speed_xz * speed_xz + side_speed * side_speed)
 	var fin_force: float = -0.5 * rho * S * 0.244 * tail_speed * side_speed
 	fin_force -= (q_s + 2.45 * powered) * 0.063 * f.rudder
 	fin_force *= tail_health
-	force.x += fin_force - 0.5 * rho * S * speed * v.x * 0.094
-	moment.y += TAIL_ARM * fin_force
-	moment.z -= 0.52 * fin_force
+	if bent:
+		var reaction: Vector3 = cell.fin_axis * (fin_force * cell.fin_scale)
+		force += reaction
+		force.x -= 0.5 * rho * S * speed * v.x * 0.094
+		moment += fin_arm.cross(reaction)
+	else:
+		force.x += fin_force - 0.5 * rho * S * speed * v.x * 0.094
+		moment.y += TAIL_ARM * fin_force
+		moment.z -= 0.52 * fin_force
 	# Torque e assimetria da hélice, parcialmente compensados em cruzeiro.
 	var slipstream := powered * (1.0 - smoothstep(25.0, 62.0, speed) * 0.91)
 	moment.y += slipstream * (0.044 + 0.46 * clampf(alpha, 0.0, 0.24))

@@ -243,7 +243,10 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 	if closing <= 0.0:
 		# Só a deformação local fechou a folga. Dissipar o movimento dos
 		# nós sem transferir energia espúria para o corpo inteiro.
-		f._structure.impact(part, r, f.basis.transposed() * n, 0.0, INF)
+		if f.flex.has(part):
+			f._structure.impact(part, r, f.basis.transposed() * n, 0.0, INF)
+		else:
+			f._frame.impact(part, r, f.basis.transposed() * n, 0.0, INF)
 		return
 	var me := _effective_mass(f, r, n)
 	var energy := 0.5 * me * closing * closing
@@ -252,6 +255,8 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 		# Só o trabalho realmente removido do corpo está disponível. Uma
 		# parcela fica reservada para os nós flexíveis da peça.
 		energy = 0.65 * j * (closing - 0.5 * j / me)
+	elif f._frame.active:
+		energy = j * (closing - 0.5 * j / me)
 	var loss := _severity(part, energy)
 	if part == &"prop" and f.rpm > 320.0:
 		loss = maxf(loss, 0.80)
@@ -265,6 +270,8 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 	j *= fraction
 	if f.flex.has(part):
 		f._structure.impact(part, r, f.basis.transposed() * n, j * (closing - 0.5 * j / me), j)
+	else:
+		f._frame.impact(part, r, f.basis.transposed() * n, j * (closing - 0.5 * j / me), j)
 	_apply(f, r, n * j)
 	var slide: Vector3 = (f.velocity + f.basis * f.omega.cross(r)).slide(n)
 	var speed := slide.length()
@@ -286,8 +293,9 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 	# A esfera inclui todas as sondas e o arco de rotação do ponto mais
 	# distante. A rejeição espacial nunca desabilita o teste do terreno.
 	var near_obstacle := true
+	var bent: bool = f._frame.active
 	if f.env.has_method(&"may_hit"):
-		var radius: float = 6.02 + f._structure.reach
+		var radius: float = 6.02 + maxf(f._structure.reach, f._frame.reach)
 		near_obstacle = f.env.may_hit(origin, origin + f.velocity * dt, radius * (1.0 + f.omega.length() * dt))
 	if not near_obstacle and not near_terrain:
 		f.on_ground = false
@@ -299,24 +307,44 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 			continue
 		var r: Vector3 = shape[1]
 		var node_speed := Vector3.ZERO
+		var frame_part := false
 		if f.flex.has(id):
 			var old_offset := Structure.offset(f._structure.previous[id], r)
 			var new_offset := Structure.offset(f.flex[id], r)
 			node_speed = rotation * (new_offset - old_offset) / dt
 			r += old_offset
+		elif bent:
+			frame_part = true
+			if near_obstacle or id == &"prop":
+				var old_offset: Vector3 = f.frame_offset(id, r, true)
+				if f._frame.moving:
+					node_speed = rotation * (f.frame_offset(id, r) - old_offset) / dt
+				r += old_offset
 		var p := origin + rotation * r
 		var v: Vector3 = f.velocity + rotation * f.omega.cross(r) + node_speed
 		var end := p + v * dt
 		var height: float = shape[3]
 		if near_terrain and height > 0.0:
-			var terrain: float = f.env.ground(end.x, end.z)
-			if end.y < terrain + height:
-				var kind: StringName = f.env.surface(end.x, end.z)
+			var center := p
+			var final := end
+			var local_speed := node_speed
+			# Na célula amassada, amostrar a pele no ponto de apoio real.
+			# O centro da esfera isoladamente perderia a compressão vertical.
+			if frame_part and id != &"prop":
+				var base: Vector3 = shape[1] - rotation.transposed() * Vector3.UP * height
+				var old: Vector3 = f.frame_offset(id, base, true)
+				if f._frame.moving:
+					local_speed = rotation * (f.frame_offset(id, base) - old) / dt
+				center = origin + rotation * (base + old) + Vector3.UP * height
+				final = center + (f.velocity + rotation * f.omega.cross(base + old) + local_speed) * dt
+			var terrain: float = f.env.ground(final.x, final.z)
+			if final.y < terrain + height:
+				var kind: StringName = f.env.surface(final.x, final.z)
 				if kind != &"water":
-					var n := _normal(f, end, kind)
-					var point := p - n * height
+					var n := _normal(f, final, kind)
+					var point := center - n * height
 					_touch(f, point, kind, id)
-					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt), node_speed)
+					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt), local_speed)
 		if not near_obstacle:
 			continue
 		var hit: Dictionary = f.env.sweep(p, end, shape[2])

@@ -31,6 +31,7 @@ func _run() -> void:
 	_sweep(false)
 	_sweep(true)
 	_contacts()
+	_deformed_release()
 	var game := Main.new()
 	root.add_child(game)
 	game._bench = Runner.new()
@@ -120,3 +121,43 @@ func _contacts() -> void:
 			Piece._impulse(p,Vector3(.7,.1,-.23),n,.14,.55)
 			var after: float = p.velocity.length_squared()+p.inertia*p.spin.length_squared()
 			check(after<=speed*1.00001,"dissipative impact "+id)
+
+
+func _deformed_release() -> void:
+	var s := preload("res://play/sortie.gd").new(preload("res://world/region.gd").new())
+	var f := s.f
+	s.begin(3)
+	var checkpoint := preload("res://play/checkpoint.gd").new()
+	checkpoint.attach(s)
+	var baseline := {}
+	for id in [&"engine",&"tail",&"prop"]: baseline[id] = Piece.release(f,id,DT)
+	for id in f.frame_flex:
+		for i in f.frame_flex[id].size():
+			var shift := Vector4(.013*(i+1),-.023*(i+1),.031,.041)
+			f.frame_flex[id][i] = shift
+			f._frame.previous[id][i] = shift*.73
+	var recorded := checkpoint.capture()
+	var bytes := var_to_bytes([f.frame_flex,f._frame.previous])
+	for id in [&"engine",&"tail",&"prop"]:
+		var p := Piece.release(f,id,DT)
+		var pivot: Vector3 = Piece.PIVOTS[id]
+		var shift := f.frame_offset(id,pivot)
+		check(shift.length()>.01,"nonzero test deformation "+id)
+		var body := Transform3D(f.basis,f.position)
+		check(p.position.is_equal_approx(body*(pivot+shift)),"shifted centre "+id)
+		var origin := pivot+shift if id==&"prop" else pivot
+		check(Piece.pose(p).origin.is_equal_approx(body*origin),"mount continuity "+id)
+		var relative: Vector3 = p.velocity-f.velocity-(f.basis*f.omega).cross(p.position-f.position)
+		check(relative.length()>.001 and relative.length()<8.0001,"bounded shaft or rail velocity "+id)
+		if id==&"prop": continue
+		for i in p.probes.size():
+			var q: Vector3 = pivot+baseline[id].probes[i]
+			var expected := body*(q+f.frame_offset(id,q))
+			var world: Vector3 = p.position+p.basis*p.probes[i]
+			check(world.distance_to(expected)<.0011,"probe and deformed support "+id)
+	for i in 2:
+		for id in f.frame_flex:
+			f.frame_flex[id].fill(Vector4.ZERO)
+			f._frame.previous[id].fill(Vector4.ZERO)
+		checkpoint.restore(recorded)
+		check(var_to_bytes([f.frame_flex,f._frame.previous])==bytes,"no mutable array shared with checkpoint")

@@ -5,6 +5,7 @@ extends RefCounted
 const Aero := preload("res://sim/aero.gd")
 const Contacts := preload("res://sim/contact.gd")
 const Structure := preload("res://sim/structure.gd")
+const Airframe := preload("res://sim/airframe.gd")
 const Fragment := preload("res://sim/fragment.gd")
 const BASE_ELEVATION := 750.0
 const TANK_L := 200.6
@@ -88,11 +89,13 @@ var _integrating := false
 var dents := {}
 var compression := {}
 var flex: Dictionary[StringName, PackedVector4Array] = {}
+var frame_flex: Dictionary[StringName, PackedVector4Array] = {}
 var events: Array[Dictionary] = []
 
 var _aero := Aero.new()
 var _contacts := Contacts.new()
 var _structure := Structure.new()
+var _frame := Airframe.new()
 var _neutral := 0.0
 var _stuck_elevator := 0.0
 var _heat_s := 0.0
@@ -132,6 +135,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 		flex[id] = stations
 	_contacts.reset()
 	_structure.reset(Contacts.GEAR)
+	_frame.reset(frame_flex)
 	touchdowns = 0
 	touchdown_fpm = 0.0
 	worst_fpm = 0.0
@@ -205,6 +209,17 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_aero.evaluate(self)
 
 
+## Deslocamento da célula em metros locais. O ponto de consulta é dado
+## na geometria de repouso em relação ao CG, inclusive após uma ruptura.
+func frame_offset(id: StringName, point: Vector3, old := false) -> Vector3:
+	if id == &"prop":
+		id = &"engine"
+		point = Airframe.HUB
+	if not frame_flex.has(id):
+		return Vector3.ZERO
+	return Airframe.offset(_frame.previous[id] if old else frame_flex[id], id, point)
+
+
 func fail(id: StringName) -> void:
 	if id not in FAILURES or failures.has(id):
 		return
@@ -256,7 +271,9 @@ func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -
 		events.push_back(_event(&"damage", part, point, amount, kind))
 	if after >= 1.0 and part != &"fuselage":
 		detached[part] = true
-		if not _integrating: fragments[part] = Fragment.release(self,part,0.)
+		if not _integrating:
+			_frame.release(part)
+			fragments[part] = Fragment.release(self,part,0.)
 		events.push_back(_event(&"detach", part, point, 1.0, kind))
 		if part == &"engine":
 			strike(&"prop", point, 1.0, kind)
@@ -514,6 +531,7 @@ func step(dt: float, controls: Dictionary) -> void:
 	omega += accel * dt
 	_contacts.collide(self, old_position, old_basis, dt)
 	_structure.advance(self, dt)
+	_frame.advance(self, dt)
 	_integrating = false
 	# Wait until the structural impulse has propagated. The visual frame can
 	# be several ticks later, or skipped entirely when seeking a recording.

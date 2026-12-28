@@ -4,6 +4,8 @@ O impacto de uma asa pode deixar uma dobra que continua mudando o voo. A ponta r
 
 O PT-SDV é fictício. A geometria e os limites de manobra de um treinador real dão referências de escala. As rigidezes, os limiares de escoamento e a resposta a impactos são escolhas para o jogo. Os resultados não permitem avaliar a aeronavegabilidade de um avião.
 
+O [modelo da fuselagem, berço do motor e empenagem](deformacao.md) complementa os 41 graus de liberdade das asas e do trem descritos aqui. As duas redes recebem os impulsos das mesmas sondas de contato e usam a mesma convenção de eixos.
+
 ## O que muda em relação à versão 0.1
 
 O estado do avião continua com seis graus de liberdade. A versão anterior aplicava dano por região, energia de contato e excesso de carga. Agora a carga aerodinâmica e o impulso alimentam também **41 graus de liberdade relativos**. Cada semiasa tem quatro estações móveis, com três translações e uma torção por estação. As três pernas têm três translações cada. As duas raízes ficam presas à cabine.

@@ -6,7 +6,9 @@ Uma asa arrancada pode acertar outro obstáculo enquanto a fuselagem ainda se mo
 
 O dano acumulado de cada semiasa, da empenagem, do motor, da hélice e das três pernas do trem pode provocar ruptura. Antes de criar o fragmento, o passo resolve o contato que causou a separação e a [deformação da estrutura](estrutura.md). O avião perde a contribuição aerodinâmica ou de apoio da peça. O cálculo de massa distingue asas, bloco do motor e empenagem. As pernas e a hélice não têm desconto individual de massa.
 
-Cada parte tem um pivô conferido contra o GLB. A velocidade inicial soma a velocidade de translação da cabine e a parcela de rotação no braço relativo ao centro de gravidade. Pernas e asas admitem uma parcela de velocidade relativa de flexão limitada a 8 m/s. A hélice conserva a fase e recebe rotação limitada a 62 rad/s após a ruptura. As posições das superfícies de comando e das sondas que representam a asa dobrada ficam congeladas na separação.
+Cada parte tem um pivô conferido contra o GLB. A velocidade inicial soma a velocidade de translação da cabine e a parcela de rotação no braço relativo ao centro de gravidade. A variação da flexão acrescenta uma velocidade relativa limitada a 8 m/s. A hélice sai da posição efetiva do cubo, conserva a fase e recebe rotação limitada a 62 rad/s. A posição dos comandos e a forma das sondas ficam congeladas na separação.
+
+O centro do motor e da empenagem incorpora a [deformação da célula](deformacao.md) no momento da ruptura. Cada sonda é deslocada conforme o ponto que representa. A origem da malha continua no pivô original, impedindo que a deformação seja aplicada uma segunda vez. O teste compara os dois referenciais e modifica as estações depois de salvar um instante, confirmando que uma restauração repetida preserva os mesmos vetores.
 
 ## Contatos
 
