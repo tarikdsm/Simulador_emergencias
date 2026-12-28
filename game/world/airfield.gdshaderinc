@@ -27,7 +27,8 @@ vec3 airfield(vec2 p, vec3 base, float aa, float gravel) {
 	float taxi = max(box2(p-vec2(57.,0.),vec2(6.,509.),aa),
 			box2(vec2(p.x-28.5,abs(p.y)-503.),vec2(28.5,6.),aa));
 	float strip = box2(p,vec2(15.,600.),aa);
-	float pavement = max(strip,max(apron,taxi));
+	float parking = box2(p-vec2(191.,336.),vec2(12.,34.),aa);
+	float pavement = max(max(strip,parking),max(apron,taxi));
 	float alt = max(box2(p-vec2(2120.,-260.),vec2(14.,385.),aa),
 			box2(p-vec2(-3650.,1570.),vec2(13.,440.),aa));
 	if (alt > 0.) {
@@ -37,7 +38,8 @@ vec3 airfield(vec2 p, vec3 base, float aa, float gravel) {
 	vec3 road = texture(asphalt,p/6.3).rgb;
 	float wear = texture(asphalt,p/56.0).g;
 	vec3 tarmac = mix(vec3(.039,.045,.051),vec3(.061,.064,.069),taxi*(1.0-strip));
-	tarmac = mix(tarmac,vec3(.22,.208,.179),apron);
+	tarmac = mix(tarmac,vec3(.184,.175,.15),apron);
+	tarmac = mix(tarmac,vec3(.153,.142,.114),parking);
 	tarmac *= clamp(0.82 * road / .35 + 0.18 * wear/.35,vec3(.26),vec3(1.68));
 	vec2 pp = p.y >= 0. ? p : -p;
 	float dist = abs(pp.y);
@@ -45,10 +47,18 @@ vec3 airfield(vec2 p, vec3 base, float aa, float gravel) {
 	// Slab expansion joints and yellow lead-in lines on the apron.
 	float joints = min(abs(mod(pp.x,6.)-3.),abs(mod(pp.y,6.)-3.));
 	tarmac *= 1.0 - .34 * apron * (1.0-smoothstep(.012,.04+aa,joints));
+	float bay = box2(vec2(p.x-187.,mod(p.y-310.,3.12)-1.56), vec2(3.52,.051),aa);
+	tarmac = mix(tarmac,vec3(.41,.365,.318),bay*parking*step(p.y,342.));
+	float pad = length(vec2(p.x-111.,mod(p.y+15.,30.)-15.));
+	float ring = 1.-smoothstep(.04,.096+aa,abs(pad-6.8));
+	tarmac *= 1.-.25 * apron * (1.-smoothstep(2.,6.,pad)) * (.39 + .94*wear);
 	float yellow = max(box2(vec2(p.x-57.,p.y),vec2(.10,503.),aa),
 			box2(vec2(p.x-35.,dist-503.),vec2(22.,.105),aa));
 	yellow = max(yellow, box2(vec2(p.x-95.,mod(p.y+15.,30.)-15.),vec2(38.,.084),aa)*apron);
 	yellow = max(yellow,box2(vec2(p.x-42.,dist-503.),vec2(.24,5.7),aa));
+	yellow = max(yellow,ring*apron*step(72.,p.y)*step(p.y,350.));
+	yellow = max(yellow,box2(vec2(abs(p.x-138.)-11.,p.y-381.),vec2(.116,7.),aa));
+	yellow = max(yellow,box2(vec2(p.x-138.,abs(p.y-381.)-7.),vec2(11.,.116),aa));
 	tarmac = mix(tarmac,vec3(.86,.493,.04),yellow*.88);
 	// Touchdown rubber streaks over a slightly darker centre area.
 	float tracks = exp(-pow((edge-1.35)*.89,2.)) + .43*exp(-pow((edge-3.15)*.8,2.));
@@ -72,15 +82,18 @@ float river_x(float z){
 	return -1460. + 360.*sin(z/855.) + 220.*sin(z/337.+1.) + 70.*sin(z/152.);
 }
 
-vec3 lanes(vec2 p, vec3 base, float aa, float gravel){
+vec3 lanes(vec2 p, vec3 base, float aa, float gravel, float level){
 	float a = abs(p.x - (690.+180.*sin(p.y/630.)+90.*cos(p.y/247.)));
 	float b = abs(p.y - (1270.+186.*sin(p.x/653.)-80.*sin(p.x/390.)));
 	float c = abs(p.x - (river_x(p.y) - 790. - 530.*exp(-pow((p.y+3150.)/1380.,2.))));
 	c += 12. * (1.0-smoothstep(-2110.,-1750.,p.y));
+	float road = abs(p.y-(339.+24.*sin((p.x-156.)/109.))) + 16.*step(p.x, 187.);
+	road += 19.*smoothstep(793.,813.,p.x);
 	float dist = min(a,min(b,c));
+	dist = min(dist, road);
 	float blend = 1. - smoothstep(2.9-aa,4.2+aa,dist);
 	float edge = 1. - smoothstep(.22,.6+aa,abs(dist-1.4));
 	vec3 grit = vec3(.196,.105,.048)*(.65+.33*gravel);
 	grit *= 1.+.18*edge;
-	return mix(base,grit,blend);
+	return mix(base,grit,blend*level);
 }

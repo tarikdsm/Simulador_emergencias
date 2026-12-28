@@ -22,11 +22,11 @@ void fragment() {
 	vec3 n = normalize(vec3(wave.x*(.24+storm*.5),1.,wave.y*(.33+storm*.6)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n,0.)).xyz);
 	float fresnel = pow(1.0 - max(dot(VIEW,NORMAL), 0.), 4.);
-	vec3 deep = mix(vec3(.012,.094,.118), vec3(.008,.038,.042), storm);
-	vec3 shallow = vec3(.097,.21,.158) * (1.0-storm*.5);
+	vec3 deep = mix(vec3(.009,.048,.052), vec3(.008,.029,.032), storm);
+	vec3 shallow = vec3(.046,.099,.067) * (1.0-storm*.5);
 	ALBEDO = mix(shallow, deep, smoothstep(0.,6.5,depth)) * (.92 + n3.g*.16);
-	ALBEDO += .055 * (1.-smoothstep(.0,.27,depth)) + vec3(.065,.14,.18) * fresnel;
-	ROUGHNESS = .19 + .2 * storm + n3.x * .06;
-	SPECULAR = .6;
-	METALLIC = .09;
+	ALBEDO += .026 * (1.-smoothstep(.0,.27,depth)) + vec3(.028,.059,.07) * fresnel;
+	ROUGHNESS = .22 + .2 * storm + n3.x * .11;
+	SPECULAR = .32;
+	METALLIC = .0;
 }

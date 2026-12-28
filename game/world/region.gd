@@ -13,6 +13,7 @@ const Obstacles = preload("res://world/obstacles.gd")
 var heights := FileAccess.get_file_as_bytes("res://art/terrain/height.bin").to_float32_array()
 var obstacles := Obstacles.new(12.0)
 var weather := 0
+var daylight := 0
 var clock := 0.0
 var wind_offset := Vector3.ZERO
 var seed_phase := 0.0
@@ -20,6 +21,11 @@ var seed_phase := 0.0
 
 func _init() -> void:
 	assert(heights.size() == SIDE * SIDE)
+
+
+func select_sky(preset: int) -> void:
+	weather = preset if preset<=2 else 0
+	daylight = maxi(0,preset-2)
 
 
 ## Same diagonal as the visual terrain grid. Distinguish the bed from the water surface.
@@ -42,6 +48,7 @@ func surface(x: float, z: float) -> StringName:
 	if (absf(x) <= 15.0 and absf(z) <= 600.0) \
 			or (absf(x - 57.0) <= 6.0 and absf(z) <= 509.0) \
 			or (x > 0.0 and x < 57.0 and absf(absf(z) - 503.0) < 6.0) \
+			or (absf(x-191.) < 12. and absf(z-336.) < 34.) \
 			or (x > 51.0 and x < 151.0 and z > 52.0 and z < 406.0):
 		return &"paved"
 	if absf(x - AUX_WEST.x) <= 13.0 and absf(z - AUX_WEST.y) <= 440.0:

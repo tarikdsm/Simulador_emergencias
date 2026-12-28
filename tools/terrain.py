@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from scipy.ndimage import map_coordinates
+from watershed import occlusion, sculpt
 
 OUT = Path(__file__).resolve().parents[1] / "game/art/terrain"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -99,7 +100,6 @@ def generate():
         d = np.hypot(np.maximum(abs(x - cx) - half_x, 0), np.maximum(abs(z - cz) - half_z, 0))
         h = y + smooth(d / (275 if cx == 60 else 490)) * (h - y)
     h = h.astype("<f4")
-    h.tofile(OUT / "height.bin")
     del wx, wz, valley, outer, ridge, rolling, rugged, corridor, north, south, feeder, branch, gap
     # Farmland consists of distorted parcels with different planting directions.
     sx = x * 0.912 - z * 0.41 + 65 * field(1100) + 21 * field(420)
@@ -159,16 +159,29 @@ def generate():
         count += len(xx)
     trees = np.concatenate(trees)[:110000].astype("<f4")
     trees.tofile(OUT / "trees.bin")
+    # Preserve the deterministic survey of building and tree positions before
+    # refining mountains. Collision bases use the final, eroded ground.
+    h = sculpt(h, clear, SEED, STEP)
+    h.tofile(OUT / "height.bin")
+    slope = np.hypot(*np.gradient(h, STEP))
+    alpine = smooth((h - 49) / 124)
+    forest += (1 - forest) * alpine * 0.86
+    high_grass = smooth((h - 681 + 125 * field(485)) / 612)
+    rock = smooth((slope + 0.095 * field(168) - 0.51) / 0.73)
+    rock = np.maximum(rock, high_grass * smooth((slope - 0.19) / 0.91) * 0.74)
+    forest *= (1 - rock) * (1 - 0.6 * high_grass)
     # Ground albedo, biome and parcel borders are data maps sampled by the shader.
     albedo = palette[parcel]
     def tint(t, rgb):
         albedo[:] += (np.asarray(rgb, dtype=np.float32) - albedo) * t[:, :, None]
-    tint((1 - smooth(seam / 17)) * 0.64, [78, 88, 45])
-    tint(forest, [54, 85, 47])
-    tint(np.clip(rock, 0, 1), [131, 123, 99])
+    tint((1 - smooth(seam / 17)) * 0.67, [66, 83, 48])
+    tint(alpine, [92, 109, 68])
+    tint(forest, [44, 77, 47])
+    tint(high_grass * (1 - rock), [110, 114, 83])
+    tint(rock, [132, 127, 113])
     tint(1 - smooth((h + 17) / 4), [184, 150, 98])
-    tint(1 - smooth((road - 2) / 7), [162, 127, 83])
-    tint(1 - smooth((clear + 12) / 60), [127, 140, 68])
+    tint((1 - smooth((road - 2) / 6)) * (1 - smooth((slope - 0.09) / 0.16)), [138, 112, 76])
+    tint(1 - smooth((clear + 12) / 60), [108, 129, 69])
     # Vegetation shadows baked under actual crowns keep forests legible at long range.
     shadows = np.zeros((N, N), np.float32)
     np.add.at(shadows, (np.rint((trees[:, 1] + HALF) / STEP).astype(int),
@@ -176,8 +189,7 @@ def generate():
     albedo *= (1 - np.minimum(cv2.GaussianBlur(shadows, (3, 3), 0.73) * 0.19, 0.58))[:, :, None]
     albedo *= (1 + field(200) * 0.037 + field(55) * 0.051 + field(20) * 0.031)[:, :, None]
     # Crevice occlusion. Several baselines make the ridges read from cruise altitude.
-    valley = np.clip((cv2.GaussianBlur(h, (0, 0), 11) - h) / 113, -0.24, 1)
-    albedo *= (1.0 - 0.24 * valley)[:, :, None]
+    albedo *= occlusion(h, STEP)[:, :, None]
     data = np.stack([np.clip(rock, 0, 1), forest, parcel / 14], 2)
     for name, a in [("biome", data * 255), ("albedo", albedo)]:
         cv2.imwrite(str(OUT / (name + ".png")), np.clip(a, 0, 255).astype(np.uint8)[:, :, ::-1],
