@@ -185,7 +185,10 @@ func evaluate(f) -> void:
 	var prop_drag := WINDMILL_CD * (1.0 - smoothstep(0.0, 0.4, power))
 	if f.engine_running:
 		prop_drag *= 0.71
-	if f.detached[&"prop"]:
+	if f.detached[&"prop"] or f.detached[&"engine"]:
+		# O conjunto ausente não transmite a potência residual do motor.
+		# O mesmo termo alimenta a tração, o torque e o sopro na cauda.
+		powered = 0.0
 		prop_drag = 0.0
 	thrust = powered - 0.5 * rho * S * prop_drag * absf(v.z) * (-v.z)
 	force = Vector3.FORWARD * thrust
