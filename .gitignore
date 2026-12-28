@@ -1,0 +1,23 @@
+# Toolchain, generated release packages and working files
+/.engine/
+/.cache/
+/.venv/
+/build/
+/local/
+.godot/
+.import/
+export_credentials.cfg
+*.blend[0-9]*
+*.tmp
+*.log
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.pck
+*.exe
+*.tpz
+*.zip
+.env
