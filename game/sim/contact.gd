@@ -1,0 +1,297 @@
+extends RefCounted
+## Contato com terreno por roda e por zona da célula, em SI.
+## O solo usa suspensão e atrito. As colisões rígidas usam massa efetiva
+## no ponto de impacto e impulsos sequenciais dissipativos.
+
+const REST_HEIGHT := 1.25
+const GEAR := [
+	[&"gear_l", Vector3(-1.27, -1.25, 0.38), 85000.0, 5100.0],
+	[&"gear_r", Vector3(1.27, -1.25, 0.38), 85000.0, 5100.0],
+	[&"gear_n", Vector3(0.0, -1.25, -1.27), 47000.0, 3900.0],
+]
+
+# Centro local, raio das esferas varridas contra obstáculos verticais e
+# espessura para sondar o solo. O disco da hélice tem sondas na periferia.
+const SHELL := [
+	[&"prop", Vector3(0, -0.90, -2.30), 0.11, 0.065],
+	[&"prop", Vector3(-0.80, 0, -2.30), 0.18, 0.16],
+	[&"prop", Vector3(0.80, 0, -2.30), 0.18, 0.16],
+	[&"prop", Vector3(0, 0.90, -2.30), 0.11, 0.065],
+	[&"engine", Vector3(0, 0, -1.65), 0.60, 0.46],
+	[&"fuselage", Vector3(0, 0.12, -0.69), 0.67, 0.65],
+	[&"fuselage", Vector3(0, 0.12, 0.25), 0.67, 0.70],
+	[&"fuselage", Vector3(0, 0.15, 1.29), 0.58, 0.56],
+	[&"fuselage", Vector3(0, 0.19, 2.31), 0.49, 0.45],
+	[&"tail", Vector3(0, 0.22, 3.24), 0.44, 0.36],
+	[&"tail", Vector3(0, 0.23, 4.08), 0.39, 0.30],
+	[&"tail", Vector3(0, 0.23, 4.88), 0.44, 0.24],
+	[&"tail", Vector3(0, 0.23, 5.71), 0.29, 0.20],
+	[&"tail", Vector3(0, 1.22, 5.34), 0.28, 0.25],
+	[&"tail", Vector3(-1.26, 0.23, 5.18), 0.49, 0.08],
+	[&"tail", Vector3(1.26, 0.23, 5.18), 0.49, 0.08],
+	[&"wing_l", Vector3(-1.04, 0.86, -0.02), 0.52, 0.11],
+	[&"wing_l", Vector3(-2.05, 0.88, 0.00), 0.52, 0.11],
+	[&"wing_l", Vector3(-3.06, 0.89, 0.03), 0.52, 0.11],
+	[&"wing_l", Vector3(-4.07, 0.91, 0.05), 0.52, 0.1],
+	[&"wing_l", Vector3(-5.06, 0.92, 0.08), 0.49, 0.1],
+	[&"wing_r", Vector3(1.04, 0.86, -0.02), 0.52, 0.11],
+	[&"wing_r", Vector3(2.05, 0.88, 0.00), 0.52, 0.11],
+	[&"wing_r", Vector3(3.06, 0.89, 0.03), 0.52, 0.11],
+	[&"wing_r", Vector3(4.07, 0.91, 0.05), 0.52, 0.1],
+	[&"wing_r", Vector3(5.06, 0.92, 0.08), 0.49, 0.1],
+	[&"gear_l", Vector3(-1.27, -1.02, 0.38), 0.23, 0.0],
+	[&"gear_r", Vector3(1.27, -1.02, 0.38), 0.23, 0.0],
+	[&"gear_n", Vector3(0, -1.04, -1.27), 0.21, 0.0],
+]
+
+var force := Vector3.ZERO
+var moment := Vector3.ZERO
+var _on := false
+var _air_time := 0.0
+var _wheel_loaded := [false, false, false]
+var _last_strike := [-1.0, -1.0, -1.0]
+var _embed_time := 0.0
+
+
+func reset() -> void:
+	_on = false
+	_air_time = 0.0
+	_wheel_loaded.fill(false)
+	_last_strike.fill(-1.0)
+	_embed_time = 0.0
+
+
+func _touch(f, p: Vector3, kind: StringName, part: StringName) -> void:
+	if not _on and (_air_time > 0.18 or (f.touchdowns == 0 and not f.on_ground)):
+		f.record_touchdown(p, kind, part)
+	_on = true
+	_air_time = 0.0
+	f.on_ground = true
+
+
+static func _normal(f, p: Vector3, kind: StringName) -> Vector3:
+	if kind in [&"paved", &"water"]:
+		return Vector3.UP
+	var dx: float = f.env.ground(p.x + 0.3, p.z) - f.env.ground(p.x - 0.3, p.z)
+	var dz: float = f.env.ground(p.x, p.z + 0.3) - f.env.ground(p.x, p.z - 0.3)
+	return Vector3(-dx, 0.6, -dz).normalized()
+
+
+func _wheel(f, i: int, dt: float) -> void:
+	var wh: Array = GEAR[i]
+	var id: StringName = wh[0]
+	var nose := i == 2
+	var k: float = wh[2]
+	var damping: float = wh[3]
+	var static_load: float = (0.38 / 1.65 if nose else 0.635 / 1.65) * 11343.0
+	var extension := static_load / k
+	f.compression[id] = -extension
+	if f.detached[id] or f.agl_m > 3.2:
+		_wheel_loaded[i] = false
+		return
+	var r: Vector3 = wh[1]
+	var collapse: float = 0.36 * f.damage[id] * f.damage[id]
+	r.y += collapse - extension
+	var p: Vector3 = f.position + f.basis * r
+	var depth: float = f.env.ground(p.x, p.z) - p.y
+	if depth <= 0.0:
+		_wheel_loaded[i] = false
+		return
+	var kind: StringName = f.env.surface(p.x, p.z)
+	if kind == &"water":
+		return
+	_touch(f, p, kind, id)
+	var normal := _normal(f, p, kind)
+	r.y += minf(depth, 0.38)
+	var v: Vector3 = f.velocity + f.basis * f.omega.cross(r)
+	var descent := -v.dot(normal)
+	var front: Vector3 = (-f.basis.z).slide(normal).normalized()
+	if nose:
+		front = front.rotated(normal, -deg_to_rad(10.0) * f.rudder)
+	var right := front.cross(normal)
+	var longitudinal := v.dot(front)
+	var lateral := v.dot(right)
+	var rough := 1.0 if kind == &"paved" else (1.17 if kind == &"grass" else 1.31)
+	var severity := sqrt(maxf(0.0, descent) ** 2 + 0.38 * lateral * lateral) * rough
+	if not _wheel_loaded[i] and f.time_s - _last_strike[i] > 0.24:
+		_last_strike[i] = f.time_s
+		var threshold := 2.45 if nose else 2.8
+		var amount := maxf(0.0, severity - threshold) ** 2 * (0.012 if nose else 0.009)
+		if kind == &"dirt" and nose and severity > 6.0 and longitudinal > 11.0:
+			_embed_time = 0.17
+		f.impact = maxf(f.impact, clampf((severity - 0.4) / 6.0, 0.0, 1.0))
+		f.strike(id, p, amount, kind)
+	_wheel_loaded[i] = true
+	f.compression[id] = minf(0.35, depth - extension + collapse)
+	# Batente progressivo e amortecimento maior na extensão. A pista
+	# nunca atrai o avião, mesmo durante a expansão rápida da mola.
+	var spring := k * depth + 640000.0 * maxf(0.0, depth - 0.155) ** 2
+	var normal_load := maxf(0.0, spring + damping * descent * (1.0 if descent > 0.0 else 1.55))
+	if normal_load <= 0.0:
+		return
+	normal_load = minf(normal_load, 120000.0)
+	var brake: float = 0.0 if nose else (f.brake_l if i == 0 else f.brake_r)
+	var sliding := 0.74 if kind == &"paved" else (0.44 if kind == &"grass" else 0.57)
+	var rolling := 0.022 if kind == &"paved" else (0.046 if kind == &"grass" else 0.073)
+	var braking: float = (rolling + brake * sliding * 0.73 + f.damage[id] * 0.24) * tanh(longitudinal / 0.42)
+	var scrub := sliding * tanh(lateral / maxf(0.51, absf(longitudinal) * 0.15))
+	var friction := (front * braking + right * scrub).limit_length(sliding)
+	# O garfo dianteiro pode enterrar-se em solo fofo sob carga alta.
+	if nose and kind != &"paved" and depth > 0.12:
+		var dig := smoothstep(0.12, 0.24, depth) * (1.38 if kind == &"dirt" else 0.46)
+		friction += front * dig * tanh(longitudinal / 4.0)
+		f.strike(id, p, dig * normal_load * dt / 14000.0, kind)
+	var reaction: Vector3 = f.basis.transposed() * (normal - friction) * normal_load
+	force += reaction
+	moment += r.cross(reaction)
+
+
+func _water(f) -> void:
+	# O ponto mais baixo da seção da cabine continua submersível mesmo
+	# com a aeronave invertida. O arrasto vertical cresce com v².
+	var p: Vector3 = f.position - Vector3.UP * (0.53 + 0.13 * (1.0 - f.basis.y.y))
+	var draft: float = f.env.ground(p.x, p.z) - p.y
+	if draft <= 0.0:
+		return
+	if not f.in_water:
+		var speed: float = maxf(0.0, -f.velocity.y)
+		var severity: float = speed * 0.09 + absf(f.pitch_deg) / 36.0 + absf(f.bank_deg) / 32.0
+		_touch(f, p, &"water", &"fuselage")
+		f.in_water = true
+		f.engine_running = false
+		f.impact = clampf(severity, 0.34, 1.0)
+		f.strike(&"fuselage", p, clampf(severity * 0.45, 0.09, 1.0), &"water")
+		if severity > 1.2 or f.gs_kt > 83.0:
+			f.mark_crash(&"fuselage", p, &"water")
+	_on = true
+	var submersion := clampf(draft / 0.39, 0.0, 1.0)
+	var v: Vector3 = f.velocity
+	var impact_drag := 1250.0 * submersion * maxf(0.0, -v.y) ** 2
+	var vertical := clampf(39000.0 * draft - 10200.0 * v.y + impact_drag, 0.0, 1350000.0)
+	var drag := -Vector3(v.x, 0.0, v.z) * submersion * (43.0 * v.length() + 490.0)
+	force += f.basis.transposed() * (Vector3.UP * vertical + drag)
+	moment += Vector3(0.0, -0.34, 0.0).cross(f.basis.transposed() * drag)
+	moment -= f.omega * f.inertia * (3.9 * submersion)
+	moment += f.basis.transposed() * f.basis.y.cross(Vector3.UP) * (9300.0 * submersion)
+
+
+func support(f, dt: float) -> void:
+	force = Vector3.ZERO
+	moment = Vector3.ZERO
+	_on = false
+	for i in 3:
+		_wheel(f, i, dt)
+	if _embed_time > 0.0:
+		_embed_time -= dt
+		var r := Vector3(0.0, -1.55, -1.27)
+		var v: Vector3 = f.basis.transposed() * f.velocity + f.omega.cross(r)
+		var resistance := minf(215000.0, 1750.0 * maxf(0.0, -v.z) ** 2)
+		force.z += resistance
+		moment += r.cross(Vector3.BACK * resistance)
+	if f.surface == &"water" and f.agl_m < 1.9:
+		_water(f)
+
+
+static func _effective_mass(f, r: Vector3, direction: Vector3) -> float:
+	var axis: Vector3 = r.cross(f.basis.transposed() * direction)
+	return 1.0 / (1.0 / f.mass + axis.dot(axis / f.inertia))
+
+
+static func _apply(f, r: Vector3, j: Vector3) -> void:
+	f.velocity += j / f.mass
+	f.omega += r.cross(f.basis.transposed() * j) / f.inertia
+
+
+static func _severity(part: StringName, energy: float) -> float:
+	# Energia de deformação disponível no modo de impacto local.
+	match part:
+		&"prop":
+			return maxf(0.0, energy - 55.0) / 1800.0
+		&"gear_l", &"gear_r", &"gear_n":
+			return maxf(0.0, energy - 500.0) / 11500.0
+		&"wing_l", &"wing_r":
+			return maxf(0.0, energy - 220.0) / 15600.0
+		&"tail":
+			return maxf(0.0, energy - 400.0) / 18700.0
+		&"engine":
+			return maxf(0.0, energy - 1500.0) / 119000.0
+	return maxf(0.0, energy - 1600.0) / 117000.0
+
+
+func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap: float) -> void:
+	var r: Vector3 = f.basis.transposed() * (p - f.position)
+	var v: Vector3 = f.velocity + f.basis * f.omega.cross(r)
+	var closing := -v.dot(n)
+	if closing <= 0.0:
+		return
+	var me := _effective_mass(f, r, n)
+	var energy := 0.5 * me * closing * closing
+	var loss := _severity(part, energy)
+	if part == &"prop" and f.rpm > 320.0:
+		loss = maxf(loss, 0.80)
+	f.strike(part, p, loss, kind)
+	f.impact = maxf(f.impact, clampf(closing / 6.0, 0.0, 1.0))
+	var fraction := 1.0
+	if f.detached[part]:
+		fraction = 0.34 if part == &"engine" else 0.24
+	# A folga até o obstáculo é descontada para permitir a aproximação
+	# dentro do próprio passo sem atravessar superfícies finas.
+	var j := maxf(0.0, closing * 1.027 - gap) * me * fraction
+	_apply(f, r, n * j)
+	var slide: Vector3 = (f.velocity + f.basis * f.omega.cross(r)).slide(n)
+	var speed := slide.length()
+	if speed > 0.0001:
+		var direction := slide / speed
+		var limit := 0.54 if kind == &"paved" else 0.66
+		var friction := minf(j * limit, speed * _effective_mass(f, r, direction))
+		_apply(f, r, -direction * friction)
+		if not f.detached[part]:
+			f.strike(part, p, minf(0.08, friction * speed / 330000.0), kind)
+
+
+func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
+	var nearest := 1.01
+	var closest := {}
+	var part: StringName = &""
+	var near_terrain: bool = f.agl_m < 8.5
+	# A esfera inclui todas as sondas e o arco de rotação do ponto mais
+	# distante. A rejeição espacial nunca desabilita o teste do terreno.
+	var near_obstacle := true
+	if f.env.has_method(&"may_hit"):
+		near_obstacle = f.env.may_hit(origin, origin + f.velocity * dt, 6.02 + 5.8 * f.omega.length() * dt)
+	if not near_obstacle and not near_terrain:
+		f.on_ground = false
+		_air_time += dt
+		return
+	for shape in SHELL:
+		var id: StringName = shape[0]
+		if f.detached[id]:
+			continue
+		var r: Vector3 = shape[1]
+		var p := origin + rotation * r
+		var v: Vector3 = f.velocity + rotation * f.omega.cross(r)
+		var end := p + v * dt
+		var height: float = shape[3]
+		if near_terrain and height > 0.0:
+			var terrain: float = f.env.ground(end.x, end.z)
+			if end.y < terrain + height:
+				var kind: StringName = f.env.surface(end.x, end.z)
+				if kind != &"water":
+					var n := _normal(f, end, kind)
+					var point := p - n * height
+					_touch(f, point, kind, id)
+					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt))
+		if not near_obstacle:
+			continue
+		var hit: Dictionary = f.env.sweep(p, end, shape[2])
+		if not hit.is_empty() and hit.get("t", 0.0) < nearest and v.dot(hit.normal) < -0.001:
+			nearest = hit.get("t", 0.0)
+			closest = hit
+			part = id
+	if not closest.is_empty():
+		_impact(f, part, closest.position, closest.normal, closest.kind, 0.0)
+	f.on_ground = _on
+	if _on and (f.basis.y.y < 0.32 or (f.detached[&"gear_l"] and f.detached[&"gear_r"])):
+		f.mark_crash(&"fuselage", f.position, f.surface)
+	if not _on:
+		_air_time += dt

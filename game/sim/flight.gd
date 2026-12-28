@@ -1,0 +1,493 @@
+extends RefCounted
+## Simulação local de um avião leve, independente da árvore de cenas.
+## A convenção pública de eixos, estados e comandos está em API.md.
+
+const Aero := preload("res://sim/aero.gd")
+const Contacts := preload("res://sim/contact.gd")
+const BASE_ELEVATION := 750.0
+const TANK_L := 200.6
+const FIXED_MASS := 1012.23
+const PARTS := [&"wing_l", &"wing_r", &"tail", &"engine", &"prop", &"fuselage",
+		&"gear_l", &"gear_r", &"gear_n"]
+const FAILURES := [&"engine", &"partial", &"pump", &"fuel_leak", &"fire",
+		&"alternator", &"pitot", &"flaps", &"elevator", &"aileron", &"brake_l", &"brake_r"]
+
+var env
+var position := Vector3.ZERO
+var basis := Basis.IDENTITY
+var velocity := Vector3.ZERO
+var omega := Vector3.ZERO
+var wind := Vector3.ZERO
+var air_local := Vector3.ZERO
+var rho := Aero.RHO0
+var mass := 1156.66
+var inertia := Vector3(2180.0, 3060.0, 1540.0)
+var elevation := BASE_ELEVATION
+var time_s := 0.0
+var ias_kt := 0.0
+var cas_kt := 0.0
+var tas_kt := 0.0
+var gs_kt := 0.0
+var agl_m := 0.0
+var alt_ft := 0.0
+var vsi_fpm := 0.0
+var pitch_deg := 0.0
+var bank_deg := 0.0
+var heading_deg := 0.0
+var aoa_deg := 0.0
+var slip_deg := 0.0
+var load_g := 1.0
+var surface: StringName = &"paved"
+var stalled := false
+var stall_warning := false
+var overspeed := false
+
+var assisted := true
+var assist_kt := 74.0
+var elevator := 0.0
+var aileron := 0.0
+var rudder := 0.0
+var flaps := 0.0
+var flap_target := 0.0
+var throttle := 0.0
+var mixture := 1.0
+var brake_l := 0.0
+var brake_r := 0.0
+var pump := false
+var fuel := true
+var ignition := true
+var pitot_heat := false
+var fuel_l := TANK_L
+var fuel_flow_lph := 0.0
+var engine_running := true
+var power := 0.0
+var rpm := 0.0
+var battery := 1.0
+var volts := 28.0
+var fire := 0.0
+var failures := {}
+
+var on_ground := true
+var in_water := false
+var crashed := false
+var touchdowns := 0
+var touchdown_fpm := 0.0
+var worst_fpm := 0.0
+var touchdown_kt := 0.0
+var impact := 0.0
+var damage := {}
+var detached := {}
+var dents := {}
+var compression := {}
+var events: Array[Dictionary] = []
+
+var _aero := Aero.new()
+var _contacts := Contacts.new()
+var _neutral := 0.0
+var _stuck_elevator := 0.0
+var _heat_s := 0.0
+var _starter_s := 0.0
+var _pitot_pa := 0.0
+var _pending: Array[Dictionary] = []
+var _dent_severity := {}
+var _true_ias := 0.0
+var _departing := false
+var _lateral_trim := 0.0
+var _nose_trim := 0.0
+
+
+func _init(environment) -> void:
+	env = environment
+	reset(Vector3.ZERO)
+
+
+func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.0,
+		flap_deg := 0, initial_fuel_l := TANK_L) -> void:
+	time_s = 0.0
+	events.clear()
+	_pending.clear()
+	failures.clear()
+	for part in PARTS:
+		damage[part] = 0.0
+		detached[part] = false
+		dents[part] = Vector3.ZERO
+		_dent_severity[part] = 0.0
+	compression = {&"gear_l": 0.0, &"gear_r": 0.0, &"gear_n": 0.0}
+	_contacts.reset()
+	touchdowns = 0
+	touchdown_fpm = 0.0
+	worst_fpm = 0.0
+	touchdown_kt = 0.0
+	impact = 0.0
+	load_g = 1.0
+	on_ground = speed_kt <= 0.0
+	_departing = false
+	_lateral_trim = 0.0
+	_nose_trim = 0.0
+	in_water = false
+	crashed = false
+	stalled = false
+	stall_warning = false
+	overspeed = false
+	assisted = true
+	brake_l = 0.0
+	brake_r = 0.0
+	fuel = true
+	fuel_l = clampf(initial_fuel_l, 0.0, TANK_L)
+	mixture = 1.0
+	engine_running = fuel_l > 0.0
+	ignition = true
+	pump = false
+	pitot_heat = false
+	fire = 0.0
+	volts = 28.0
+	battery = 1.0
+	_starter_s = 0.0
+	_heat_s = 0.0
+	_pitot_pa = 0.0
+	_stuck_elevator = 0.0
+	flaps = clampf(flap_deg, 0.0, 30.0)
+	flap_target = flaps
+	position = spawn
+	if on_ground:
+		position.y = env.ground(position.x, position.z) + Contacts.REST_HEIGHT
+	wind = env.wind(position)
+	omega = Vector3.ZERO
+	velocity = Vector3.ZERO
+	basis = Basis(Vector3.UP, -deg_to_rad(course_deg))
+	_mass_properties()
+	_neutral = 0.045
+	assist_kt = 74.0
+	throttle = 0.0
+	if not on_ground:
+		rho = Aero.density(elevation + position.y)
+		var speed := Aero.calibrated(speed_kt, flaps) * Aero.KT * sqrt(Aero.RHO0 / rho)
+		var qs := 0.5 * rho * speed * speed * Aero.S
+		var gamma := asin(clampf(-descent_fpm * Aero.FT / (60.0 * speed), -0.98, 0.98))
+		var weight := mass * Aero.G
+		var a := Aero.trim_alpha(qs, weight * cos(gamma), flaps)
+		velocity = -basis.z * speed * cos(gamma) + Vector3.UP * speed * sin(gamma) + wind
+		basis *= Basis(Vector3.RIGHT, a + gamma)
+		var cl := weight * cos(gamma) / qs
+		var drag := Aero.section_drag(cl, flaps, 1.0) * qs
+		var required := drag + weight * sin(gamma)
+		throttle = clampf(required / maxf(1.0, Aero.max_thrust(speed, rho)), 0.0, 1.0)
+		_neutral = Aero.trim_elevator(a, flaps) * qs / (qs + 1.55 * maxf(0.0, required))
+		assist_kt = clampf(speed_kt, 58.0, 130.0)
+	power = throttle if engine_running else 0.0
+	elevator = _neutral
+	aileron = 0.0
+	rudder = 0.0
+	_read_state()
+	fuel_flow_lph = _burn_rate()
+	rpm = _rpm_target(false)
+	_aero.evaluate(self)
+
+
+func fail(id: StringName) -> void:
+	if id not in FAILURES or failures.has(id):
+		return
+	failures[id] = true
+	match id:
+		&"engine":
+			engine_running = false
+		&"fire":
+			fire = 0.42
+		&"pitot":
+			_heat_s = 0.0
+			_pitot_pa = _pressure() + 0.5 * rho * air_local.length_squared()
+		&"elevator":
+			_stuck_elevator = elevator
+	_pending.push_back(_event(&"failure", id, position, 1.0, id))
+
+
+func _event(type: StringName, part: StringName, point: Vector3, value: float, kind: StringName) -> Dictionary:
+	return {"type": type, "part": part, "position": point,
+			"severity": clampf(value, 0.0, 1.0), "kind": kind}
+
+
+func mark_crash(part: StringName, point: Vector3, kind: StringName) -> void:
+	if not crashed:
+		crashed = true
+		events.push_back(_event(&"crash", part, point, 1.0, kind))
+
+
+func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -> void:
+	if amount <= 0.0 or detached[part]:
+		return
+	var before: float = damage[part]
+	var after := minf(1.0, before + amount)
+	damage[part] = after
+	if amount >= _dent_severity[part]:
+		_dent_severity[part] = amount
+		dents[part] = basis.transposed() * (point - position)
+	if amount >= 0.01 or int(before * 10.0) < int(after * 10.0):
+		events.push_back(_event(&"damage", part, point, amount, kind))
+	if after >= 1.0 and part != &"fuselage":
+		detached[part] = true
+		events.push_back(_event(&"detach", part, point, 1.0, kind))
+		if part == &"engine":
+			strike(&"prop", point, 1.0, kind)
+		if part in [&"wing_l", &"wing_r", &"engine", &"tail"]:
+			mark_crash(part, point, kind)
+	if part == &"fuselage" and after >= 0.72:
+		mark_crash(part, point, kind)
+	if part in [&"prop", &"engine"] and after >= 0.64:
+		engine_running = false
+
+
+func record_touchdown(point: Vector3, kind: StringName, part: StringName) -> void:
+	touchdowns += 1
+	touchdown_fpm = maxf(0.0, -velocity.y * 60.0 / Aero.FT)
+	worst_fpm = maxf(worst_fpm, touchdown_fpm)
+	touchdown_kt = Vector2(velocity.x, velocity.z).length() / Aero.KT
+	events.push_back(_event(&"touchdown", part, point, touchdown_fpm / 1350.0, kind))
+
+
+func _mass_properties() -> void:
+	var wing_loss := float(int(detached[&"wing_l"]) + int(detached[&"wing_r"]))
+	var engine_loss := float(int(detached[&"engine"]))
+	var tail_loss := float(int(detached[&"tail"]))
+	var fuel_mass := fuel_l * 0.72
+	mass = FIXED_MASS + fuel_mass - 57.0 * wing_loss - 142.0 * engine_loss - 24.0 * tail_loss
+	var lateral := 2.8 * fuel_mass - 310.0 * wing_loss
+	var longitudinal := 320.0 * tail_loss + 235.0 * engine_loss
+	inertia = Vector3(2180.0 - longitudinal, 2656.0 + lateral - longitudinal, 1136.0 + lateral)
+
+
+func _pressure() -> float:
+	return 101325.0 * pow(1.0 - 0.0065 * clampf(elevation + position.y, -500.0, 11000.0) / 288.15, 5.25588)
+
+
+func _read_state() -> void:
+	wind = env.wind(position)
+	rho = Aero.density(elevation + position.y)
+	surface = env.surface(position.x, position.z)
+	agl_m = position.y - env.ground(position.x, position.z)
+	alt_ft = (position.y + elevation) / Aero.FT
+	vsi_fpm = velocity.y * 60.0 / Aero.FT
+	gs_kt = Vector2(velocity.x, velocity.z).length() / Aero.KT
+	air_local = basis.transposed() * (velocity - wind)
+	tas_kt = air_local.length() / Aero.KT
+	cas_kt = tas_kt * sqrt(rho / Aero.RHO0)
+	_true_ias = Aero.indicated(cas_kt, flaps)
+	if failures.has(&"pitot"):
+		var trapped := sqrt(2.0 * maxf(0.0, _pitot_pa - _pressure()) / Aero.RHO0)
+		ias_kt = Aero.indicated(trapped / Aero.KT, flaps)
+	else:
+		ias_kt = _true_ias
+	pitch_deg = rad_to_deg(asin(clampf(-basis.z.y, -1.0, 1.0)))
+	bank_deg = rad_to_deg(atan2(-basis.x.y, basis.y.y))
+	heading_deg = fposmod(rad_to_deg(atan2(-basis.z.x, basis.z.z)), 360.0)
+	var longitudinal := Vector2(air_local.y, air_local.z).length()
+	aoa_deg = rad_to_deg(atan2(-air_local.y, -air_local.z)) if longitudinal > 0.4 else 0.0
+	slip_deg = rad_to_deg(atan2(air_local.x, longitudinal)) if tas_kt > 1.0 else 0.0
+	overspeed = _true_ias > 163.0 or (flaps > 0.1 and _true_ias > (85.0 if flaps > 10.0 else 110.0))
+
+
+func _rpm_target(start: bool) -> float:
+	if detached[&"prop"] or detached[&"engine"] or in_water:
+		return 0.0
+	var u := maxf(0.0, -air_local.z)
+	var windmill := clampf(32.0 * u - 170.0, 0.0, 2900.0)
+	if not engine_running:
+		return maxf(260.0 if start else 0.0, windmill)
+	var static_rpm := 725.0 + 1625.0 * sqrt(power)
+	return maxf(windmill, static_rpm + 5.4 * u)
+
+
+func _burn_rate() -> float:
+	return 4.0 + 45.0 * power * (rho / Aero.RHO0) if engine_running else 0.0
+
+
+func _systems(dt: float, c: Dictionary) -> void:
+	throttle = clampf(c.get("throttle", throttle), 0.0, 1.0)
+	mixture = clampf(c.get("mixture", mixture), 0.0, 1.0)
+	fuel = c.get("fuel", fuel)
+	ignition = c.get("ignition", ignition)
+	pump = c.get("pump", pump)
+	pitot_heat = c.get("pitot_heat", pitot_heat)
+	flap_target = clampf(c.get("flaps", flap_target), 0.0, 30.0)
+	var generating := engine_running and not failures.has(&"alternator")
+	var moving := not failures.has(&"flaps") and not is_equal_approx(flaps, flap_target)
+	var start: bool = c.get("starter", false) and not engine_running and battery > 0.05
+	var amps := 8.0 + 6.0 * int(pump) + 8.0 * int(pitot_heat) + 9.0 * int(moving) + 92.0 * int(start)
+	# Autonomia elétrica abreviada para os cenários de jogo.
+	battery = clampf(battery + dt * (0.012 if generating else -amps / 2200.0), 0.0, 1.0)
+	volts = 28.0 if generating else (20.0 + 4.6 * battery if battery > 0.0 else 0.0)
+	if moving and volts > 0.0:
+		flaps = move_toward(flaps, flap_target, dt * 4.2)
+	if failures.has(&"pitot"):
+		_heat_s = move_toward(_heat_s, 11.0 if pitot_heat and volts > 0 else 0.0, dt)
+		if _heat_s >= 10.0:
+			failures.erase(&"pitot")
+	var delivery := not failures.has(&"pump") or (pump and volts > 0.0)
+	var feeding := fuel and fuel_l > 0.0 and mixture > 0.075 and delivery
+	if fire > 0.0:
+		fire = clampf(fire + dt * (0.055 if feeding else -0.19), 0.0, 1.0)
+		strike(&"engine", position - basis.z * 1.65, fire * dt * 0.023, &"fire")
+		if fire <= 0.0:
+			failures.erase(&"fire")
+	var capable: bool = not (failures.has(&"engine") or in_water or damage[&"prop"] >= 0.64 or damage[&"engine"] >= 0.64)
+	_starter_s = _starter_s + dt if start else 0.0
+	if not feeding or not ignition or not capable:
+		engine_running = false
+	elif rpm > 500.0 or _starter_s > 0.76:
+		engine_running = true
+	var requested := 0.0
+	if engine_running:
+		requested = throttle * smoothstep(0.075, 0.73, mixture)
+		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * fire)
+		if failures.has(&"partial"):
+			requested *= 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
+	power = lerpf(power, requested, 1.0 - exp(-dt * (3.8 if engine_running else 7.0)))
+	rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
+	fuel_flow_lph = _burn_rate()
+	var leak: float = 1.25 if failures.has(&"fuel_leak") else 0.0
+	fuel_l = maxf(0.0, fuel_l - dt * (fuel_flow_lph / 3600.0 + leak))
+	_mass_properties()
+
+
+func _assisted_pitch(input: float, dt: float) -> float:
+	if on_ground and power > 0.66 and _true_ias > 28.0:
+		_departing = true
+	if agl_m > 24.0 or _true_ias >= 69.0 or power < 0.6:
+		_departing = false
+	if on_ground or (agl_m < 1.5 and _true_ias < 40.0):
+		var rotation := deg_to_rad(12.0 * input) * smoothstep(23.0, 48.0, _true_ias)
+		return 3.0 * (rotation - deg_to_rad(pitch_deg)) - 1.15 * omega.x + 0.045
+	# O assistente pede um ângulo de trajetória compatível com o excesso de
+	# potência disponível e o arrasto. Toda a resposta passa pelo profundor.
+	assist_kt = clampf(assist_kt - input * dt * 5.0, 55.0, 130.0)
+	var target := assist_kt
+	if power < 0.09:
+		target = lerpf(68.0 - flaps * 0.205, target, power / 0.09)
+	elif flaps > 0.0:
+		target = minf(target, 76.0 - 0.41 * flaps)
+	var stall_speed := sqrt(2.0 * mass * Aero.G / (Aero.RHO0 * Aero.S * Aero.max_cl(flaps))) / Aero.KT
+	var bank_factor := maxf(0.53, cos(deg_to_rad(bank_deg)))
+	var v := maxf(Aero.calibrated(target, flaps), stall_speed * 1.13 / sqrt(bank_factor))
+	var qs := 0.5 * Aero.RHO0 * Aero.S * (v * Aero.KT) ** 2
+	var weight := mass * Aero.G
+	var cl := weight / (qs * bank_factor)
+	var target_a := Aero.trim_alpha(qs, weight / bank_factor, flaps)
+	var drag := qs * Aero.section_drag(cl, flaps, 1.0)
+	var gamma := clampf((_aero.thrust - drag) / weight, -0.29, 0.21)
+	var feedback := clampf((cas_kt - v) * 0.009, -0.22, 0.20)
+	var target_pitch := target_a + gamma + feedback + input * deg_to_rad(12.4)
+	if _departing:
+		# Acelerar para Vy sem apontar o nariz para a pista ao aliviar
+		# o manche. A rotação no solo ainda depende do comando do piloto.
+		var departure_pitch := deg_to_rad(11.9 + 2.5 * maxf(input, 0.0) + 13.0 * minf(input, 0.0))
+		target_pitch = lerpf(departure_pitch, target_pitch, smoothstep(58.0, 69.0, _true_ias))
+	target_pitch = clampf(target_pitch, -0.45, 0.46)
+	var error := target_pitch - deg_to_rad(pitch_deg)
+	var feed := Aero.trim_elevator(clampf(_aero.alpha, -0.25, 0.26), flaps)
+	feed *= qs / (qs + maxf(0.0, _aero.thrust) * 1.55)
+	return feed + 3.35 * error - 1.38 * omega.x
+
+
+func _controls(dt: float, c: Dictionary) -> void:
+	var pitch := clampf(c.get("pitch", 0.0), -1.0, 1.0)
+	var roll := clampf(c.get("roll", 0.0), -1.0, 1.0)
+	var yaw := clampf(c.get("yaw", 0.0), -1.0, 1.0)
+	var trim := clampf(c.get("trim", 0.0), -1.0, 1.0)
+	var brake := clampf(c.get("brake", 0.0), 0.0, 1.0)
+	brake_l = 0.0 if failures.has(&"brake_l") else maxf(brake, clampf(c.get("brake_l", 0.0), 0.0, 1.0))
+	brake_r = 0.0 if failures.has(&"brake_r") else maxf(brake, clampf(c.get("brake_r", 0.0), 0.0, 1.0))
+	assisted = c.get("assisted", true)
+	var e := _neutral + pitch
+	var a := roll
+	var r := yaw
+	if assisted and not crashed:
+		e = _assisted_pitch(pitch, dt)
+		var speed := maxf(8.0, -air_local.z)
+		var level_bias := clampf(-_aero.force.x / (mass * Aero.G), -0.02, 0.02)
+		var bank_error := deg_to_rad(38.0 * roll - bank_deg) + level_bias
+		var desired_rate := clampf(bank_error * 1.53, -0.70, 0.70)
+		a = (1.35 * desired_rate + 0.35 * omega.z) / maxf(0.29, speed * 0.015)
+		var slipstream := maxf(0.0, _aero.thrust) * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))
+		var qs := 0.5 * rho * Aero.S * speed * speed
+		a += slipstream * 0.059 / (Aero.SEMI_ARM * qs * Aero.LIFT_SLOPE * Aero.AILERON_ALPHA)
+		if absf(roll) < 0.01 and not on_ground and absf(bank_deg) < 3.0 and absf(yaw) < 0.05:
+			_lateral_trim = clampf(_lateral_trim + bank_error * dt * 0.88, -0.09, 0.09)
+		else:
+			_lateral_trim = move_toward(_lateral_trim, 0.0, dt * 0.06)
+		a += _lateral_trim
+		var target_yaw := Aero.G * sin(deg_to_rad(bank_deg)) / speed
+		r += clampf(1.4 * _aero.beta + 1.5 * (target_yaw + omega.y), -0.65, 0.65)
+		r += slipstream * (0.044 + 0.46 * clampf(_aero.alpha, 0.0, 0.24)) / (Aero.TAIL_ARM * 0.063 * (qs + maxf(0.0, _aero.thrust) * 2.45))
+		r += 0.11 * (a - _lateral_trim)
+		if on_ground:
+			if absf(yaw) < 0.05 and absf(roll) < 0.1:
+				_nose_trim = clampf(_nose_trim + omega.y * dt * 0.86, -0.28, 0.28)
+			else:
+				_nose_trim = 0.0
+			r = yaw + clampf(1.35 * omega.y + power * 0.022 + _nose_trim, -0.35, 0.35)
+		else:
+			_nose_trim = 0.0
+		if _true_ias < 26.0:
+			a = roll
+	if failures.has(&"aileron"):
+		a *= 0.16
+	if failures.has(&"elevator"):
+		e = _stuck_elevator
+	e += 0.26 * trim
+	elevator = move_toward(elevator, clampf(e, -1.0, 1.0), dt * 2.7)
+	aileron = move_toward(aileron, clampf(a, -1.0, 1.0), dt * 3.0)
+	rudder = move_toward(rudder, clampf(r, -1.0, 1.0), dt * 3.0)
+
+
+func _structural_loads(dt: float) -> void:
+	var normal_limit := 3.0 if flaps > 0.5 else 3.8
+	var excessive := maxf(0.0, _true_ias / 163.0 - 1.0)
+	var side := -1.0
+	for part in [&"wing_l", &"wing_r"]:
+		var lift := _aero.left_lift if side < 0.0 else _aero.right_lift
+		var load := lift / (0.5 * mass * Aero.G)
+		var stress := maxf(load / normal_limit, -load / 1.52)
+		var excess := maxf(0.0, stress - 1.05 + damage[part] * 0.45)
+		var hazard := excess * excess * 2.3 + 1.9 * excessive * excessive
+		var joint := position + basis * Vector3(side * 1.16, 0.86, 0.1)
+		strike(part, joint, dt * hazard, &"overload")
+		side = 1.0
+	if flaps > 0.1:
+		var limit := 85.0 if flaps > 10.0 else 110.0
+		if _true_ias > 1.16 * limit:
+			fail(&"flaps")
+
+
+func step(dt: float, controls: Dictionary) -> void:
+	events.clear()
+	if dt <= 0.0:
+		return
+	events.append_array(_pending)
+	_pending.clear()
+	time_s += dt
+	impact *= exp(-dt * 5.5)
+	_systems(dt, controls)
+	_controls(dt, controls)
+	_aero.evaluate(self)
+	_structural_loads(dt)
+	var old_basis := basis
+	var old_position := position
+	var weight := mass * Aero.G
+	var local_force := _aero.force
+	var local_moment := _aero.moment
+	_contacts.support(self, dt)
+	local_force += _contacts.force
+	local_moment += _contacts.moment
+	load_g = local_force.y / weight
+	velocity += (basis * local_force / mass + Vector3.DOWN * Aero.G) * dt
+	var accel := (local_moment - omega.cross(omega * inertia)) / inertia
+	omega += accel * dt
+	_contacts.collide(self, old_position, old_basis, dt)
+	position += velocity * dt
+	var rate := omega.length()
+	if rate > 0.000001:
+		var dq := Quaternion(omega / rate, rate * dt)
+		basis = Basis((basis.get_rotation_quaternion() * dq).normalized())
+	_read_state()
+	var aerodynamic := not on_ground and cas_kt > 18.0
+	stall_warning = aerodynamic and _aero.peak_alpha >= deg_to_rad(-4.1)
+	stalled = aerodynamic and _aero.peak_alpha >= deg_to_rad(-0.9 if stalled else 0.0)

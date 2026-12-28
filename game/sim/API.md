@@ -10,7 +10,9 @@ f.step(1.0 / 120.0, {"pitch": 0.0, "roll": 0.0, "yaw": 0.0,
 aircraft.global_transform = Transform3D(f.basis, f.position)
 ```
 
-`reset(spawn, speed_kt := 0.0, heading_deg := 0.0, descent_fpm := 0.0, flap_deg := 0)` reinicia a aeronave completa. Em voo, informe posição do CG em metros no mundo, velocidade indicada em nós, rumo em graus a partir de −Z no sentido horário e descida **positiva** em pés/min. Com velocidade zero, o trem se apoia no chão em X/Z e ignora o Y fornecido. O valor de `f.throttle` após o reset é a potência inicial sugerida. O modelo parte com motor ligado e sem freio de estacionamento. Execute um `step(dt, controls)` por tick, a 120 Hz.
+`reset(spawn, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.0, flap_deg := 0, initial_fuel_l := 200.6)` reinicia a aeronave completa. Em voo, informe posição do CG em metros no mundo, velocidade indicada em nós, rumo em graus a partir de −Z no sentido horário e descida **positiva** em pés/min. Com velocidade zero, o trem se apoia no chão em X/Z e ignora o Y fornecido. O valor de `f.throttle` após o reset é a potência inicial sugerida. O motor parte ligado se houver combustível utilizável. O freio inicia solto. Execute um `step(dt, controls)` por tick, a 120 Hz.
+
+Para a pane seca, use `f.reset(Vector3(0, env.ground(0, 4400) + 400, 4400), 70.0, 0.0, 0.0, 0, 0.03135)`. Com a potência inicial, a reserva utilizável acaba em cerca de 5 s pelo consumo natural. Detecte `not f.engine_running and f.fuel_l <= 0.0`. Alterar a potência muda esse tempo. Para a pane mecânica, omita o último parâmetro e chame `f.fail(&"engine")` aos 5 s.
 
 ## Comandos
 
@@ -78,3 +80,7 @@ Centro de gravidade na origem, nariz para −Z, direita +X, cima +Y. Valores em 
 ## Ambiente injetado
 
 O objeto fornecido em `Flight.new(env)` implementa `ground(x,z) -> float`, `surface(x,z) -> StringName` (paved, grass, dirt, water), `wind(p: Vector3) -> Vector3` em m/s e `sweep(a: Vector3, b: Vector3, radius: float) -> Dictionary`. A varredura retorna o primeiro obstáculo com `position`, `normal` externa no mundo e `kind`, ou dicionário vazio. O solo é tratado separadamente. As alturas de terreno são locais. O vento aponta **para onde** o ar se desloca.
+
+Se houver `may_hit(a, b, radius) -> bool`, retornar falso descarta só os obstáculos dentro desse volume. A rejeição deve ser conservadora. O campo opcional `t` do resultado de `sweep` é a fração percorrida de 0 a 1 e permite resolver primeiro o impacto mais próximo.
+
+Os cenários de referência e os limites da simulação constam em [Física e validação](../../docs/fisica.md). Os testes de integração estão em [sim_routes.gd](../tests/sim_routes.gd).
