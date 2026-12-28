@@ -51,6 +51,9 @@ static func _cas_point(i: int, flap: float) -> float:
 
 
 static func indicated(kt: float, flap: float) -> float:
+	if flap == 0.0:
+		var j := clampi(CLEAN.bsearch(kt, false), 1, CLEAN.size() - 1)
+		return lerpf(INDICATED[j - 1], INDICATED[j], inverse_lerp(CLEAN[j - 1], CLEAN[j], kt))
 	var prev := 0.0
 	for i in range(1, INDICATED.size()):
 		var cur := _cas_point(i, flap)
@@ -61,11 +64,11 @@ static func indicated(kt: float, flap: float) -> float:
 
 
 static func calibrated(kt: float, flap: float) -> float:
-	for i in range(1, INDICATED.size()):
-		if kt < INDICATED[i] or i == INDICATED.size() - 1:
-			var t := inverse_lerp(INDICATED[i - 1], INDICATED[i], kt)
-			return lerpf(_cas_point(i - 1, flap), _cas_point(i, flap), t)
-	return 0.0
+	var i := clampi(INDICATED.bsearch(kt, false), 1, INDICATED.size() - 1)
+	var t := inverse_lerp(INDICATED[i - 1], INDICATED[i], kt)
+	if flap == 0.0:
+		return lerpf(CLEAN[i - 1], CLEAN[i], t)
+	return lerpf(_cas_point(i - 1, flap), _cas_point(i, flap), t)
 
 
 static func lift_offset(flap: float) -> float:
