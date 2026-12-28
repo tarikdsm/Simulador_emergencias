@@ -157,7 +157,9 @@ As seis janelas registraram zero compilações nos contadores `draw`, `surface` 
 
 ### Passo crítico e caixa-preta
 
-O [teste de CPU](../game/tests/perf_meteor.gd) compara o choque normal com outro em que o lançamento é adiado 17 passos para coincidir com a gravação de um estado completo. As medições abaixo são as medianas dos p95 de cinco execuções com 128 impactos por condição, após duas repetições de aquecimento. O relógio em microssegundos teve custo médio de leitura abaixo de 0,06 µs. Os valores incluem a gravação do comando. Os passos com captura completa entram apenas na última linha.
+O [teste de CPU](../game/tests/perf_meteor.gd) compara o mesmo choque com e sem gravação simultânea de um estado completo. Após a revisão da hélice, atrasar o lançamento em 17 passos mudou a trajetória e o instante da colisão. Agora o teste antecipa só o início da gravação em 17 passos, exige o impacto no passo 643 em ambos os casos e compara os estados byte a byte. O [ensaio do modelo de voo](otimizacao-estrutura.md) mede separadamente o custo das forças e da estrutura.
+
+Os valores abaixo são a referência histórica anterior à nova hélice. São medianas dos p95 de cinco execuções com 128 impactos por condição, após duas repetições de aquecimento. O relógio em microssegundos teve custo médio de leitura abaixo de 0,06 µs. Os valores incluem a gravação do comando. Os passos com captura completa entram apenas na última linha.
 
 | Etapa | Tempo p95 |
 | --- | ---: |

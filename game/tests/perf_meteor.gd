@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 extends SceneTree
 ## Measure the one-off strike separately from the average over the entire flight.
-## Both runs start on the same whole second. Move the scheduled launch in the
-## second run so a 4 Hz checkpoint is captured in the same tick as the strike.
+## Measure the same flight ticks in both series. Starting the recorder earlier
+## aligns a 4 Hz checkpoint with the strike without moving the aircraft at launch.
 
 const Sortie := preload("res://play/sortie.gd")
 const Pilot := preload("res://play/pilot.gd")
@@ -58,10 +58,11 @@ func _run() -> void:
 	session.begin(Sortie.METEOR)
 	pilot.reset(session.f)
 	box.begin(session, pilot.command)
-	for i in WARMUP * HZ:
+	for i in WARMUP * HZ - STRIDE:
 		session.step(DT, pilot.command)
 		box.record(pilot.command)
 	var before := box._frame.capture()
+	for i in STRIDE: session.step(DT, pilot.command)
 	var event_tick := 0
 	for tick in RUN:
 		session.step(DT, pilot.command)
@@ -72,7 +73,8 @@ func _run() -> void:
 		printerr("Missing perforation in mission")
 		quit(1)
 		return
-	var delay := posmod(-event_tick, STRIDE)
+	var strike := var_to_bytes(box._frame.capture())
+	var preroll := posmod(-event_tick, STRIDE)
 	var timer := PackedFloat64Array()
 	timer.resize(4096)
 	for i in timer.size():
@@ -81,25 +83,31 @@ func _run() -> void:
 	var result := {"runs": repetitions, "hz": HZ, "strike_tick": event_tick + WARMUP * HZ,
 		"timer_us": Samples.stats(timer),
 		"lead_s": session.meteor.collision_s - session.meteor.started_s,
-		"delay_ticks": delay, "diameter_m": session.meteor.diameter}
-	result.mission = _series(before, 0, event_tick)
-	result.aligned = _series(before, delay, event_tick + delay)
+		"record_preroll_ticks": preroll, "diameter_m": session.meteor.diameter}
+	result.mission = _series(before, 0, event_tick, strike)
+	result.aligned = _series(before, preroll, event_tick, strike)
 	result.review = _review(event_tick + WARMUP * HZ)
 	result.failures = failures
 	print("AUDIT_METEOR ", JSON.stringify(result))
 	quit(1 if failures else 0)
 
 
-func _series(before: Array, delay: int, impact: int) -> Dictionary:
+func _series(before: Array, preroll: int, impact: int, strike: PackedByteArray) -> Dictionary:
 	var by_phase := {}
 	for phase in PHASES: by_phase[phase] = Series.new()
 	var snapshots := Series.new()
 	var command := pilot.command
+	# Start measuring at the same instant, with zero or more commands already recorded.
+	box._frame.restore(before)
+	for i in STRIDE - preroll: session.step(DT, command)
+	var initial := box._frame.capture()
 	var reference := PackedByteArray()
 	for run in range(-2, repetitions):
-		box._frame.restore(before)
-		session.scheduled += delay * DT
+		box._frame.restore(initial)
 		box.begin(session, command)
+		for i in preroll:
+			session.step(DT, command)
+			box.record(command)
 		var hits := 0
 		for tick in range(1, RUN + 1):
 			var previous := session.meteor.phase
@@ -119,10 +127,15 @@ func _series(before: Array, delay: int, impact: int) -> Dictionary:
 				if ev.kind == &"meteor" and ev.type == &"damage":
 					hits += 1
 					_check(tick == impact and session.f.perforation.w > 0., "late or missing strike")
+					var snapshot := box._checkpoints.has(box.end)
+					_check(box.end == impact + preroll and snapshot == (preroll > 0 or impact % STRIDE == 0),
+							"incorrect checkpoint alignment at strike")
+					var frame: Array = box._checkpoints[box.end] if snapshot else box._frame.capture()
+					_check(var_to_bytes(frame) == strike, "different flight state at strike")
 					phase = "impact"
 			if run < 0: continue
 			var series: Series = by_phase[phase]
-			if tick % STRIDE == 0 and phase != "impact":
+			if box.end % STRIDE == 0 and phase != "impact":
 				snapshots.push(start, split, stop)
 			else:
 				series.push(start, split, stop)
