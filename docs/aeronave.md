@@ -27,6 +27,7 @@ $godot = '.\.engine\Godot_v4.8-stable_win64_console.exe'
 & $godot --headless --path game --import
 & $godot --headless --path game --script res://tests/plane_validation.gd
 & $godot --headless --path game --script res://tests/plane_crew.gd
+& $godot --headless --path game --script res://tests/plane_night.gd
 ```
 
 O [teste opcional no Blender](../tools/aircraft/blender_check.py) compara a hierarquia, as contagens de triângulos e as texturas com o índice do GLB. Verifica se o Blender precisou corrigir alguma malha. Acrescente `-- --editor-copy` para gerar uma cópia com imagens incorporadas em `tools/aircraft/preview/pt_sdv.blend`. O script preserva cópias existentes. Alterações feitas nessa cópia ficam separadas do gerador. Os efeitos de material e as animações dinâmicas rodam no Godot.
@@ -58,6 +59,26 @@ O [controlador da pose](../game/aircraft/crew.gd) recebe o estado do voo depois 
 * No [material do piloto](../game/aircraft/crew.gdshader), as coordenadas UV da calça e dos sapatos guardam os pesos de deslocamento dos joelhos e dos pés. O joelho cede ao manche e cada pé segue a posição longitudinal do respectivo pedal. A aplicação individual dos freios não articula os tornozelos. A trama usa o grão já existente.
 
 O [ensaio de pose](../game/tests/plane_crew.gd) passou em 4.849 verificações, com 369 combinações de manche e potência. Checa o encaixe das mãos e articulações com tolerância de 0,1 mm, a altura do headset, a troca de câmera e a conservação do estado físico. O alongamento máximo dos braços foi de 5,4%. A menor folga estimada entre o antebraço esquerdo e a calça foi de 2,9 mm usando uma cápsula de raio variável e os vértices da calça. Essa estimativa cobre as poses amostradas e não constitui um teste de colisão de toda a malha.
+
+## Iluminação noturna
+
+O [controlador de luzes](../game/aircraft/night.gd) só ativa o conjunto noturno quando a região informa `daylight == 3`, inclusive se sobrevier uma tempestade. Na ausência desse dado usa a configuração original da aeronave. As indicações de velocidade, voo e motor continuam a vir da simulação. Nenhuma luz acrescenta consumo ao modelo elétrico.
+
+* As escalas e inscrições têm iluminação âmbar e os ponteiros são um pouco mais claros. A tela central reduz o brilho, preservando o contraste dos números e da carta. A hélice reflete menos luz para evitar um anel claro sobre a pista.
+* Quatro fontes indiretas atendem o painel, o piloto e os comandos. As [máscaras de iluminação](https://docs.godotengine.org/en/stable/classes/class_light3d.html#class-light3d-property-light-cull-mask) separam a cabine na camada 17 e as manetes e controles da parte inferior na camada 18. O para-brisa e a fuselagem ficam fora desses grupos.
+* O brilho acompanha a tensão do barramento segundo `clamp(volts / 28, 0, 1) ^ 2,15`. Com perda do alternador a bateria sustenta os instrumentos elétricos até a descarga. Sem tensão apagam-se os visores, a luz das escalas e as lanternas. A luz ambiente ainda permite distinguir os instrumentos mecânicos. O horizonte artificial usa um tom residual para representar essa luz.
+* Na asa esquerda, o facho de táxi alcança 65 m e o de pouso, 146 m. Convergem para a frente do avião com aberturas e inclinações diferentes. As fontes acompanham a flexão da asa. A navegação usa vermelho à esquerda, verde à direita e branco na cauda. O [halo das luzes](../game/aircraft/corona.gdshader) usa o teste de profundidade da cena. Os pulsos duplos das pontas e a luz vermelha da deriva seguem o relógio de voo. A ruptura de uma asa ou da cauda corta a alimentação daquele conjunto.
+
+O [teste noturno](../game/tests/plane_night.gd) passou em 187 verificações sem janela, incluindo a descarga da bateria após pane de alternador, o retorno no replay, as rupturas e a saída do modo noturno. Nas capturas diurnas de controle a 1440 × 810, as linhas de 300 a 809 da cabine e do painel ficaram idênticas às capturas anteriores. Nas demais linhas a maior variação foi de um nível por canal em 255.
+
+Para conferir as 18 tomadas, rode o primeiro comando abaixo. Os arquivos `night_*.png` ficam em `tools/aircraft/preview/`. Acrescente `--quick` depois de `--test` para isolar o avião sobre o terreno, sem os objetos e luzes do aeródromo.
+
+```powershell
+& $godot --path game --position 4500,3000 --audio-driver Dummy --resolution 1440x810 --script res://tests/plane_night.gd -- --test
+& $godot --path game --position 4500,3000 --audio-driver Dummy --resolution 1920x1080 --script res://tests/plane_night.gd -- --test --perf runway burst
+```
+
+A hipótese de desempenho era manter o acréscimo mediano de GPU abaixo de 1 ms por quadro com luzes locais sem mapas de sombra. O segundo comando congela a cena completa na pista à noite, alterna apenas a iluminação do PT-SDV e coleta 128 quadros por condição após aquecimento. Em duas execuções a 1920 × 1080, qualidade 1 e MSAA 2×, na RTX 3070 Laptop, o aumento mediano foi de 0,253 e 0,290 ms na cabine, com uma chamada de desenho adicional. Na tomada traseira com os pulsos ativos foram 0,140 e 0,132 ms, com cinco chamadas adicionais. São medidas das duas poses fixas.
 
 ## Ensaios
 

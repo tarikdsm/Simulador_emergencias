@@ -15,6 +15,8 @@ var parts := {}
 var rest := {}
 var _wheel_speed := Vector3.ZERO
 var _horizon := ShaderMaterial.new()
+var _screen := StandardMaterial3D.new()
+var _night := preload("res://aircraft/night.gd").new()
 var _finish := Finish.new()
 var _prop_disc := MeshInstance3D.new()
 var _prop_shader := ShaderMaterial.new()
@@ -37,6 +39,7 @@ func _ready() -> void:
 	_install_lights()
 	add_child(_crew)
 	_crew.install(parts)
+	_night.install(self, parts, _crew, _screen, _horizon, _prop_shader)
 	reset()
 
 
@@ -68,6 +71,8 @@ func _lights(f: Flight) -> void:
 	var burst := tick < .05 or (tick > .15 and tick < .195)
 	var strobe := 5.5 if burst else 0.
 	var beacon := 5. * pow(maxf(0., cos(f.time_s * 5.21)), 11.)
+	var night: bool = environment != null and "daylight" in environment and environment.daylight == 3
+	_night.sync(f,night,strobe,beacon)
 	for id in _lamps:
 		var powered: bool = on and not f.detached[id]
 		for lamp_name in _lamps[id]:
@@ -79,14 +84,15 @@ func _lights(f: Flight) -> void:
 					energy = beacon
 				"Taxi":
 					energy = 2.5 if id == &"wing_l" else .54
+			if night:
+				energy *= _night.power * (2.6 if lamp_name == "Taxi" else 1.7)
 			_lamps[id][lamp_name].set_shader_parameter(&"glow", energy if powered else 0.)
-	_headlight.visible = on and not f.detached.wing_l and f.agl_m < 46.
+	_headlight.visible = not night and on and not f.detached.wing_l and f.agl_m < 46.
 
 
 func _install_displays() -> void:
 	_horizon.shader = preload("res://aircraft/horizon.gdshader")
 	_horizon.set_shader_parameter("card", preload("res://art/plane/attitude.png"))
-	var screen := StandardMaterial3D.new()
 	if DisplayServer.get_name() != "headless":
 		var viewport := SubViewport.new()
 		viewport.size = Avionics.SIZE
@@ -95,9 +101,9 @@ func _install_displays() -> void:
 		add_child(viewport)
 		_instruments = Avionics.new()
 		viewport.add_child(_instruments)
-		screen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		screen.albedo_texture = viewport.get_texture()
-		screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_screen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_screen.albedo_texture = viewport.get_texture()
+		_screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	var panel: MeshInstance3D = parts.panel
 	for i in panel.mesh.get_surface_count():
 		var original: Material = panel.mesh.surface_get_material(i)
@@ -106,7 +112,7 @@ func _install_displays() -> void:
 				panel.set_surface_override_material(i, _horizon)
 			"Avionics":
 				if _instruments:
-					panel.set_surface_override_material(i, screen)
+					panel.set_surface_override_material(i, _screen)
 
 
 func _install_prop_disc() -> void:
@@ -131,6 +137,7 @@ func reset() -> void:
 		_instruments.reset()
 	_prop_disc.visible = false
 	_headlight.visible = false
+	_night.reset()
 	if not parts.is_empty():
 		parts.blades.visible = true
 		parts.blades.transparency = 0.

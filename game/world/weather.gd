@@ -3,7 +3,10 @@ extends Node3D
 ## Iluminação e atmosfera. O relógio da região é somente leitura.
 const Region = preload("res://world/region.gd")
 const Warmup = preload("res://world/weather_warmup.gd")
-enum SkyMode { DAY, SUNSET, MIST, STORM }
+enum SkyMode { DAY, SUNSET, MIST, STORM, MOON, MOON_STORM }
+const MOON_AZIMUTH := 340.
+const MOON_ELEVATION := 8.2
+const MOON_STORM_ENERGY := .106
 const PANORAMAS := [
 	preload("res://art/sky/kloofendal_48d_partly_cloudy_puresky.hdr"),
 	preload("res://art/sky/qwantani_sunset_puresky.hdr"),
@@ -47,6 +50,7 @@ func _prepare_air() -> void:
 	assert(error == OK)
 	_material.shader = preload("res://world/weather_air.gdshader")
 	_material.set_shader_parameter(&"density_field", volume)
+	_sky.set_shader_parameter(&"night_field", volume)
 	_material.render_priority = -96
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2, 2)
@@ -59,10 +63,17 @@ func _prepare_air() -> void:
 
 
 func select(mode: int, daylight: int) -> void:
-	var target := SkyMode.STORM if mode == 2 else clampi(daylight, 0, 2)
+	var moonlit := daylight == 3
+	var target: int
+	if moonlit:
+		target = SkyMode.MOON_STORM if mode == 2 else SkyMode.MOON
+	else:
+		target = SkyMode.STORM if mode == 2 else clampi(daylight, 0, 2)
 	if profile == target: return
 	profile = target
-	_sky.set_shader_parameter(&"panorama", PANORAMAS[profile])
+	_sky.set_shader_parameter(&"panorama", null if moonlit else PANORAMAS[profile])
+	_sky.set_shader_parameter(&"moonlit", moonlit)
+	_sky.set_shader_parameter(&"overcast", profile == SkyMode.MOON_STORM)
 	_environment.sky_rotation = Vector3.ZERO
 	_environment.fog_height = 50.
 	_environment.fog_height_density = .00049
@@ -99,10 +110,28 @@ func select(mode: int, daylight: int) -> void:
 			_environment.adjustment_saturation = .88
 			_environment.adjustment_contrast = 1.05
 			_environment.fog_sun_scatter = .025
-	_air.visible = profile == SkyMode.STORM or profile == SkyMode.MIST
+		SkyMode.MOON, SkyMode.MOON_STORM:
+			_moonlight(mode == 2)
+	_air.visible = mode == 2 or profile == SkyMode.MIST
 	if _air.visible:
-		_material.set_shader_parameter(&"storm", profile == SkyMode.STORM)
+		_material.set_shader_parameter(&"storm", mode == 2)
+		_material.set_shader_parameter(&"moonlit", moonlit)
 		_material.set_shader_parameter(&"to_sun", _sun.basis.z)
+
+
+func _moonlight(overcast: bool) -> void:
+	_tone(1., 1.18 if overcast else 1., Vector3.ONE, 1.)
+	_sun.rotation_degrees = Vector3(-MOON_ELEVATION, 180. - MOON_AZIMUTH, 0.)
+	_sun.light_color = Color("abc9f8")
+	_sun.light_energy = MOON_STORM_ENERGY if overcast else .345
+	_sky.set_shader_parameter(&"moon_direction", _sun.basis.z)
+	_fog(Color("6487b4"), .00034 if overcast else .000096, .13 if overcast else .166)
+	_environment.fog_height = 122.
+	_environment.fog_height_density = .00084
+	_environment.fog_sky_affect = .025
+	_environment.fog_sun_scatter = .012
+	_environment.adjustment_contrast = .985
+	_environment.adjustment_saturation = .83
 
 
 func _tone(background: float, ambient: float, tint: Vector3, contrast: float, exposure := 1.) -> void:
@@ -143,8 +172,11 @@ func sync(eye: Vector3, quality: int) -> void:
 	var t := _region.clock
 	_material.set_shader_parameter(&"clock", t)
 	_material.set_shader_parameter(&"quality", quality)
-	var flash := pulse(t) if profile == SkyMode.STORM else 0.
+	var flash := pulse(t) if profile != SkyMode.MIST else 0.
 	_material.set_shader_parameter(&"flash", flash)
 	if flash != _light_pulse:
 		_light_pulse = flash
-		_sun.light_energy = .37 + .21 * flash
+		if profile == SkyMode.MOON_STORM:
+			_sun.light_energy = MOON_STORM_ENERGY + .10 * flash
+		else:
+			_sun.light_energy = .37 + .21 * flash

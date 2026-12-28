@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 extends SceneTree
 ## Percurso fixado em coordenadas do mundo. Não mede física, som nem interface.
-## -- --test --inspect para capturas ou -- --test --bench-output=... para medição.
+## -- --test --inspect para capturas ou -- --test --out=... para medição.
 
 class Route extends Node3D:
 	const Runner = preload("res://bench/benchmark.gd")
@@ -59,10 +59,12 @@ class Route extends Node3D:
 		run.phase_seconds = 3.
 		run.phases = [&"day", &"rain", &"glass", &"sunset", &"mist", &"switch"]
 		if "--extra" in args: run.phases.append(&"all_skies")
+		if "--moon-only" in args: run.phases.clear()
+		if "--moon" in args or "--moon-only" in args: run.phases.append_array([&"moon", &"moon_storm"])
 		add_child(run)
 
 	func benchmark_phase(phase: StringName) -> void:
-		region.weather = 2 if phase in [&"rain", &"glass"] else 0
+		region.weather = 2 if phase in [&"rain", &"glass", &"moon_storm"] else 0
 		f.reset(Vector3(0., 128., 2610.), 69., 0., 390., 20)
 		plane.reset()
 		view.reset(phase == &"glass")
@@ -70,14 +72,22 @@ class Route extends Node3D:
 	func benchmark_frame(phase: StringName, progress: float) -> void:
 		if phase == &"switch": region.weather = 2 if floori(progress * 8.) % 2 else 0
 		f.position = Vector3(0., 128. - 21. * progress, 2610. - 340. * progress)
-		var daylight := 1 if phase == &"sunset" else (2 if phase == &"mist" else 0)
+		var daylight := _period(phase)
 		if phase == &"all_skies":
 			var target := floori(progress * 12.) % 4
 			region.weather = 2 if target == 3 else 0
 			daylight = target % 3
 		_frame(4. + progress * 10., daylight)
 
+	func _period(phase: StringName) -> int:
+		match phase:
+			&"sunset": return 1
+			&"mist": return 2
+			&"moon", &"moon_storm": return 3
+		return 0
+
 	func _frame(clock: float, daylight: int) -> void:
+		region.daylight = daylight
 		region.clock = clock
 		f.time_s = clock
 		f.wind = region.wind(f.position)
@@ -98,9 +108,13 @@ class Route extends Node3D:
 	func _review() -> void:
 		var glass: MeshInstance3D = plane.parts.Windows
 		var material := glass.get_active_material(0)
-		for phase in [&"day", &"rain", &"sunset", &"mist"]:
+		var stages: Array[StringName] = [&"day", &"rain", &"sunset", &"mist"]
+		var args := OS.get_cmdline_user_args()
+		if "--moon-only" in args: stages.clear()
+		if "--moon" in args or "--moon-only" in args: stages.append_array([&"moon", &"moon_storm"])
+		for phase in stages:
 			benchmark_phase(phase)
-			var daylight := 1 if phase == &"sunset" else (2 if phase == &"mist" else 0)
+			var daylight := _period(phase)
 			for label in ["solo", "final", "cabine", "alto"]:
 				view.reset(label == "cabine")
 				match label:
@@ -108,7 +122,7 @@ class Route extends Node3D:
 					"alto": f.reset(Vector3(805,620,650), 96., 323.)
 					_: f.reset(Vector3(0,118,2420),69.,0.,390.,20)
 				_frame(6., daylight)
-				var storm: bool = phase == &"rain" and not no_rain
+				var storm := region.weather == 2 and not no_rain
 				if fx.rain.visible != storm or fx._wet_window.visible != (storm and view.cockpit):
 					printerr("Chuva inesperada em ", phase, " ", label)
 					failed = true
@@ -116,9 +130,28 @@ class Route extends Node3D:
 					printerr("A película substituiu o vidro.")
 					failed = true
 				await _shot(phase + "_" + label)
-				if storm and label == "cabine" and "--extra" in OS.get_cmdline_user_args():
+				if storm and phase == &"rain" and label == "cabine" and "--extra" in args:
 					await _check_cockpit()
-			if not "--extra" in OS.get_cmdline_user_args(): continue
+			if not "--extra" in args: continue
+			if phase == &"moon":
+				view.reset(false)
+				view.look.y = .095
+				f.reset(Vector3(-1840.,440.,-1710.),83.,355.)
+				_frame(6., daylight)
+				await _shot("moon_lago")
+				view.reset(false)
+				view.look = Vector2(-.92,.72)
+				_frame(6., daylight)
+				await _shot("moon_estrelas")
+				view.reset(true)
+				f.reset(Vector3(0,51,1350),69.,0.,390.,20)
+				_frame(12., daylight)
+				await _shot("moon_curta")
+			if phase == &"moon_storm":
+				view.reset(false)
+				f.reset(Vector3(0,118,2420),69.,0.,390.,20)
+				_frame(8.1, daylight)
+				await _shot("moon_storm_flash")
 			if phase == &"rain":
 				view.reset(false)
 				f.reset(Vector3(0,118,2420),69.,0.,390.,20)
@@ -159,6 +192,28 @@ class Route extends Node3D:
 		var result := img.save_png(output.path_join(id + ".png"))
 		if result != OK: failed = true
 		print(id, " ", result)
+		if id in ["moon_solo", "moon_final", "moon_cabine", "moon_storm_final"]:
+			_check_moon(img, id != "moon_storm_final")
+
+	func _check_moon(img: Image, clear: bool) -> void:
+		# O disco deve acompanhar a direção do reflexo e sumir sob o teto.
+		var source := view.global_position + terrain.sun.basis.z * 3000.
+		var uv := view.unproject_position(source) / get_viewport().get_visible_rect().size
+		var center := Vector2i(uv * Vector2(img.get_size()))
+		var bounds := Rect2i(Vector2i.ZERO, img.get_size()).grow(-1)
+		if not bounds.has_point(center) or view.is_position_behind(source):
+			printerr("A lua saiu da visada da pista 36.")
+			failed = true
+			return
+		var light := 0.
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				light += img.get_pixel(center.x + dx, center.y + dy).get_luminance()
+		light /= 9.
+		print("Direção da lua ", center, "  Luminância ", snappedf(light, .001))
+		if (clear and light < .6) or (not clear and light > .45):
+			printerr("A luminância na direção da lua diverge do céu esperado.")
+			failed = true
 
 	func _check_cockpit() -> void:
 		# Compare a mesma câmera e o mesmo instante, removendo só a água.

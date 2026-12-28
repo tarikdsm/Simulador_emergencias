@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler3D density_field : repeat_enable, filter_linear;
 uniform bool storm;
+uniform bool moonlit;
 uniform int quality;
 uniform vec3 to_sun;
 uniform float clock;
@@ -73,7 +74,12 @@ vec4 air_column(vec3 eye, vec3 ray, float distance_m, float sample_offset) {
 			float cover = smoothstep(.31, .79, field + .18 * cloud);
 			vec3 base_color = mix(vec3(.168, .213, .267), vec3(.033, .047, .069), cover);
 			color = mix(scatter, base_color + vec3(.29) * upper + .058 * glow, height);
-			color += flash * (.073 + .58 * discharge) * vec3(.76, .84, 1.);
+			if (moonlit) {
+				color *= vec3(.105, .146, .201);
+				color += flash * (.018 + .108 * discharge) * vec3(.63, .77, 1.);
+			} else {
+				color += flash * (.073 + .58 * discharge) * vec3(.76, .84, 1.);
+			}
 		} else {
 			float height = 115. + (base - .5) * 325.;
 			float pool = 1. - smoothstep(height - 73., height + 59., p.y);
