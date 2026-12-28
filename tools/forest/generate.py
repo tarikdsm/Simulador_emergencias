@@ -1,7 +1,7 @@
 """Original procedural Atlantic forest assets. Run with python tools/forest/generate.py.
 
-Generates textured, branching meshes and bakes their silhouettes from four
-elevations. Only NumPy and OpenCV from tools/requirements.txt are needed.
+Generates textured, branching meshes and projects the intermediate geometry
+from eight azimuths and six elevations. Uses NumPy and OpenCV.
 """
 from math import cos, pi, sin, sqrt, tau
 from pathlib import Path
@@ -13,7 +13,10 @@ import numpy as np
 
 OUT = Path(__file__).resolve().parents[2] / "game/art/forest"
 TILE = 512
-VIEW = 256
+VIEW = 128
+AZIMUTHS = 8
+ELEVATIONS = 6
+FRAME = 1.52
 PAD = 0.025
 NAMES = ("araucaria", "eucalyptus", "canela", "angico")
 FOLIAGE = ((58, 92, 54), (91, 122, 83), (80, 118, 51), (108, 135, 55))
@@ -224,6 +227,10 @@ def tree(species):
             tip = .39 + f * .48 + rng.uniform(-.058, .057)
             cluster = rng.uniform(.128, .169)
             arch = -.018
+        # Broader lateral growth closes gaps between adjacent tree crowns.
+        # Keep the same stem, root flare and random sequence in both LODs.
+        spread *= (1.17, 1.22, 1.30, 1.30)[species]
+        cluster *= (1.12, 1.17, 1.25, 1.25)[species]
         start = trunk(y)
         end = trunk(tip) + out * spread
         elbow = start * .52 + end * .48 + side * rng.uniform(-.036, .036) + UP * arch
@@ -241,8 +248,10 @@ def tree(species):
         flat = (.43, 1.13, .82, .87)[species]
         mid.spray(end, (out + UP * sin(angle * 8) * .35) * cluster,
                   (side + UP * cos(angle * 3) * .26) * cluster, 2, value)
-        mid.spray(end, side * cluster, UP * (flat * cluster) + out * cluster * .38, 2, value)
-        mid.spray(end, out * cluster, UP * (flat * cluster) - side * cluster * .48, 2, value)
+        # Keep the upper spray curved, but avoid subdividing the two side
+        # sprays which overlap each other and project into the same canopy.
+        mid.spray(end, side * cluster, UP * (flat * cluster) + out * cluster * .38, 2, value, False)
+        mid.spray(end, out * cluster, UP * (flat * cluster) - side * cluster * .48, 2, value, False)
         for k in range(5):
             a = angle + k * 1.2566
             vec = radial(a)
@@ -253,21 +262,29 @@ def tree(species):
             near.spray(fork, n * width, vec * width + UP * (.26 * flat * cluster), k % 2, value)
             near.spray(fork, vec * width, UP * (flat * width) + n * (.27 * cluster),
                        (k + 1) % 2, value)
-            if k % 2 == 0:
+            if k == 0:
                 near.spray(fork, n * width, UP * (flat * width) - vec * (.34 * cluster),
                            k % 2, value)
     return near, mid
 
 
-def bake(mesh, textures, pitch):
-    """Orthographically project the textured geometry with an actual depth buffer."""
+def bake(mesh, textures, pitch, yaw):
+    """Orthographic depth test in local space, with albedo and normal outputs."""
     size = VIEW * 2
-    matrix = np.array([[1, 0, 0], [0, -cos(pitch), sin(pitch)], [0, sin(pitch), cos(pitch)]])
-    pts = (np.asarray(mesh.vertices) - UP * .5) @ matrix.T * (size / 1.24) + size * .5
+    right = np.array([cos(yaw), 0., -sin(yaw)])
+    front = np.array([sin(yaw), 0., cos(yaw)])
+    matrix = np.array([right, -cos(pitch) * UP + sin(pitch) * front, sin(pitch) * UP + cos(pitch) * front])
+    vertices = np.asarray(mesh.vertices)
+    normals = np.asarray(mesh.normals)
+    pts = (vertices - UP * .5) @ matrix.T * (size / FRAME) + size * .5
     uv = np.array(mesh.uv) * (textures.shape[0] - 1)
-    shade = np.array(mesh.tints) * (.80 + .26 * np.maximum(0, np.asarray(mesh.normals) @ unit([.37, .86, .35])))
+    # Match the vertex shading of forest_detail.gdshader before direct light.
+    bark = np.asarray(mesh.uv)[:, 0] > .75
+    t = np.clip(vertices[:, 1] / np.where(bark, .31, .80), 0, 1)
+    ambient = np.where(bark, .26, .30) + np.where(bark, .96, .70) * t * t * (3. - 2. * t)
+    shade = np.array(mesh.tints) * ambient
     depth = np.full((size, size), -np.inf)
-    image = np.zeros((size, size, 4), np.uint8)
+    image = np.zeros((size, size, 7), np.float32)
     for face in np.array(mesh.faces):
         p = pts[face]
         lo = np.maximum(np.floor(p[:, :2].min(axis=0)).astype(int), 0)
@@ -290,22 +307,40 @@ def bake(mesh, textures, pitch):
         z = weights @ p[:, 2]
         tx, ty = (weights @ uv[face]).astype(int).T
         pixels = textures[ty, tx]
-        visible = (pixels[:, 3] > 100) & (z > depth[iy, ix])
+        visible = (pixels[:, 3] > 81) & (z > depth[iy, ix])
+        if not np.any(visible):
+            continue
         iy, ix = iy[visible], ix[visible]
         depth[iy, ix] = z[visible]
-        image[iy, ix, :3] = np.clip(pixels[visible, :3] * (weights[visible] @ shade[face])[:, None], 0, 255)
-        image[iy, ix, 3] = 255
+        image[iy, ix, :3] = (pixels[visible, :3] / 255.) ** 2.2 * (weights[visible] @ shade[face])[:, None]
+        image[iy, ix, 3] = 1.
+        image[iy, ix, 4:] = weights[visible] @ normals[face]
     small = cv2.resize(image, (VIEW, VIEW), interpolation=cv2.INTER_AREA)
-    alpha = np.maximum(1, small[:, :, 3:].astype(float)) / 255.
-    small[:, :, :3] = np.minimum(255, small[:, :, :3] / alpha)
-    return small
+    alpha = small[:, :, 3:4].copy()
+    small[:, :, :3] /= np.maximum(1.e-6, alpha)
+    small[:, :, 4:] /= np.maximum(1.e-6, np.linalg.norm(small[:, :, 4:], axis=2, keepdims=True))
+    # Extend opaque colours into transparent texels. Mipmaps may otherwise
+    # average a leaf with a large black neighbourhood at normal flying height.
+    for step in (1, 2, 4, 8, 16, 32, 64):
+        for axis in (0, 1):
+            for shift in (step, -step):
+                neighbour = np.roll(small, shift, axis=axis)
+                use = (small[:, :, 3] == 0) & (neighbour[:, :, 3] > 0)
+                small[use] = neighbour[use]
+    small[:, :, 3:4] = alpha
+    small[:, :, :3] = small[:, :, :3] ** (1. / 2.2)
+    small[:, :, 4:] = small[:, :, 4:] * .5 + .5
+    pixels = np.clip(small * 255. + .5, 0, 255).astype(np.uint8)
+    return pixels[:, :, :4], pixels[:, :, 4:]
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     cv2.setNumThreads(2)
     textures = atlas()
-    distant = np.zeros((VIEW * 4, VIEW * 4, 4), np.uint8)
+    shape = (VIEW * ELEVATIONS * 2, VIEW * AZIMUTHS * 2)
+    distant = np.zeros((*shape, 4), np.uint8)
+    normals = np.zeros((*shape, 3), np.uint8)
     with (OUT / "branches.bin").open("wb") as f:
         f.write(b"SVF1")
         for species, name in enumerate(NAMES):
@@ -313,11 +348,16 @@ def main():
             print(name, "triangles", len(near.faces), len(mid.faces), flush=True)
             near.write(f)
             mid.write(f)
-            for row in range(4):
-                y, x = row * VIEW, species * VIEW
-                distant[y:y + VIEW, x:x + VIEW] = bake(near, textures, row * pi / 6)
+            for row in range(ELEVATIONS):
+                for col in range(AZIMUTHS):
+                    y = ((species // 2) * ELEVATIONS + row) * VIEW
+                    x = ((species % 2) * AZIMUTHS + col) * VIEW
+                    colour, normal = bake(mid, textures, (row - 1) * pi / 8, col * tau / AZIMUTHS)
+                    distant[y:y + VIEW, x:x + VIEW] = colour
+                    normals[y:y + VIEW, x:x + VIEW] = normal
     for key, pixels in (("foliage", textures), ("distant", distant)):
         cv2.imwrite(str(OUT / (key + ".png")), cv2.cvtColor(pixels, cv2.COLOR_RGBA2BGRA))
+    cv2.imwrite(str(OUT / "distant_normals.png"), cv2.cvtColor(normals, cv2.COLOR_RGB2BGR))
 
 
 if __name__ == "__main__":

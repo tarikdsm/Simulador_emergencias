@@ -30,8 +30,10 @@ func select_sky(preset: int) -> void:
 
 ## Same diagonal as the visual terrain grid. Distinguish the bed from the water surface.
 func bed(x: float, z: float) -> float:
-	var gx := clampf((x + HALF) / STEP, 0.0, SIDE - 1.0001)
-	var gz := clampf((z + HALF) / STEP, 0.0, SIDE - 1.0001)
+	var gx := (x + HALF) / STEP
+	var gz := (z + HALF) / STEP
+	if gx<0. or gx>=SIDE-1: gx = fposmod(gx,SIDE-1)
+	if gz<0. or gz>=SIDE-1: gz = fposmod(gz,SIDE-1)
 	var idx := int(gz) * SIDE + int(gx)
 	var u := gx - int(gx)
 	var v := gz - int(gz)

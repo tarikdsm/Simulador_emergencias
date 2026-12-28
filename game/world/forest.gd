@@ -7,6 +7,7 @@ const DISTANT_SHADER := preload("res://world/forest_distant.gdshader")
 const SHADE_SHADER := preload("res://world/forest_shade.gdshader")
 const FOLIAGE := preload("res://art/forest/foliage.png")
 const DISTANT := preload("res://art/forest/distant.png")
+const DISTANT_NORMALS := preload("res://art/forest/distant_normals.png")
 const CELL := 128.0
 const FAR_CELL := 768.0
 const UPDATE_DISTANCE := 22.0
@@ -42,6 +43,8 @@ class Tile:
 
 var tree_count := 0
 var ground_shade := true
+var sun: DirectionalLight3D
+var _light_axis := Vector3.ZERO
 var _tiles: Dictionary[Vector2i, Tile] = {}
 var _live: Dictionary[Vector3i, Node3D] = {}
 var _groups: Array[MultiMeshInstance3D] = []
@@ -114,7 +117,10 @@ func build(environment) -> void:
 func _load_meshes() -> void:
 	_distant.shader = DISTANT_SHADER
 	_distant.set_shader_parameter("atlas", DISTANT)
+	_distant.set_shader_parameter("normals", DISTANT_NORMALS)
 	_shade.shader = SHADE_SHADER
+	# Ground contact belongs below the atmospheric layer (priority -96).
+	_shade.render_priority = -110
 	for lod in 2:
 		var material := ShaderMaterial.new()
 		material.shader = DETAIL_SHADER
@@ -160,6 +166,14 @@ func _group(mesh: Mesh, batch: Batch, shadows: bool) -> MultiMeshInstance3D:
 
 
 func update_view(eye: Vector3, quality: int = 1) -> void:
+	if ground_shade and sun and _light_axis != sun.basis.z:
+		_light_axis = sun.basis.z
+		# A low sun displaces the soft canopy footprint. Bound its length so
+		# steep valleys and distant terrain cannot receive a detached shadow.
+		var to_light := Vector2(_light_axis.x, _light_axis.z)
+		var offset := (to_light * (.56 / maxf(.24, _light_axis.y))).limit_length(1.0)
+		_shade.set_shader_parameter("offset", offset)
+		_shade.set_shader_parameter("strength", clampf(sun.light_energy / 1.5, .38, 1.0))
 	if quality == _quality and eye.distance_squared_to(_last_eye) < UPDATE_DISTANCE * UPDATE_DISTANCE:
 		return
 	_last_eye = eye

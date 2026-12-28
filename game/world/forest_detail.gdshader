@@ -1,19 +1,27 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
-uniform sampler2D foliage : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+#include "forest_cutout.gdshaderinc"
+
+uniform sampler2D foliage : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 ranges = vec2(160., 650.);
 uniform bool detailed = false;
 
 varying vec3 tint;
 varying vec3 smooth_normal;
+varying flat vec2 coverage;
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float d = distance(base, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	vec2 limits = ranges * INSTANCE_CUSTOM.z;
 	// All shadows use the lighter 3D mesh, including shadows of detailed trees.
-	bool active = detailed ? d < limits.x : ((IN_SHADOW_PASS || d >= limits.x) && d < limits.y);
+	bool active = detailed ? d < limits.x : ((IN_SHADOW_PASS || d >= FADE_IN * limits.x) && d < limits.y);
+	coverage = vec2(0., 1.);
+	if (!IN_SHADOW_PASS) {
+		float near_blend = lod_blend(d / limits.x);
+		coverage = detailed ? vec2(near_blend, 1.) : vec2(lod_blend(d / limits.y), near_blend);
+	}
 	if (!active) {
 		VERTEX = vec3(0.);
 	} else {
@@ -32,7 +40,7 @@ void vertex() {
 
 void fragment() {
 	vec4 sample_color = texture(foliage, UV);
-	ALPHA = sample_color.a;
+	ALPHA = sample_color.a * lod_mask(FRAGCOORD.xy, coverage);
 	ALPHA_SCISSOR_THRESHOLD = .32;
 	ALBEDO = sample_color.rgb * tint;
 	// Cards share their crown's rounded normals on both sides.

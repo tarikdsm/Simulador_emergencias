@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from scipy.ndimage import map_coordinates
-from watershed import occlusion, sculpt
+from watershed import join_edges, occlusion, sculpt
 
 OUT = Path(__file__).resolve().parents[1] / "game/art/terrain"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -162,6 +162,9 @@ def generate():
     # Preserve the deterministic survey of building and tree positions before
     # refining mountains. Collision bases use the final, eroded ground.
     h = sculpt(h, clear, SEED, STEP)
+    # The river rises in the mountains. Keep open water away from periodic seams.
+    h += np.maximum(0, 546 + 0.17 * h - h) * smooth((np.maximum(abs(x), abs(z)) - 12400) / 3450)
+    join_edges(h)
     h.tofile(OUT / "height.bin")
     slope = np.hypot(*np.gradient(h, STEP))
     alpine = smooth((h - 49) / 124)
@@ -192,7 +195,7 @@ def generate():
     albedo *= occlusion(h, STEP)[:, :, None]
     data = np.stack([np.clip(rock, 0, 1), forest, parcel / 14], 2)
     for name, a in [("biome", data * 255), ("albedo", albedo)]:
-        cv2.imwrite(str(OUT / (name + ".png")), np.clip(a, 0, 255).astype(np.uint8)[:, :, ::-1],
+        cv2.imwrite(str(OUT / (name + ".png")), np.clip(join_edges(a), 0, 255).astype(np.uint8)[:, :, ::-1],
                     [cv2.IMWRITE_PNG_COMPRESSION, 6])
     print(f"Elevation {h.min():.0f}..{h.max():.0f} m, {len(trees)} trees, {len(farms)} farms")
     print("Centreline every 250 m from -4 to +4 km", sample(h, np.zeros(33), np.arange(-4000, 4001, 250)).round(1))

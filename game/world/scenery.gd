@@ -4,6 +4,7 @@ extends Node3D
 const Props = preload("res://world/props.gd")
 const Region = preload("res://world/region.gd")
 const FARMS = preload("res://world/homesteads.gd")
+const Meadow = preload("res://world/meadow.gd")
 const BONE := Color("cfc7af")
 const POST := Color("79796f")
 const TEAL := Color("24535a")
@@ -21,21 +22,23 @@ var windsock := Node3D.new()
 var blinkers: Array[MeshInstance3D] = []
 var grass
 var clock := 0.0
+var approach := preload("res://world/approach.gd").new()
 
 
-func build(region: Region) -> void:
+func build(region: Region, heights: Texture2D = null, forest = null) -> void:
 	env = region
 	_markers()
 	_airfield()
+	preload("res://world/club.gd").new().build(self, region, detail)
 	_beacon()
 	_bridge()
 	props.flush(self, 7100.)
 	detail.flush(self, 1300.)
-	FARMS.new().build(self, region)
-	if ResourceLoader.exists("res://world/meadow.gd"):
-		grass = load("res://world/meadow.gd").new()
+	var farm_sites := FARMS.new().build(self, region, forest)
+	if DisplayServer.get_name() != "headless":
+		grass = Meadow.new()
 		add_child(grass)
-		grass.build(region)
+		grass.build(region,heights,farm_sites)
 
 
 func update_view(eye: Vector3, quality: int) -> void:
@@ -74,11 +77,8 @@ func _markers() -> void:
 					var offset := Vector3(15.2*sign_x,.25,r*j*.25)
 					if side > 0: props.part(point+offset, Vector3(.82,.55,2.3),WHITE)
 		_sign(Vector3(24,.66,side*516.), "36" if side > 0 else "18", "A" if side>0 else "B")
-	for j in range(4):
-		var p := Vector3(-28.-j*7.2, .46,343.)
-		detail.part(p, Vector3(1.8,.88,1.14),ORANGE)
-		for l in range(3):
-			detail.part(p+Vector3(-.56+.56*l, .13, .58),Vector3(.37,.21,.09),WHITE if j<2 else ORANGE,Vector3.ZERO,Props.LIGHT)
+	add_child(approach)
+	approach.build(detail)
 
 
 func _sign(p: Vector3, number: String, letter: String) -> void:
@@ -153,15 +153,21 @@ func _airfield() -> void:
 		env.obstacles.add_box(Vector3(137+dx,3,381),Vector3(4.52,6,4.52),0,&"tank")
 	for i in range(5):
 		_van(Vector3(142.,0.,271.+i*6.51),-.47,[ORANGE,WHITE,TEAL,METAL,BONE][i])
+	for i in [0,2,3,4,7,8,9]:
+		_van(Vector3(188.,0.,310.+i*3.12),PI*.5,[WHITE,ORANGE,TEAL,RUBBER,METAL,BONE][i%6])
 	for i in range(4):
 		_lamp(Vector3(148,0,69+i*86))
 	for x in [-89,212]:
 		for z in range(-665,661,5):
+			if x > 0 and z in [345,350]: continue
 			detail.part(Vector3(x,1,z),Vector3(.11,2.05,.11),POST)
 			for y in [.55,1.12,1.86]:
 				detail.part(Vector3(x,y,z+2.5),Vector3(.03,.026,5.),METAL)
-		if x > 0:
-			env.obstacles.add_box(Vector3(x,.88,0),Vector3(.15,1.75,1330),0,&"fence")
+		if x < 0:
+			env.obstacles.add_box(Vector3(x,1,0),Vector3(.15,2.05,1330),0,&"fence")
+		else:
+			env.obstacles.add_box(Vector3(x,1,-160),Vector3(.15,2.05,1010),0,&"fence")
+			env.obstacles.add_box(Vector3(x,1,510),Vector3(.15,2.05,310),0,&"fence")
 
 
 func _hangar(p: Vector3, number: int) -> void:

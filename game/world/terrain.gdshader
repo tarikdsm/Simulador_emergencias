@@ -13,7 +13,7 @@ varying vec3 world;
 varying vec3 n;
 
 void vertex() {
-	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz;
+	vec2 p = mod(round(MODEL_MATRIX[3].xz)+16384.,32768.)-16384.+VERTEX.xz;
 	ivec2 c = ivec2(round(p / 16.0)) + ivec2(1024);
 	float h = texelFetch(elevation, c, 0).r;
 	ivec2 dx = ivec2(1, 0);
@@ -75,6 +75,8 @@ void fragment() {
 		c = airfield(p,c,aa,detail);
 	}
 	ALBEDO = c * (1. - wet * .17);
-	ROUGHNESS = .95 - wet * .26;
-	SPECULAR = .14;
+	float tarmac = max(box2(p,vec2(15.,600.),aa),box2(p-vec2(57.,0.),vec2(6.,509.),aa));
+	float sheen = tarmac * (.52 + .48*smoothstep(.38,.62,fine));
+	ROUGHNESS = .95 - wet * (.26 + .43*sheen);
+	SPECULAR = .14 + .28*sheen*wet;
 }

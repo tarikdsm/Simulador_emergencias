@@ -23,8 +23,8 @@ func _init() -> void:
 		# Carregamento opcional após a importação dos modelos e texturas.
 		var forest = load("res://world/forest.gd").new()
 		var scenery = load("res://world/scenery.gd").new()
+		scenery.build(env,null,forest)
 		forest.build(env)
-		scenery.build(env)
 		print("Obstacle grid loaded, trees=", forest.tree_count)
 		forest.free()
 		scenery.free()

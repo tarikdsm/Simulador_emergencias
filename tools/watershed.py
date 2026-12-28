@@ -63,3 +63,17 @@ def occlusion(h, step):
         direct = (h[dz:, dx:] - h[:-dz, :-dx]) / (offset * step)
         shadow[:-dz, :-dx] = np.maximum(shadow[:-dz, :-dx], smooth((direct - 0.78) / 0.58))
     return shading * (1 - 0.32 * blur(shadow, 0.71))
+
+
+def join_edges(a, width=132):
+    """Feather the outermost ridges, with identical samples at opposite edges."""
+    for axis in (0, 1):
+        b = np.swapaxes(a, 0, axis)
+        w = (0.5 * smooth(1. - np.arange(width, dtype=np.float32) / width))
+        w = w.reshape((width,) + (1,) * (a.ndim - 1))
+        other = b[::-1]
+        delta = (other[:width] - b[:width]) * w
+        b[:width] += delta
+        other[:width] -= delta
+        b[0] = other[0]
+    return a
