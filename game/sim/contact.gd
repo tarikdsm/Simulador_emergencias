@@ -5,6 +5,7 @@ extends RefCounted
 
 const REST_HEIGHT := 1.25
 const Structure := preload("res://sim/structure.gd")
+const Hydrodynamics := preload("res://sim/hydrodynamics.gd")
 const GEAR := [
 	[&"gear_l", Vector3(-1.27, -1.25, 0.38), 85000.0, 5100.0],
 	[&"gear_r", Vector3(1.27, -1.25, 0.38), 85000.0, 5100.0],
@@ -52,6 +53,7 @@ var _air_time := 0.0
 var _wheel_loaded := [false, false, false]
 var _last_strike := [-1.0, -1.0, -1.0]
 var _embed_time := 0.0
+var _hydro := Hydrodynamics.new()
 
 
 func reset() -> void:
@@ -159,13 +161,15 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 	moment += r.cross(reaction)
 
 
-func _water(f) -> void:
-	# O ponto mais baixo da seção da cabine continua submersível mesmo
-	# com a aeronave invertida. O arrasto vertical cresce com v².
-	var p: Vector3 = f.position - Vector3.UP * (0.53 + 0.13 * (1.0 - f.basis.y.y))
-	var draft: float = f.env.ground(p.x, p.z) - p.y
-	if draft <= 0.0:
+func _water(f, dt: float) -> void:
+	_hydro.solve(f, dt)
+	force += _hydro.force
+	moment += _hydro.moment
+	# Rodas e asas podem tocar antes. A entrada que orienta a esteira,
+	# a caixa-preta e a missão é o primeiro contato da cabine com a água.
+	if _hydro.cabin_weight <= 0.0:
 		return
+	var p := _hydro.entry
 	if not f.in_water:
 		var speed: float = maxf(0.0, -f.velocity.y)
 		var severity: float = speed * 0.09 + absf(f.pitch_deg) / 36.0 + absf(f.bank_deg) / 32.0
@@ -180,15 +184,6 @@ func _water(f) -> void:
 		if severity > 1.2 or f.gs_kt > 83.0:
 			f.mark_crash(&"fuselage", p, &"water")
 	_on = true
-	var submersion := clampf(draft / 0.39, 0.0, 1.0)
-	var v: Vector3 = f.velocity
-	var impact_drag := 1250.0 * submersion * maxf(0.0, -v.y) ** 2
-	var vertical := clampf(39000.0 * draft - 10200.0 * v.y + impact_drag, 0.0, 1350000.0)
-	var drag := -Vector3(v.x, 0.0, v.z) * submersion * (43.0 * v.length() + 490.0)
-	force += f.basis.transposed() * (Vector3.UP * vertical + drag)
-	moment += Vector3(0.0, -0.34, 0.0).cross(f.basis.transposed() * drag)
-	moment -= f.omega * f.inertia * (3.9 * submersion)
-	moment += f.basis.transposed() * f.basis.y.cross(Vector3.UP) * (9300.0 * submersion)
 
 
 func support(f, dt: float) -> void:
@@ -207,8 +202,8 @@ func support(f, dt: float) -> void:
 		var resistance := minf(215000.0, 1750.0 * maxf(0.0, -v.z) ** 2)
 		force.z += resistance
 		moment += r.cross(Vector3.BACK * resistance)
-	if f.surface == &"water" and f.agl_m < 1.9:
-		_water(f)
+	if f.surface == &"water" and f.agl_m < 6.0 + f._structure.reach:
+		_water(f, dt)
 
 
 static func _effective_mass(f, r: Vector3, direction: Vector3) -> float:
