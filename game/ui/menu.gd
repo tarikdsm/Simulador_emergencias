@@ -441,7 +441,8 @@ func _missions() -> void:
 	draw_multiline_string(REG,Vector2(left+748,top+501),info[1],HORIZONTAL_ALIGNMENT_LEFT,715,32,5,PAPER)
 	_rule(748,639,706,Color(PAPER,.4))
 	_txt("CONDIÇÕES",748,686,20,DIM,SEMI)
-	var weather := {5:"Chuva e rajadas",Sortie.DIRT:"Neblina matinal",Sortie.ABORT:"Fim de tarde"}
+	var weather := {5:"Chuva e rajadas",Sortie.DIRT:"Neblina matinal",Sortie.ABORT:"Fim de tarde",
+			Sortie.HAIL:"Granizo localizado",Sortie.MICROBURST:"Vento variável"}
 	_txt(weather.get(id,"Boa visibilidade"),748,731,29,PAPER,SEMI)
 	_txt("INÍCIO",1140,686,20,DIM,SEMI)
 	var start := {1:"Pista 36",Sortie.LAKE:"Sobre o lago",Sortie.DIRT:"Sobre a serra",Sortie.ABORT:"Pista de grama"}

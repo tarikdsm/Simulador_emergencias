@@ -9,9 +9,11 @@ const AIRFIELD := Vector2.ZERO
 const AUX_WEST := Vector2(-3650, 1570)
 const AUX_EAST := Vector2(2120, -260)
 const Obstacles = preload("res://world/obstacles.gd")
+const Hazards := preload("res://sim/hazards.gd")
 
 var heights := FileAccess.get_file_as_bytes("res://art/terrain/height.bin").to_float32_array()
 var obstacles := Obstacles.new(12.0)
+var hazards := Hazards.new()
 var weather := 0
 var daylight := 0
 var clock := 0.0
@@ -69,6 +71,12 @@ func may_hit(a: Vector3, b: Vector3, radius: float) -> bool:
 
 
 func wind(p: Vector3) -> Vector3:
+	if hazards.microburst_strength > 0.0:
+		return ambient_wind(p) + hazards.wind_at(p, ground(p.x, p.z))
+	return ambient_wind(p)
+
+
+func ambient_wind(p: Vector3) -> Vector3:
 	if weather == 0:
 		return wind_offset
 	# Spatially coherent gusts. Fields move with the prevailing wind.

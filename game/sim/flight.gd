@@ -100,6 +100,7 @@ var hole_flow_m3s := 0.0
 var hole_lift_n := 0.0
 var hole_drag_n := 0.0
 var hole_water_l := 0.0
+var hail_asymmetry := 0.0
 var _hole_skin := 0.0
 var events: Array[Dictionary] = []
 
@@ -153,6 +154,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	hole_lift_n = 0.0
 	hole_drag_n = 0.0
 	hole_water_l = 0.0
+	hail_asymmetry = 0.0
 	_hole_skin = 0.0
 	touchdowns = 0
 	touchdown_fpm = 0.0
@@ -480,13 +482,14 @@ func _controls(dt: float, c: Dictionary) -> void:
 		var level_bias := clampf(-_aero.force.x / (mass * Aero.G), -0.02, 0.02)
 		var bank_error := deg_to_rad(38.0 * roll - bank_deg) + level_bias
 		var trim_gain := 1.0
-		if assisted and perforation.w > 0.0 and not detached[&"wing_l"]:
+		if assisted and (perforation.w > 0.0 or hail_asymmetry > 0.0) and not detached[&"wing_l"]:
 			# Conservar a resposta ao manche e o amortecimento da rolagem.
 			# A correção de nível e a compensação automática são parciais.
 			var opening := clampf(perforation.w * perforation.w / (METEOR_RADIUS * METEOR_RADIUS), 0.0, 1.0)
+			var severity := maxf(opening, smoothstep(0.004, 0.023, hail_asymmetry))
 			var near_level := 1.0 - smoothstep(10.0, 26.0, absf(bank_deg))
-			bank_error = deg_to_rad(38.0 * roll - bank_deg * (1.0 - 0.78 * opening * near_level)) + level_bias
-			trim_gain = 1.0 - 0.98 * opening
+			bank_error = deg_to_rad(38.0 * roll - bank_deg * (1.0 - 0.78 * severity * near_level)) + level_bias
+			trim_gain = 1.0 - 0.98 * severity
 		var desired_rate := clampf(bank_error * 1.53, -0.70, 0.70)
 		a = (1.35 * desired_rate + 0.35 * omega.z) / maxf(0.29, speed * 0.015)
 		var slipstream := maxf(0.0, _aero.thrust) * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))

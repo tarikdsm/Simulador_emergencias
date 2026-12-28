@@ -93,6 +93,10 @@ func act(action: StringName,app) -> void:
 					notify("Meteorito indisponível neste voo")
 					overlay = &""
 					return
+				if Sortie.FAULTS[fault] in [&"hail",&"microburst"] and not s.env.hazards.can_trigger(Sortie.FAULTS[fault]):
+					notify("Fenômeno já em curso")
+					overlay = &""
+					return
 				if app.get("recorder"): app.recorder.manual(Sortie.FAULTS[fault])
 				s.trigger(Sortie.FAULTS[fault])
 				notify(Sortie.NAMES[Sortie.FAULTS[fault]])

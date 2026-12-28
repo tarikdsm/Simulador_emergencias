@@ -9,6 +9,8 @@ const LAKE := 10
 const DIRT := 11
 const ABORT := 12
 const METEOR := 13
+const HAIL := 14
+const MICROBURST := 15
 const ABORT_SPEED := 44.
 const LAKE_FPM := 500.
 const LOCATIONS := ["Pista 36", "Lago da Pedra", "Final da 36", "Passo da Serra", "Pista de terra", "Pista de grama", "Pátio • motor desligado"]
@@ -27,19 +29,23 @@ const MISSION := [
 	["Entre duas margens", "O motor para sobre o Lago da Pedra. Faça uma amerissagem com as asas niveladas e descida de até 500 pés/min no toque.", "AVANÇADO"],
 	["Flaps travados", "Os flaps vão travar na aproximação à pista de terra. Ajuste a potência para vencer a encosta e pare nos 880 m disponíveis.", "AVANÇADO"],
 	["Decolagem interrompida", "Acelere na pista de grama. Quando o motor falhar, reduza a manete e freie até parar na pista, sem sair do chão.", "INICIAL"],
-	["Pedra no céu", "Um meteorito cruza sua trajetória. Compense a perda de sustentação na asa esquerda e pare na pista 36.", "EXÓTICO    /    AVANÇADO"]
+	["Pedra no céu", "Um meteorito cruza sua trajetória. Compense a perda de sustentação na asa esquerda e pare na pista 36.", "EXÓTICO    /    AVANÇADO"],
+	["Granizo na asa", "Uma faixa de granizo cruza a final. O gelo pode atingir as asas e o para-brisa. Corrija a inclinação e pare na pista 36.", "TEMPO SEVERO    /    AVANÇADO"],
+	["Microexplosão", "Uma corrente descendente se espalha pelo vale. O vento muda de frente para cauda. Recupere altura e pouse na pista 36.", "TEMPO SEVERO    /    AVANÇADO"]
 ]
 const FAULTS := [&"engine",&"partial",&"pump",&"fuel_leak",&"empty",&"fire",&"alternator",&"pitot",
-		&"flaps",&"elevator",&"aileron",&"brake_l",&"brake_r",&"bird",&"storm",&"meteor"]
+		&"flaps",&"elevator",&"aileron",&"brake_l",&"brake_r",&"bird",&"storm",&"meteor",
+		&"hail",&"microburst"]
 const NAMES := {
 	&"engine":"Motor inoperante", &"partial":"Potência parcial", &"pump":"Bomba mecânica",
 	&"fuel_leak":"Vazamento de combustível", &"empty":"Pane seca", &"fire":"Fogo no motor",
 	&"alternator":"Alternador", &"pitot":"Pitot obstruído", &"flaps":"Flaps presos",
 	&"elevator":"Profundor travado", &"aileron":"Aileron danificado", &"brake_l":"Freio esquerdo",
-	&"brake_r":"Freio direito", &"bird":"Choque com ave", &"storm":"Tempestade", &"meteor":"Meteorito"
+	&"brake_r":"Freio direito", &"bird":"Choque com ave", &"storm":"Tempestade", &"meteor":"Meteorito",
+	&"hail":"Granizo", &"microburst":"Microexplosão"
 }
 const EVENT_BY_MISSION := [&"",&"",&"empty",&"engine",&"pump",&"",&"fire",&"pitot",&"bird",&"brake_l",
-	&"engine",&"flaps",&"engine",&"meteor"]
+	&"engine",&"flaps",&"engine",&"meteor",&"hail",&"microburst"]
 var f: Flight
 var meteor := Meteor.new()
 var meteor_mass := Meteor.MASS
@@ -95,6 +101,7 @@ func begin(id: int) -> void:
 	boundary = false
 	events.clear()
 	meteor.reset()
+	env.hazards.reset()
 	env.clock = 0.0
 	env.seed_phase = 0.0
 	env.select_sky(sky if mission == 0 else {5:2, DIRT:4, ABORT:3}.get(mission,0))
@@ -131,6 +138,8 @@ func begin(id: int) -> void:
 		DIRT: f.reset(Vector3(Region.AUX_WEST.x,298.,3390.),70.,0.,840.,20)
 		ABORT: f.reset(Vector3(Region.AUX_EAST.x,0.,57.))
 		METEOR: f.reset(Vector3(0.,env.ground(0.,3650.)+365.,3650.),82.,0.,400.)
+		HAIL: f.reset(Vector3(0.,env.ground(0.,3650.)+330.,3650.),84.,0.,400.)
+		MICROBURST: f.reset(Vector3(0.,env.ground(0.,3250.)+205.,3250.),78.,0.,450.)
 	flown = not f.on_ground
 	maximum_agl = f.agl_m
 
@@ -143,6 +152,11 @@ func trigger(fault: StringName) -> void:
 	if not fault in FAULTS: return
 	if fault==&"meteor":
 		if meteor.launch(f,meteor_mass): first_event = true
+		return
+	if fault in [&"hail",&"microburst"]:
+		if not env.hazards.launch(f,fault): return
+		events.append({"t":elapsed, "what":NAMES[fault]})
+		first_event = true
 		return
 	first_event = true
 	match fault:
@@ -177,6 +191,7 @@ func step(dt: float, command: Dictionary) -> void:
 			var available: Array = []
 			for fault in FAULTS:
 				if fault == &"meteor" and (meteor.phase!=Meteor.READY or f.detached.wing_l): continue
+				if fault in [&"hail",&"microburst"] and not env.hazards.can_trigger(fault): continue
 				if fault in [&"empty",&"fuel_leak",&"fire"] and f.fuel_l<=0.: continue
 				if fault in [&"engine",&"partial"] and not f.engine_running: continue
 				if not f.failures.has(fault) and not (fault == &"storm" and env.weather == 2):
@@ -184,6 +199,8 @@ func step(dt: float, command: Dictionary) -> void:
 			if not available.is_empty():
 				trigger(available[rng.randi_range(0,available.size()-1)])
 			scheduled += rng.randf_range(65.,160.)
+	if env.hazards.hail_started_s>=0. or env.hazards.microburst_started_s>=0.:
+		env.hazards.step(f,dt)
 	if meteor.phase!=Meteor.READY and meteor.phase!=Meteor.LANDED:
 		var falling := meteor.phase==Meteor.FALLING
 		meteor.step(f,dt)
@@ -216,10 +233,18 @@ func step(dt: float, command: Dictionary) -> void:
 
 func _wrap() -> void:
 	# Only recenter the horizontal world origin. Never boost altitude or speed.
+	var before := f.position
 	if f.position.x>=Region.HALF or f.position.x< -Region.HALF:
 		f.position.x = wrapf(f.position.x,-Region.HALF,Region.HALF)
 	if f.position.z>=Region.HALF or f.position.z< -Region.HALF:
 		f.position.z = wrapf(f.position.z,-Region.HALF,Region.HALF)
+	var shift := f.position-before
+	if meteor.phase!=Meteor.READY:
+		meteor.previous+=shift
+		meteor.position+=shift
+		if meteor.collision_s>=0.: meteor.contact+=shift
+	if env.hazards.hail_started_s>=0.: env.hazards.hail_center+=shift
+	if env.hazards.microburst_started_s>=0.: env.hazards.microburst_center+=shift
 
 
 func at_runway() -> bool:
@@ -271,7 +296,7 @@ func _evaluate() -> void:
 		if ok: detail = "Arremetida interrompida na grama." if first_event else "Pouso direto na pista de grama."
 		elif not on_grass: detail = "O objetivo era parar na pista de grama."
 		else: detail = "Reduza totalmente a manete para concluir a parada."
-	elif mission in [1,4,5,7,9,METEOR] and not at_runway():
+	elif mission in [1,4,5,7,9,METEOR,HAIL,MICROBURST] and not at_runway():
 		ok = false
 		detail = "O objetivo era parar na pista principal."
 	elif mission == 1 and maximum_agl < 100.:
@@ -351,6 +376,10 @@ func tip() -> String:
 	if mission == DIRT: return "Procure a pista de terra à frente, além da encosta. Use a potência para controlar a descida."
 	if f.perforation.w>0.:
 		return "Compense a asa esquerda com o manche à direita. Observe a inclinação e ajuste a potência para a final."
+	if env.hazards.microburst>.13:
+		return "Acompanhe a velocidade e a altura. Aumente a potência para sair da descida. Volte para outra aproximação se precisar."
+	if env.hazards.hail>.03:
+		return "Mantenha as asas niveladas com pequenos comandos. Observe se o avião continua rolando depois da faixa de gelo."
 	if first_event and mission == 4:
 		if f.engine_running: return "Pressão recuperada. Mantenha a bomba auxiliar ligada e volte à pista."
 		return "Verifique combustível, mistura e ignição. Com a bomba ligada, segure Partida."
