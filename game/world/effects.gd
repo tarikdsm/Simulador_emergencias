@@ -130,7 +130,7 @@ func reset() -> void:
 func event(ev: Dictionary,f: Flight) -> void:
 	if smoke == null or cooldown > 0.: return
 	if ev.type not in [&"touchdown",&"detach",&"damage",&"crash"]: return
-	if ev.kind == &"fire" or ev.severity<.045: return
+	if ev.kind in [&"fire",&"meteor",&"hail"] or ev.severity<.045: return
 	var particle := dust
 	if ev.kind == &"water": particle = spray
 	elif ev.kind not in [&"grass",&"dirt"] and ev.type != &"touchdown": particle = sparks

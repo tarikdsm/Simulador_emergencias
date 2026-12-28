@@ -46,7 +46,7 @@ func bind(wing: MeshInstance3D, origin: Vector3) -> void:
 			proxy.mesh = patch
 			proxy.custom_aabb = AABB(-Vector3.ONE*32768.,Vector3.ONE*65536.)
 			wing.add_child(proxy)
-			RenderingServer.frame_post_draw.connect(proxy.queue_free,CONNECT_ONE_SHOT)
+			preload("res://world/weather_warmup.gd").retire(proxy)
 
 
 func sync(parts: Dictionary, hole: Vector4, elapsed: float) -> void:

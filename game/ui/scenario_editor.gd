@@ -56,15 +56,18 @@ func change(menu,d: int) -> void:
 
 
 func library(menu) -> void:
+	var reports := Cases.REPORTS.size()
+	var step := minf(69.,floorf(462. / (reports + Cases.SLOT_COUNT)))
+	var first_slot := 361. + reports * step + 65.
 	menu._heading("Cenários","ESTUDOS DE CASO E CRIAÇÃO")
 	menu._txt("BASEADOS EM RELATÓRIOS",0.,338.,20,menu.GOLD,menu.SEMI)
-	for i in Cases.REPORTS.size():
-		menu._button(i,Cases.REPORTS[i].title,361.+i*69.,645.,69.,"",29)
-	menu._txt("MEUS CENÁRIOS",0.,558.,20,menu.GOLD,menu.SEMI)
+	for i in reports:
+		menu._button(i,Cases.REPORTS[i].title,361.+i*step,645.,step,"",29)
+	menu._txt("MEUS CENÁRIOS",0.,first_slot-23.,20,menu.GOLD,menu.SEMI)
 	for i in Cases.SLOT_COUNT:
 		var slot_name := "Criar cenário" if menu.s.cases.slots[i].is_empty() else "Editar e voar"
-		menu._button(i+2,"%02d     %s" % [i+1,slot_name],585.+i*69.,645.,69.,"",28)
-	if menu.cursor < Cases.REPORTS.size():
+		menu._button(i+reports,"%02d     %s" % [i+1,slot_name],first_slot+i*step,645.,step,"",28)
+	if menu.cursor < reports:
 		var incident: Dictionary = Cases.REPORTS[menu.cursor]
 		menu._txt(incident.source,759.,339.,22,menu.GOLD,menu.SEMI)
 		menu._txt(incident.title,759.,418.,59,menu.PAPER,menu.TALL)
@@ -73,9 +76,10 @@ func library(menu) -> void:
 		menu._txt("ADAPTAÇÃO PARA O JOGO",759.,690.,21,menu.GOLD,menu.SEMI)
 		_paragraph(menu,incident.difference,746.,27,menu.DIM)
 	else:
-		var example: Dictionary = menu.s.cases.edit(menu.cursor-2)
+		var selected: int = menu.cursor-reports
+		var example: Dictionary = menu.s.cases.edit(selected)
 		menu._txt("EDITOR",759.,339.,22,menu.GOLD,menu.SEMI)
-		menu._txt("Cenário %02d" % (menu.cursor-1),759.,418.,59,menu.PAPER,menu.TALL)
+		menu._txt("Cenário %02d" % (selected+1),759.,418.,59,menu.PAPER,menu.TALL)
 		_paragraph(menu,"Escolha o local, as condições de voo e até três eventos. Salve o cenário para repetir a mesma emergência.",484.,30,menu.PAPER)
 		menu._rule(759.,636.,778.,Color(menu.PAPER,.3))
 		menu._txt("POSIÇÃO INICIAL",759.,690.,21,menu.GOLD,menu.SEMI)

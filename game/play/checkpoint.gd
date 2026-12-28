@@ -22,6 +22,7 @@ func attach(s: Sortie) -> void:
 	_add_model(s.f._aero)
 	_add_model(s.f._contacts)
 	_add_model(s.f._frame)
+	_add_model(s.meteor)
 	var frame = s.f._structure
 	_add(frame,[&"reach"])
 	for span in [frame.left,frame.right]:

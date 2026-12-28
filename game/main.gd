@@ -34,6 +34,7 @@ var menu := Menu.new()
 var hud := HUD.new()
 var effects := Effects.new()
 var flock := preload("res://world/flock.gd").new()
+var meteor_fx := preload("res://world/meteor_fx.gd").new()
 var _bench: Benchmark
 var _pose := Transform3D.IDENTITY
 var _display_clock := 0.0
@@ -77,6 +78,7 @@ func _ready() -> void:
 	add_child(effects)
 	effects.bind_windows(plane.parts.Windows)
 	add_child(flock)
+	add_child(meteor_fx)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	ui.add_child(hud)
@@ -228,6 +230,11 @@ func _physics_process(dt: float) -> void:
 	if _bench != null: _bench.record_physics_step(Time.get_ticks_usec()-start, f.events)
 	for event in f.events:
 		var strength: float = event.severity
+		if event.type==&"damage" and event.kind==&"meteor":
+			var shock := smoothstep(0.,7200.,sortie.meteor.spent_j)
+			camera.shake = maxf(camera.shake,.68*shock)
+			if not _automated: pilot.shake(.78*shock,.22)
+			continue
 		if event.type in [&"touchdown",&"crash",&"detach"]:
 			camera.shake = maxf(camera.shake,strength)
 			if not _automated: pilot.shake(strength,.2+strength*.36)
@@ -285,6 +292,12 @@ func _process(dt: float) -> void:
 	var live := flying or (replaying and recorder.playing)
 	if effects: effects.update(camera,f,region,dt,live,front)
 	sound.update(f,dt,camera.cockpit,region.weather==2,live,front)
+	var rate: float = review.effective_rate if replaying else 1.
+	var lag := (1.-Engine.get_physics_interpolation_fraction())*recorder.DT if flying else 0.
+	if replaying: lag = review.display_lag
+	meteor_fx.sync(sortie.meteor,f,camera,front,rate,lag)
+	if not front:
+		sound.wing.sync(f,sortie.meteor,camera,camera.cockpit,dt,live,rate,lag)
 	if hud:
 		hud.visible = flying
 		if flying: hud.refresh(sortie,pilot,cfg,camera.cockpit,controls.overlay,controls.fault,controls.toast)

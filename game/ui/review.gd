@@ -14,10 +14,17 @@ var original_cockpit := false
 var original_look := Vector2.ZERO
 var max_height := 0.
 var _axis := 0.
+var _stick_centered := false
 var _mouse := Vector2.ZERO
 var _drag := false
 var _timeline := Rect2()
 var _keys: Array[Rect2] = []
+var impact_tick := -1
+var inspecting := false
+var _contact := Vector3.ZERO
+var _impact_key := Rect2()
+var effective_rate := 1.
+var display_lag := 0.
 
 
 func open(game) -> void:
@@ -25,12 +32,19 @@ func open(game) -> void:
 	if rec.end <= rec.start: return
 	original_cockpit = game.camera.cockpit
 	original_look = game.camera.look
+	inspecting = false
+	_impact_key = Rect2()
+	var stone = game.sortie.meteor
+	impact_tick = roundi(stone.collision_s*rec.HZ)+1
+	if impact_tick<rec.start or impact_tick>rec.end or stone.collision_s<0.: impact_tick = -1
+	_contact = stone.hole_centre
 	incidents = game.sortie.events.duplicate(true)
 	if rec._crash>=0:
 		incidents.append({"t":rec._crash*rec.DT,"what":"Acidente"})
 	max_height = 1.
 	for mark in rec.marks: max_height = maxf(max_height,mark.height)
 	_axis = 0.
+	_stick_centered = false
 	_mouse = Vector2.ZERO
 	_drag = false
 	game.menu.show_page("review")
@@ -49,7 +63,15 @@ func _place(game,reset := false) -> void:
 	game.camera.reset(original_cockpit if reset else game.camera.cockpit)
 	game.camera.look = original_look if reset else look
 	game.plane.sync(f,0.,game.camera.cockpit)
-	game.camera.follow(f,game.plane,game.region,0.)
+	_observe(game,0.)
+
+
+func _observe(game,dt: float) -> void:
+	if inspecting:
+		var r: Recorder = game.recorder
+		game.camera.inspect_left(game.sortie.f,game.plane,game.region,_contact,(r.tick+1-impact_tick)*r.DT-display_lag)
+	else:
+		game.camera.follow(game.sortie.f,game.plane,game.region,dt)
 
 
 func _jump(game,at: int) -> void:
@@ -66,7 +88,9 @@ func _action(game,action: int) -> void:
 			rec.playing = not rec.playing
 		1,2: _jump(game,rec.tick+(-1 if action==1 else 1)*rec.HZ)
 		3,4: rec.rate = clampi(rec.rate+(-1 if action==3 else 1),0,rec.RATES.size()-1)
-		5: game.camera.reset(not game.camera.cockpit)
+		5:
+			game.camera.reset(false if inspecting else not game.camera.cockpit)
+			inspecting = false
 		6:
 			if game.sortie.f.crashed: return
 			var pilot: Pilot = game.pilot
@@ -76,14 +100,26 @@ func _action(game,action: int) -> void:
 			pilot.trim_steps = roundi(pilot.command.trim*pilot.MAX_TRIM)
 			game.controls.clear()
 			game._has_result = true
-			_place(game)
+			var was_inspecting := inspecting
+			inspecting = false
+			_place(game,was_inspecting)
 			game.resume()
 		7:
 			rec.exit()
+			inspecting = false
 			_place(game,true)
 			game.menu.back()
 		8,9: _jump(game,rec.tick+(-5 if action==8 else 5)*rec.HZ)
 		10: game.camera.look = Vector2.ZERO
+		11:
+			if impact_tick<0: return
+			inspecting = true
+			_axis = 0.
+			_stick_centered = false
+			game.camera.reset(false)
+			_jump(game,impact_tick-roundi(.62*rec.HZ))
+			rec.rate = 0
+			rec.playing = true
 
 
 func _point(game,mouse: Vector2) -> void:
@@ -95,17 +131,19 @@ func handle(event: InputEvent,game) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		var id: int = {JOY_BUTTON_A:0,JOY_BUTTON_DPAD_LEFT:1,JOY_BUTTON_DPAD_RIGHT:2,JOY_BUTTON_DPAD_DOWN:3,
 			JOY_BUTTON_DPAD_UP:4,JOY_BUTTON_Y:5,JOY_BUTTON_X:6,JOY_BUTTON_B:7,JOY_BUTTON_START:7,
-			JOY_BUTTON_LEFT_SHOULDER:8,JOY_BUTTON_RIGHT_SHOULDER:9,JOY_BUTTON_RIGHT_STICK:10}.get(event.button_index,-1)
+			JOY_BUTTON_LEFT_SHOULDER:8,JOY_BUTTON_RIGHT_SHOULDER:9,JOY_BUTTON_RIGHT_STICK:10,
+			JOY_BUTTON_LEFT_STICK:11}.get(event.button_index,-1)
 		_action(game,id)
 	elif event is InputEventKey and event.pressed:
 		var id: int = {KEY_SPACE:0,KEY_LEFT:1,KEY_RIGHT:2,KEY_DOWN:3,KEY_UP:4,KEY_C:5,KEY_F5:6,
-			KEY_ESCAPE:7,KEY_BACKSPACE:7,KEY_Q:8,KEY_E:9,KEY_V:10}.get(event.keycode,-1)
+			KEY_ESCAPE:7,KEY_BACKSPACE:7,KEY_Q:8,KEY_E:9,KEY_V:10,KEY_I:11}.get(event.keycode,-1)
 		if not event.echo or id in [1,2,8,9]: _action(game,id)
 	elif event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			_drag = event.pressed and _timeline.has_point(event.position)
 			if _drag:
 				_point(game,event.position)
+			elif event.pressed and _impact_key.has_point(event.position): _action(game,11)
 			elif event.pressed:
 				for i in _keys.size():
 					if _keys[i].has_point(event.position):
@@ -125,16 +163,29 @@ func update(dt: float,game) -> void:
 	p.read_axes()
 	game.camera.orbit(p.camera_axis,_mouse,p.camera_sensitivity,dt)
 	_mouse = Vector2.ZERO
-	_axis += p.stick.x*dt*12.
+	# Ignore the roll still held during the transition or the L3 press.
+	if absf(p.stick.x)<.035: _stick_centered = true
+	if _stick_centered: _axis += p.stick.x*dt*12.
 	if absf(_axis) >= 1.:
 		_jump(game,rec.tick+int(_axis)*rec.HZ)
 		_axis -= int(_axis)
 	var from := rec.tick
-	rec.advance(dt)
+	var rate: float = rec.RATES[rec.rate]
+	effective_rate = rate
+	# Briefly expand the milliseconds of the crossing. Playback still uses
+	# every recorded input, even at different monitor refresh rates.
+	if inspecting and rec.rate==0:
+		var distance := absf(float(rec.tick-impact_tick)+rec._advance)
+		effective_rate = lerpf(.025,rate,smoothstep(1.6,9.,distance))
+	rec.advance(dt*effective_rate/rate)
 	var step := float(rec.tick-from)/rec.HZ
-	game.plane.global_transform = Transform3D(f.basis,f.position)
+	display_lag = clampf(1.-rec._advance,0.,1.)*rec.DT if inspecting else 0.
+	var body: Basis = f.basis
+	var speed: float = f.omega.length()
+	if display_lag>0. and speed>.00001: body *= Basis(f.omega/speed,-speed*display_lag)
+	game.plane.global_transform = Transform3D(body,f.position-f.velocity*display_lag)
 	game.plane.sync(f,step,game.camera.cockpit)
-	game.camera.follow(f,game.plane,game.region,dt)
+	_observe(game,dt)
 	if step>0.:
 		for event in f.events: game.effects.event(event,f)
 	game.menu.queue_redraw()
@@ -157,14 +208,18 @@ func draw(m) -> void:
 	m._rule(0,820,width,Color(PAPER,.16))
 	var speed := str(rec.RATES[rec.rate]).trim_suffix(".0").replace(".",",")
 	m._txt("CAIXA-PRETA",0,869,24,GOLD,SEMI)
-	m._txt(("Reproduzindo" if rec.playing else "Pausado")+"   /   "+speed+"×",185,869,22,DIM,SEMI)
+	var rate_text := "Câmera lenta" if inspecting and rec.rate==0 else speed+"×"
+	m._txt(("Reproduzindo" if rec.playing else "Pausado")+"   /   "+rate_text,185,869,20,DIM,SEMI)
 	m._txt(_time(rec.tick)+"   /   "+_time(rec.end),width-256.,871,33,PAPER,TALL,256,HORIZONTAL_ALIGNMENT_RIGHT)
 	var error := ""
 	for ev in incidents:
 		if ev.t<=m.s.elapsed and m.s.elapsed-ev.t<6.: error = ev.what
-	m._txt(error,455,869,23,GOLD,SEMI)
+	m._txt(error,455,869,23,GOLD,SEMI,410.)
 	var metrics := "%d kt     %d m AGL      %+.0f pés/min     %d%% potência" % [
 		roundi(f.ias_kt),roundi(f.agl_m),f.vsi_fpm,roundi(f.power*100.)]
+	if inspecting and rec.tick>=impact_tick:
+		metrics = ("%.1f kJ     %.0f N de perda     %.1f m³/s de ar" % [
+			m.s.meteor.energy_j*.001,f.hole_lift_n,f.hole_flow_m3s]).replace(".",",")
 	m._txt(metrics,width-857,869,23,PAPER,SEMI,610,HORIZONTAL_ALIGNMENT_RIGHT)
 	_timeline = Rect2(m.left,h+66.,width,70.)
 	m.draw_rect(_timeline,Color(PAPER,.052))
@@ -195,4 +250,10 @@ func draw(m) -> void:
 		m._badge(x,1014,display)
 		m._txt(labels[i],x+w,1022,23,GOLD if i==2 and not f.crashed else PAPER,SEMI)
 		_keys.append(Rect2(m.left+x-11,m.top+984.,w+177,60))
-	m._txt("←  →   Tempo       ↑  ↓   Velocidade       "+("L1  R1" if pad else "Q  E")+"   5 s",535,1022,22,DIM,SEMI)
+	if impact_tick>=0:
+		m._badge(543.,1014.,"L3" if pad else "I")
+		m._txt("Rever impacto",600.,1022,23,GOLD,SEMI)
+		_impact_key = Rect2(m.left+526.,m.top+984.,237.,60.)
+		m._txt("←  →   Tempo      ↑  ↓   Velocidade",790,1022,22,DIM,SEMI)
+	else:
+		m._txt("←  →   Tempo       ↑  ↓   Velocidade       "+("L1  R1" if pad else "Q  E")+"   5 s",535,1022,22,DIM,SEMI)

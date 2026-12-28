@@ -46,6 +46,7 @@ function Invoke-FlightCheck {
 Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
 Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
 Invoke-FlightCheck 'sim_airframe' 'AIRFRAME .+failures=0'
+Invoke-FlightCheck 'sim_meteor' 'METEOR .+failures=0'
 Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
 if ($Quick) {
     Invoke-FlightCheck 'sim_water' 'WATER .+failures=0'
@@ -58,11 +59,13 @@ Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
 Invoke-FlightCheck 'night_validation' 'LIGHTS .+failures=0'
 Invoke-FlightCheck 'audio_validation' 'SOUND .+failures=0'
+Invoke-FlightCheck 'meteor_sound' 'METEOR_SOUND .+failures=0' @('--test')
 Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
 Invoke-FlightCheck 'plane_validation' 'PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'plane_crew' 'Piloto .+ 0 erros'
 Invoke-FlightCheck 'plane_night' 'Luzes PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'plane_frame' 'C.lula do PT-SDV .+ 0 erros'
+Invoke-FlightCheck 'plane_perforation' 'Asa PT-SDV .+ 0 erros'
 Invoke-FlightCheck 'hud_validation' 'HUD .+ 0 falhas'
 Invoke-FlightCheck 'play_input' 'PILOT .+failures=0' @('--test')
 Invoke-FlightCheck 'play_usability' 'USABILIDADE .+falhas=0' @('--test')
@@ -79,12 +82,17 @@ if (!$Quick) {
     Invoke-FlightCheck 'perf_contacts' 'AGL=7 filtered=true'
     Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'
     Invoke-FlightCheck 'perf_forest_cache' 'AUDIT_LAYERS .+"failures":0' @('--test')
+    Invoke-FlightCheck 'perf_meteor' 'AUDIT_METEOR .+"failures":0' @('--test')
     Invoke-FlightCheck 'perf_phases' 'PHASES failures=0' @('--test')
     Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @('populated')
     Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @('populated')
+    Invoke-FlightCheck 'brazil' 'BRASIL .+falhas=0' @('populated')
+    Invoke-FlightCheck 'meteor_route' 'METEOR_ROUTE .+failures=0' @('matrix','masses')
     if ($BothTerrains) {
         Invoke-FlightCheck 'gameplay_routes' 'JOGABILIDADE +rotas=11 +falhas=0' @() '-bare'
         Invoke-FlightCheck 'diversions' 'DIVERSIONS .+failures=0' @() '-bare'
+        Invoke-FlightCheck 'brazil' 'BRASIL .+falhas=0' @() '-bare'
+        Invoke-FlightCheck 'meteor_route' 'METEOR_ROUTE .+failures=0' @('bare') '-bare'
     }
 }
 Write-Host ('Total {0:N1}s. Logs {1}' -f $timer.Elapsed.TotalSeconds,$logs)

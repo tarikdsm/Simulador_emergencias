@@ -18,6 +18,7 @@ var volume := .72
 var impact_lock := 0.0
 var _starting := false
 var _oneshots: Array[AudioStreamPlayer] = []
+var wing := preload("res://audio/wing_sound.gd").new()
 
 
 func _ready() -> void:
@@ -33,6 +34,11 @@ func _ready() -> void:
 	starter = _oneshot(preload("res://audio/starter.ogg"))
 	tire = _oneshot(preload("res://audio/tire.ogg"))
 	splash = _oneshot(preload("res://audio/splash.ogg"))
+	wing.bind(self)
+
+
+func _exit_tree() -> void:
+	wing.release()
 
 
 func _oneshot(stream: AudioStream) -> AudioStreamPlayer:
@@ -72,6 +78,7 @@ func _signal(hz: float, harmonic: float) -> AudioStreamWAV:
 
 func reset() -> void:
 	for player in _oneshots: player.stop()
+	wing.reset()
 	_starting = false
 	impact_lock = 0.
 

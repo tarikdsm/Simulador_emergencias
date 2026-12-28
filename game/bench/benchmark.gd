@@ -3,6 +3,7 @@ extends Node
 ## implements benchmark_phase(name) and benchmark_frame(name, progress).
 
 const Samples := preload("res://bench/samples.gd")
+const MeteorTrace := preload("res://bench/meteor_trace.gd")
 var phases: Array[StringName] = [&"external", &"cockpit", &"low", &"impact"]
 var warmup_seconds := 10.0
 var phase_seconds := 12.0
@@ -19,20 +20,27 @@ var _viewport: RID
 var _rendered := false
 var _phase_callback: Callable
 var _frame_callback: Callable
+var _meteor := false
+var _traces: Array[MeteorTrace] = []
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--bench-warmup="):
+		if arg == "--bench-meteor":
+			_meteor = true
+			phases.assign(MeteorTrace.PHASES)
+			context.scene = "meteor"
+		elif arg.begins_with("--bench-warmup="):
 			warmup_seconds = arg.trim_prefix("--bench-warmup=").to_float()
 		elif arg.begins_with("--bench-seconds="):
 			phase_seconds = arg.trim_prefix("--bench-seconds=").to_float()
 		elif arg.begins_with("--bench-output="):
 			output = arg.trim_prefix("--bench-output=")
 	if (not is_finite(phase_seconds) or phase_seconds <= 0.0 or not is_finite(warmup_seconds)
-			or warmup_seconds < 0.0 or output.get_extension().to_lower() != "json" or phases.is_empty()):
+			or warmup_seconds < 0.0 or output.get_extension().to_lower() != "json" or phases.is_empty()
+			or (_meteor and (phase_seconds < 7.0 or not get_parent().has_method("depart")))):
 		printerr("Invalid benchmark duration, phases or JSON output path.")
 		set_process(false)
 		get_tree().quit(2)
@@ -58,6 +66,8 @@ func record_physics_step(duration_us: int, events: Array = []) -> void:
 		var steps := _captures[_phase].physics
 		steps.append(duration_us * 0.001)
 		for event in events:
+			if _meteor and event.type == &"damage" and event.kind == &"meteor":
+				_traces[_phase].hit(steps.size(), duration_us)
 			var by_type := _events[_phase]
 			if not by_type.has(event.type):
 				by_type[event.type] = {
@@ -78,6 +88,8 @@ func _process(_delta: float) -> void:
 		var capture := _captures[_phase]
 		if _rendered:
 			capture.sample_viewport(_viewport, (now - _last_us) * 0.001, (now - _start_us) * 0.000001)
+		if _meteor:
+			_traces[_phase].frame(capture, now, (now - _last_us) * .001)
 	_last_us = now
 	var duration := warmup_seconds if _phase < 0 else phase_seconds
 	var progress := (now - _start_us) / (duration * 1000000.0)
@@ -98,7 +110,11 @@ func _begin(index: int, now: int) -> void:
 	_start_us = now
 	_last_us = now
 	var label := phases[maxi(index, 0)]
-	if _phase_callback.is_valid():
+	if _meteor:
+		var trace := MeteorTrace.new()
+		trace.begin(get_parent(), label, _rendered, _pipeline_counts)
+		if index >= 0: _traces.append(trace)
+	elif _phase_callback.is_valid():
 		_phase_callback.call(label)
 	if _frame_callback.is_valid():
 		_frame_callback.call(label, 0.0)
@@ -119,10 +135,15 @@ func _finish() -> void:
 		_pipelines.append(_pipeline_counts())
 	var total := Samples.new()
 	var summaries := {}
+	var valid := true
 	for i in phases.size():
 		total.combine(_captures[i])
 		summaries[phases[i]] = _captures[i].summary(_rendered)
 		summaries[phases[i]].events = _events[i]
+		if _meteor:
+			var result := _traces[i].summary(_captures[i])
+			summaries[phases[i]].strike = result
+			valid = valid and result.valid
 		if _rendered:
 			var counts := {}
 			for key in _pipelines[i]:
@@ -173,4 +194,5 @@ func _finish() -> void:
 	if summaries.has(&"impact") and not summaries[&"impact"].events.has(&"damage"):
 		push_warning("Impact phase finished without damage. Check its duration and trajectory.")
 	print("BENCHMARK JSON ", ProjectSettings.globalize_path(output))
-	get_tree().quit()
+	if not valid: printerr("Meteor benchmark incomplete. Check strike.valid for each phase.")
+	get_tree().quit(0 if valid else 1)

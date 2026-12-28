@@ -24,10 +24,16 @@ func run() -> void:
 	app.menu.cursor = 11
 	app.menu.queue_redraw()
 	await capture("abort_mission")
+	app.menu.cursor = 12
+	app.menu.queue_redraw()
+	await capture("rock_mission")
 	app.menu.back()
 	app.menu.show_page("cases",1)
 	await capture("cases")
 	app.menu.cursor = 2
+	app.menu.queue_redraw()
+	await capture("case_irohy")
+	app.menu.cursor = app.sortie.Cases.REPORTS.size()
 	app.menu.accept()
 	await capture("editor")
 	app.menu.back()

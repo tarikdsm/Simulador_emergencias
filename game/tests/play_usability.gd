@@ -46,11 +46,11 @@ func _run() -> void:
 	pad.enter_apron(app)
 	_check(not app.cfg.write_enabled and app.sortie.origin == 6, "sessão de teste isolada no pátio")
 	_camera_and_hud()
+	_fault_list()
 	_fault_and_starter(false)
 	_pause_choice(5)
 	_fault_and_starter(true)
 	_missions()
-	_abort_and_replay()
 	print("USABILIDADE verificações=%d falhas=%d" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -112,6 +112,21 @@ func _engage(keyboard: bool, down: bool) -> void:
 	Input.flush_buffered_events()
 
 
+func _fault_list() -> void:
+	pad.tap(JOY_BUTTON_DPAD_DOWN)
+	for i in Sortie.FAULTS.size():
+		_step(2, true)
+		_check(app.hud._overlay == &"faults" and app.hud._fault_index == i
+				and not Sortie.NAMES.get(Sortie.FAULTS[i], "").is_empty(), "nome e posição da pane %d" % (i+1))
+		pad.tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(app.controls.fault == 0, "após a última pane, volta à primeira")
+	pad.tap(JOY_BUTTON_DPAD_LEFT)
+	_check(app.controls.fault == Sortie.FAULTS.size()-1, "a partir da primeira, alcança a última pane")
+	pad.tap(JOY_BUTTON_DPAD_RIGHT)
+	pad.tap(JOY_BUTTON_DPAD_DOWN)
+	_check(app.controls.overlay == &"" and app.sortie.events.is_empty(), "navegar pelas panes não as aciona")
+
+
 func _fault_and_starter(keyboard: bool) -> void:
 	var f := app.sortie.f
 	_check(not f.engine_running and app.pilot.system_index == 4, "antes da pane, motor desligado e Partida selecionada")
@@ -132,7 +147,7 @@ func _fault_and_starter(keyboard: bool) -> void:
 
 
 func _missions() -> void:
-	_check(Sortie.MISSION.size() == 13, "voo livre e 12 missões")
+	_check(Sortie.MISSION.size() == Sortie.EVENT_BY_MISSION.size(), "cada missão tem uma regra de evento")
 	for id in range(1, Sortie.MISSION.size()):
 		_pause_choice(7)
 		pad.tap(JOY_BUTTON_DPAD_DOWN)
@@ -142,6 +157,8 @@ func _missions() -> void:
 		var s := app.sortie
 		_check(app.menu.screen == "flight" and s.mission == id and s.title() == Sortie.MISSION[id][0],
 				"entrada pelo menu na missão %d" % id)
+		var fault: StringName = Sortie.EVENT_BY_MISSION[id]
+		_check(fault == &"" or Sortie.FAULTS.has(fault), "evento cadastrado para a missão %d" % id)
 		pad.tap(JOY_BUTTON_DPAD_DOWN)
 		_check(app.controls.overlay != &"faults" and s.events.is_empty(), "bloqueio de pane manual em %d" % id)
 		pad.tap(JOY_BUTTON_TOUCHPAD)
@@ -149,9 +166,11 @@ func _missions() -> void:
 		_step(2, true)
 		_check(not app.hud._outside and app.hud._overlay == &"help" and not s.tip().is_empty(),
 				"ajuda com HUD desligado em %d" % id)
-		var expected := 0 if id in [1, 5, Sortie.ABORT] else 1
-		_check(s.events.size() == expected and s.final_state.is_empty(), "primeiros seis segundos de %d" % id)
+		var scheduled := fault != &"" and s.scheduled <= s.elapsed and id != Sortie.ABORT
+		_check(s.first_event == scheduled and s.events.size() == int(scheduled) and s.final_state.is_empty(),
+				"primeiros seis segundos de %d" % id)
 		pad.tap(JOY_BUTTON_TOUCHPAD)
+		if id == Sortie.ABORT: _abort_and_replay()
 
 
 func _brake_after_failure(delay: int, reduce: bool) -> void:
@@ -176,7 +195,8 @@ func _brake_after_failure(delay: int, reduce: bool) -> void:
 func _abort_and_replay() -> void:
 	var s := app.sortie
 	_brake_after_failure(120, false)
-	_check(s.final_state == "Objetivo pendente" and app.cfg.best.is_empty(), "frear sem reduzir mantém o objetivo pendente")
+	_check(s.final_state == "Objetivo pendente" and not app.cfg.best.has(s.score_key()),
+			"frear sem reduzir mantém o objetivo pendente")
 	_pause_choice(5)
 	_brake_after_failure(120, true)
 	var record := s.score()

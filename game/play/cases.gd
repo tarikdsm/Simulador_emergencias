@@ -1,13 +1,16 @@
 extends RefCounted
-## Data only. A case specifies the initial state and timed events. Never load game code from disk.
+## Os planos salvos contêm apenas dados. Condições especiais pertencem aos estudos internos.
 
 const VERSION := 1
 const SLOT_COUNT := 4
 const EDITABLE_EVENTS := 3
 const DIRECTORY := "user://cenarios"
+const GO_AROUND_POWER := .30
+const GO_AROUND_NOTICE := "Pouca resposta à manete após o toque"
 const PLACES := [Vector2(0,4400),Vector2(-740,3270),Vector2(-1420,-2840),
-		Vector2(2120,3080),Vector2(-3650,3770),Vector2(680,6080)]
-const ORIGINS := ["Sul da pista 36","Rio das Antas","Lago da Pedra","Vale leste","Oeste da serra","Fazenda Santana"]
+		Vector2(2120,3080),Vector2(-3650,3770),Vector2(680,6080),Vector2(2120,1600)]
+const ORIGINS := ["Sul da pista 36","Rio das Antas","Lago da Pedra","Vale leste","Oeste da serra","Fazenda Santana",
+		"Final na grama"]
 const TRANSIENT := {
 	&"power_5":"Potência limitada a 5%", &"rough":"Motor irregular", &"dry_line":"Alimentação interrompida",
 	&"return_flow":"Alimentação restabelecida"
@@ -24,7 +27,14 @@ const REPORTS := [
 	"difference":"Os intervalos foram encurtados. Terreno, altitude, variante do avião e mecanismo da interrupção são próprios desta simulação.",
 	"goal":"A potência pode voltar por pouco tempo. Preserve altura e escolha uma área de pouso.",
 	"plan":{"version":1,"origin":5,"height":485,"speed":89,"heading":354,"fuel":1.3,"weather":0,
-	"wind":0,"events":[[6,"rough"],[14,"dry_line"],[36,"return_flow"],[58,"empty"]]}}
+	"wind":0,"events":[[6,"rough"],[14,"dry_line"],[36,"return_flow"],[58,"empty"]]}},
+	{"title":"Após o toque", "source":"CENIPA   /   PT-IZO   /   24 JUN 2020",
+	"summary":"Na Fazenda Irohy (SP), os pilotos relataram pouca aceleração na arremetida. Ao tentar parar, o avião ultrapassou a pista de grama. Ambos saíram ilesos.",
+	"difference":"O CENIPA não determinou a causa da perda de potência relatada. Pare o PT-SDV na pista de grama. Você pode pousar direto ou interromper a arremetida após o toque.",
+	"goal":"Pouse na grama. Depois do toque, teste a arremetida ou pare direto na pista.",
+	"touch_and_go":true,
+	"plan":{"version":1,"origin":6,"height":190,"speed":64,"heading":0,"fuel":98,"weather":0,
+	"wind":0,"events":[]}}
 ]
 var choices: Array = []
 var slots: Array[Dictionary] = []
@@ -36,6 +46,7 @@ var next_event := 0
 var supply_off := false
 var limit := 1.0
 var restricted := false
+var touch_and_go := false
 var write_enabled := true
 var directory := DIRECTORY
 
@@ -110,8 +121,10 @@ func save(slot: int,plan: Dictionary) -> bool:
 
 
 func select(index: int) -> void:
+	touch_and_go = false
 	if index < REPORTS.size():
 		var record: Dictionary = REPORTS[index]
+		touch_and_go = record.get("touch_and_go",false)
 		title = record.title
 		goal = record.goal
 		active = record.plan.duplicate(true)
@@ -141,10 +154,30 @@ func start(f,env) -> void:
 	env.select_sky(int(active.weather))
 	env.wind_offset = Vector3(active.wind,0.,0.)
 	var p: Vector2 = PLACES[int(active.origin)]
-	f.reset(Vector3(p.x, env.ground(p.x,p.y)+active.height,p.y),active.speed,active.heading,0.,0,active.fuel)
+	var spawn := Vector3(p.x, env.ground(p.x,p.y)+active.height,p.y)
+	f.reset(spawn,active.speed,active.heading,380. if touch_and_go else 0.,30 if touch_and_go else 0,active.fuel)
+
+
+func rollout_tip(attempted: bool) -> String:
+	if attempted: return "Potência insuficiente. Reduza a manete, freie e pare na pista de grama."
+	return "Avance a manete para tentar arremeter ou reduza e freie para parar na pista."
+
+
+func _rollout(sortie, demand: float) -> void:
+	# Sintoma do relato, sem supor uma causa. A manete continua sob controle do jogador.
+	var f = sortie.f
+	if demand <= GO_AROUND_POWER:
+		limit = 1.
+	elif sortie.final_state.is_empty() and f.on_ground and f.touchdowns > 0 \
+			and f.engine_running and demand > f.throttle:
+		limit = GO_AROUND_POWER
+		if not sortie.first_event:
+			sortie.first_event = true
+			sortie.events.append({"t":sortie.elapsed, "what":GO_AROUND_NOTICE})
 
 
 func tick(sortie,command: Dictionary) -> Dictionary:
+	if touch_and_go: _rollout(sortie,command.get("throttle",sortie.f.throttle))
 	while next_event < active.events.size() and active.events[next_event][0] <= sortie.elapsed+.000001:
 		var id := StringName(active.events[next_event][1])
 		next_event += 1

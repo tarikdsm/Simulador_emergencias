@@ -89,6 +89,10 @@ func act(action: StringName,app) -> void:
 			# Confirmar uma pane fecha o painel antes da próxima amostra do direcional.
 			p.inhibit_starter = overlay == &"faults" or p.system_index != 4
 			if overlay == &"faults":
+				if Sortie.FAULTS[fault]==&"meteor" and (s.meteor.phase!=s.meteor.READY or s.f.detached.wing_l or s.f.crashed):
+					notify("Meteorito indisponível neste voo")
+					overlay = &""
+					return
 				if app.get("recorder"): app.recorder.manual(Sortie.FAULTS[fault])
 				s.trigger(Sortie.FAULTS[fault])
 				notify(Sortie.NAMES[Sortie.FAULTS[fault]])

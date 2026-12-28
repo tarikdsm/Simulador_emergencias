@@ -178,6 +178,7 @@ func _run() -> void:
 	samples(39)
 	keyboard(KEY_DOWN,false)
 	check(app.pilot.command.pitch>.97,"keyboard pitch")
+	_test_custom_faults()
 	_test_case_editor()
 	_test_reports()
 	_test_cold_start()
@@ -186,14 +187,39 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _test_case_editor() -> void:
+func _test_custom_faults() -> void:
 	app.home()
-	tap(JOY_BUTTON_DPAD_DOWN)
-	tap(JOY_BUTTON_DPAD_DOWN)
+	tap(JOY_BUTTON_A)
+	for i in app.menu.CONFIG.size():
+		if app.menu.cursor == app.menu.CONFIG.find("Pane programada"): break
+		tap(JOY_BUTTON_DPAD_UP)
+	for i in Sortie.FAULTS.size():
+		tap(JOY_BUTTON_DPAD_RIGHT)
+		check(app.sortie.custom_failure == i, "scheduled fault %s" % Sortie.FAULTS[i])
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(app.sortie.custom_failure == -1, "no scheduled fault after the last entry")
+	tap(JOY_BUTTON_DPAD_LEFT)
+	check(app.sortie.custom_failure == Sortie.FAULTS.size() - 1, "last scheduled fault from none")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+
+
+func _open_library() -> void:
+	app.home()
+	for i in app.menu.HOME.find("Cenários"): tap(JOY_BUTTON_DPAD_DOWN)
 	tap(JOY_BUTTON_A)
 	check(app.menu.screen=="cases","incident library")
-	tap(JOY_BUTTON_DPAD_DOWN)
-	tap(JOY_BUTTON_DPAD_DOWN)
+
+
+func _test_case_editor() -> void:
+	_open_library()
+	for i in Cases.REPORTS.size(): tap(JOY_BUTTON_DPAD_DOWN)
+	for slot in Cases.SLOT_COUNT:
+		if slot: tap(JOY_BUTTON_DPAD_DOWN)
+		tap(JOY_BUTTON_A)
+		check(app.menu.screen=="editor" and app.menu.editor.slot==slot,"editor slot %d" % (slot+1))
+		tap(JOY_BUTTON_B)
+		check(app.menu.screen=="cases" and app.menu.cursor==Cases.REPORTS.size()+slot,"back to slot")
+	for i in Cases.SLOT_COUNT-1: tap(JOY_BUTTON_DPAD_UP)
 	tap(JOY_BUTTON_A)
 	check(app.menu.screen=="editor","scenario editor")
 	var library := app.sortie.cases
@@ -203,9 +229,16 @@ func _test_case_editor() -> void:
 	tap(JOY_BUTTON_DPAD_DOWN)
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	for i in 6: tap(JOY_BUTTON_DPAD_DOWN)
+	var initial := library.choices.find(StringName(app.menu.editor.draft.events[0][1]))
+	for i in library.choices.size()+1:
+		var expected := wrapi(initial+i+1,-1,library.choices.size())
+		tap(JOY_BUTTON_DPAD_RIGHT)
+		var selected: String = app.menu.editor.draft.events[0][1]
+		check(selected == ("" if expected<0 else String(library.choices[expected])),"event selector " + selected)
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	tap(JOY_BUTTON_START)
 	check(app.sortie.mission==Sortie.CASE and app.menu.screen=="flight","custom flight")
+	check(app.sortie.score_key()=="case-0" and not library.touch_and_go,"custom slot independent of reports")
 	var fresh := Cases.new(Sortie.FAULTS)
 	fresh.directory = library.directory
 	fresh.load_slots()
@@ -228,7 +261,47 @@ func _test_case_editor() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(library.directory))
 
 
+func _start_brazil() -> void:
+	_open_library()
+	for incident in Cases.REPORTS:
+		if incident.get("touch_and_go",false): break
+		tap(JOY_BUTTON_DPAD_DOWN)
+	tap(JOY_BUTTON_A)
+	check(app.menu.screen=="flight" and app.sortie.mission==Sortie.CASE and app.sortie.cases.touch_and_go,
+			"Brazilian case from the library")
+	samples(60)
+	check(not app.sortie.f.on_ground and app.sortie.f.flaps>0. and app.sortie.events.is_empty(),
+			"approach with flaps and no early power restriction")
+
+
 func _test_reports() -> void:
+	_start_brazil()
+	# Refaça a interrupção pela cena principal para testar os comandos e o registro do resultado.
+	var s := app.sortie
+	for i in 500:
+		if s.f.agl_m < 4.: break
+		samples(12)
+	motion(JOY_AXIS_TRIGGER_LEFT, 1.)
+	motion(JOY_AXIS_LEFT_Y, 75./127.)
+	for i in 60:
+		if s.f.touchdowns: break
+		samples(12)
+	motion(JOY_AXIS_TRIGGER_LEFT, 0.)
+	motion(JOY_AXIS_LEFT_Y, 0.)
+	check(s.f.touchdowns == 1 and s.events.is_empty(), "touchdown before the event")
+	tap(JOY_BUTTON_B)
+	samples(60)
+	motion(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	samples(420)
+	motion(JOY_AXIS_TRIGGER_RIGHT, 0.)
+	check(s.events.size() == 1 and s.f.flaps == 20. and s.f.throttle > .99
+			and s.f.power <= Cases.GO_AROUND_POWER, "go-around with low power")
+	motion(JOY_AXIS_TRIGGER_LEFT, 1.)
+	_button(JOY_BUTTON_A,true)
+	samples(20*120)
+	_button(JOY_BUTTON_A,false)
+	motion(JOY_AXIS_TRIGGER_LEFT, 0.)
+	check(s.final_state == "Missão cumprida" and app.cfg.best.get(s.score_key()) == s.score(), "case score")
 	app.sortie.cases.select(0)
 	app.depart(Sortie.CASE)
 	samples(12*120)
@@ -311,7 +384,7 @@ func _test_assistance() -> void:
 	check(not app.pilot.assisted and not app.pilot.auto_rudder,"manual")
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	app.sortie.origin = 2
-	app.sortie.custom_failure = 2
+	app.sortie.custom_failure = Sortie.FAULTS.find(&"pump")
 	app.sortie.custom_delay = 1.
 	app.sortie.sky = 0
 	app.depart(0)

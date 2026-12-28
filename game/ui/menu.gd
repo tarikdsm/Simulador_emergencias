@@ -423,10 +423,18 @@ func _home() -> void:
 func _missions() -> void:
 	_heading("Missões","ESCOLHA UM CENÁRIO")
 	var id := cursor+1
-	for i in Sortie.MISSION.size()-1:
+	var total := Sortie.MISSION.size()-1
+	var first := clampi(cursor-8,0,maxi(total-11,0))
+	for i in first: hits.append(Rect2())
+	_txt("%02d   /   %02d" % [id,total],533,253,24,DIM,SEMI)
+	for i in range(first,mini(first+11,total)):
 		var done := cfg.best.has(str(i+1))
-		_button(i,"%02d     %s" % [i+1,Sortie.MISSION[i+1][0]],300+i*52,646,52,"",26)
-		if done: _txt("OK",535,333+i*52.,20,INK if cursor==i else MINT,SEMI)
+		var y := 298.+(i-first)*54.
+		_button(i,"%02d     %s" % [i+1,Sortie.MISSION[i+1][0]],y,646,54,"",26)
+		if done: _txt("OK",535,y+34.,20,INK if cursor==i else MINT,SEMI)
+	if total>11:
+		draw_rect(Rect2(left+664.,top+298.,3.,594.),Color(PAPER,.17))
+		draw_rect(Rect2(left+664.,top+298.+594.*first/total,3.,594.*11./total),GOLD)
 	var info: Array = Sortie.MISSION[cursor+1]
 	_txt(info[2],748,362,22,GOLD,SEMI)
 	_txt(info[0],748,436,58,PAPER,TALL)
@@ -543,5 +551,8 @@ func _report() -> void:
 	var line := 0
 	for i in range(maxi(0,s.events.size()-3),s.events.size()):
 		var ev: Dictionary = s.events[i]
-		_txt("%02d:%02d     %s" % [int(ev.t/60),int(ev.t)%60,ev.what],0,798+line*36,24,GOLD)
+		var label: String = ev.what
+		if s.meteor.collision_s>=0. and is_equal_approx(ev.t,s.meteor.collision_s):
+			label += ("    %.1f kJ    %.1f N·s" % [s.meteor.energy_j*.001,s.meteor.impulse_ns]).replace(".",",")
+		_txt("%02d:%02d     %s" % [int(ev.t/60),int(ev.t)%60,label],0,798+line*36,24,GOLD)
 		line += 1

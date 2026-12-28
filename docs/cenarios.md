@@ -2,7 +2,7 @@
 
 Cada voo começa com o seu próprio relógio, combustível, estado estrutural e vento. A aeronave está sob seu controle desde o primeiro instante. Os textos de preparação e a ajuda são recursos do jogo. Não use este material para pilotar uma aeronave real ou para tirar conclusões sobre um acidente.
 
-## Duas ocorrências adaptadas
+## Três ocorrências adaptadas
 
 No menu **Cenários**, leia o resumo e a adaptação antes de confirmar. A sequência inicial vem de um relato público. O local, os intervalos, a massa, a resposta mecânica e as oportunidades de pouso são escolhas de projeto. A posição final depende do jogador.
 
@@ -18,9 +18,17 @@ Em 14 de abril de 2026, um Cessna 172P sofreu duas perdas de motor na Austrália
 
 Na adaptação, o PT-SDV começa a 485 m do solo, a 89 nós e na proa 354°. O motor passa a oscilar aos 6 s. O jogo interrompe o fluxo aos 14 s, restabelece a alimentação aos 36 s e esgota o tanque aos 58 s. A recuperação depende da rotação e dos sistemas que o jogador deixou ligados. A sequência comprime o tempo e cria uma interrupção temporária de fluxo. O código não simula a medição antes do voo.
 
+### Após o toque
+
+No treino de toque e arremetida do PT-IZO em 24 de junho de 2020, a tripulação relatou pouca aceleração. A tentativa de parar terminou além da pista de grama da Fazenda Irohy, em Biritiba Mirim (SP). O [CENIPA, relatório A-077/CENIPA/2020, p. 9](https://sistema.cenipa.fab.mil.br/cenipa/paginas/relatorios/rf/pt/RFS-PT-IZO_24_06_2020-AC..pdf#page=9) não determinou a causa da perda de potência relatada.
+
+O PT-SDV começa na final da pista de grama, a 64 nós e com 30° de flaps. O jogo só limita a potência quando você avança a manete após o toque no solo. Você pode interromper a arremetida ou pousar direto. Nos dois casos, reduza a manete e pare dentro da pista. O [roteiro do caso brasileiro](caso-brasileiro.md) mostra como usar a caixa-preta para comparar as decisões.
+
 ## Criar e repetir
 
-Em **Cenários → Meus cenários**, selecione um dos quatro espaços, escolha uma das seis posições aéreas e ajuste altura, velocidade, proa, litros, tempo e vento lateral. Selecione até três eventos. A lista inclui as quinze panes e condições do voo livre e mais quatro alterações temporárias de alimentação ou potência. Escolher **Nenhum** desativa a linha. Os instantes contam a partir do início da simulação. Eventos simultâneos seguem a ordem da tela.
+Em **Cenários → Meus cenários**, selecione um dos quatro espaços, escolha uma das sete posições aéreas e ajuste altura, velocidade, proa, litros, tempo e vento lateral. Selecione até três eventos. A lista inclui as panes e condições do voo livre e mais quatro alterações temporárias de alimentação ou potência. Escolher **Nenhum** desativa a linha. Os instantes contam a partir do início da simulação. Eventos simultâneos seguem a ordem da tela.
+
+A posição **Final na grama** usa a mesma localização horizontal do caso brasileiro. No editor, você define a altura e os eventos. O início com flaps estendidos e a resposta reduzida à manete após o toque pertencem exclusivamente ao estudo **Após o toque**.
 
 **Salvar e voar**, Options ou F5 substitui o conteúdo daquele espaço e começa o voo. Voltar antes de salvar preserva a configuração anterior. As escolhas ficam em arquivos locais, sem servidor. Para compartilhar um cenário, copie o JSON correspondente com o jogo fechado. O Windows normalmente guarda os arquivos em `%APPDATA%\Godot\app_userdata\Serra do Vento\cenarios\voo_1.json` até `voo_4.json`. Faça uma cópia antes de substituir um arquivo pessoal.
 

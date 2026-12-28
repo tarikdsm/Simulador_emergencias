@@ -27,6 +27,7 @@ Os cinco testes retornam código diferente de zero se alguma verificação falha
 .\tools\bench.ps1 -Mode Forest -NoGroundShade -Warmup 4 -Seconds 5 -Repeat 3
 .\tools\bench.ps1 -Mode Forest -FarRoute -Warmup 4 -Seconds 6 -Repeat 3
 .\tools\bench.ps1 -Mode Game -Repeat 3
+.\tools\bench.ps1 -Mode Meteor -Warmup 2 -Seconds 8 -Quality 1
 ```
 
 Para medir a versão distribuída, informe o caminho do executável do jogo em `-Executable`. Também é possível iniciar diretamente o jogo com `-- --benchmark`. O relatório padrão fica em `user://benchmark.json`. Para escolher outro arquivo, acrescente `--bench-output="C:\caminho\ensaio.json"` depois de `--benchmark`. O diretório deve existir.
@@ -38,6 +39,7 @@ Para medir a versão distribuída, informe o caminho do executável do jogo em `
 | `-Mode Forest` | Repete o percurso anterior com árvores. Aceita `-NoGroundShade` para isolar o custo da sombra suave. |
 | `-FarRoute` | Seleciona o rio, a vista do vale e a encosta nos modos `Forest` e `Terrain`. |
 | `-Mode Game` | Mede o jogo integrado nas fases externa, cabine, voo baixo e impacto. |
+| `-Mode Meteor` | Compara a aproximação sem meteorito e a perfuração da asa nas vistas externa e interna. Aceita o executável exportado e exige pelo menos 7 s por fase. |
 | `-Mode Trace` | Diagnostica compilações durante o impacto. Executa apenas o voo baixo e o impacto. |
 | `-Quality 0`, `1` ou `2` | Altera o detalhe do jogo, do terreno ou da floresta. O padrão é 1. |
 | `-Resolution 1920x1080` | Fixa o tamanho da janela. Compare o tamanho registrado e a escala 3D antes de comparar as taxas. |
@@ -127,6 +129,51 @@ O primeiro teste do executável registrou um quadro de 64,76 ms na fase de impac
 | Material unificado sem efeitos e sem leitura visual do dano | 0 | 0 |
 
 O trem de pouso sofreu uma pequena deformação no primeiro toque da grama, a 0,983 s. A asa esquerda atingiu o poste a 3,383 s. Na versão anterior, ambos os eventos exigiam compilações de superfície. O [novo material](../game/aircraft/coating.gdshader) recebe os parâmetros de deformação por peça e mantém a pintura no mesmo shader. Na repetição com tudo ativo, a única compilação durante o desenho acompanhou a poeira do primeiro toque. A colisão preservou o desprendimento das peças. Os 893 quadros da fase ficaram abaixo de 16,67 ms nessa execução. O estado dos caches e a carga do computador variaram entre os ensaios, por isso a tabela compara contagens sem atribuir todo o atraso inicial à compilação.
+
+## Meteorito e tempo de resposta
+
+O primeiro choque revelou uma pausa que o p95 da fase inteira ocultava. Em Q1, o passo com impacto levou 0,32 ms. A atualização da cena terminou 3,14 ms depois do evento e o sinal de desenho chegou após 2.868,75 ms. Na segunda execução, o cache reduziu esse intervalo para 11,47 ms, mas a janela de impacto ainda registrou quatro compilações de desenho e duas de superfície.
+
+A hipótese era que as instâncias temporárias desapareciam durante a abertura, antes da configuração final de MSAA e TAA. O [pré-aquecimento](../game/world/weather_warmup.gd) mantém as superfícies invisíveis até dois desenhos com a cena e câmera principais. A pedra já tem a configuração de sombras correta na preparação. Para isolar o efeito do cache, usamos uma cópia de teste com duas variantes inéditas dos cinco shaders. Mudou apenas a posição em que os vértices colapsam no preparo, sem cobrir pixels. O descarte no primeiro desenho resultou em 255,20 ms e seis compilações de desenho ou superfície no choque externo. Com o descarte posterior, o sinal chegou em 11,65 ms e esses contadores ficaram zerados.
+
+### Cena completa
+
+O [ensaio integrado](../game/bench/meteor_trace.gd) usa a missão Pedra no céu com comandos neutros. Na fase de controle, adia o evento além do fim do ensaio. Cada fase mede três janelas consecutivas de meio segundo de simulação, centrando a janela intermediária no passo 643. O relatório `strike` registra a duração do passo, o intervalo entre o aviso de dano e o fim da atualização, o intervalo até o sinal [frame_post_draw](https://docs.godotengine.org/en/stable/classes/class_renderingserver.html#class-renderingserver-signal-frame-post-draw) e o tempo do quadro seguinte. O sinal do Godot mede a conclusão da etapa de desenho da engine. A latência até a exibição no monitor e a saída física do áudio não entram nessa medida.
+
+Ensaios preliminares na RTX 3070 Laptop, 1920 × 1080, Vulkan, Godot 4.8 em depuração, dois segundos de aquecimento e oito por fase. Cada intervalo até o desenho representa um evento. O p95 e o máximo de quadro cobrem a janela de 0,5 s do impacto.
+
+| Qualidade e câmera | Passo com choque | Evento até desenho | Quadro p95 | Quadro máximo |
+| --- | ---: | ---: | ---: | ---: |
+| Q0 externa | 0,43 ms | 4,54 ms | 7,02 ms | 11,50 ms |
+| Q0 cabine | 0,55 ms | 7,83 ms | 12,45 ms | 20,11 ms |
+| Q1 externa | 0,46 ms | 5,27 ms | 8,80 ms | 35,36 ms |
+| Q1 cabine | 0,58 ms | 6,33 ms | 13,34 ms | 20,23 ms |
+| Q2 externa | 0,60 ms | 11,42 ms | 12,90 ms | 43,09 ms |
+| Q2 cabine | 0,46 ms | 9,64 ms | 8,31 ms | 11,86 ms |
+
+As seis janelas registraram zero compilações nos contadores `draw`, `surface` e `specialization`. Em Q1 e Q2 houve cinco compilações de desenho na fase da cabine fora dessa janela. O p95 ficou abaixo de 16,67 ms, com quadros isolados acima desse limite. Na execução direta, use `-- --test --benchmark --bench-meteor`. O teste retorna erro se faltar o choque esperado, se a abertura não atingir o diâmetro previsto ou se a simulação terminar antes das janelas.
+
+### Passo crítico e caixa-preta
+
+O [teste de CPU](../game/tests/perf_meteor.gd) compara o choque normal com outro em que o lançamento é adiado 17 passos para coincidir com a gravação de um estado completo. As medições abaixo são as medianas dos p95 de cinco execuções com 128 impactos por condição, após duas repetições de aquecimento. O relógio em microssegundos teve custo médio de leitura abaixo de 0,06 µs. Os valores incluem a gravação do comando. Os passos com captura completa entram apenas na última linha.
+
+| Etapa | Tempo p95 |
+| --- | ---: |
+| Aproximação intacta | 0,110 ms |
+| Lançamento | 0,190 ms |
+| Queda | 0,123 ms |
+| Perfuração | 0,273 ms |
+| Asa perfurada | 0,132 ms |
+| Perfuração e captura completa | 0,583 ms |
+
+O maior p95 com captura e choque juntos foi 0,939 ms. A busca antes, durante e depois do impacto teve p95 mediano de 2,62 ms e variação de 0 byte de memória estática ao repetir os ciclos, comparando o mesmo instante. A retomada um passo antes do choque preservou os estados gravados byte a byte.
+
+Em cinco pares de voos sem evento com 182 s de simulação, alternando a ordem da revisão `15a867b` e da versão com meteorito, o patamar da caixa-preta passou de 11,13 para 11,47 MiB. Os valores ficaram estáveis entre 120 e 180 s. O p95 mediano da dinâmica passou de 96 para 76 µs e o das capturas de 459 para 372 µs. As faixas das execuções se sobrepõem e não permitem afirmar ganho de velocidade.
+
+```powershell
+& $godot --headless --path game --script res://tests/perf_meteor.gd -- --test --runs=128
+& $godot --headless --path game --script res://tests/perf_runtime.gd -- --test
+```
 
 ## Inicialização, memória e gravação de voo
 

@@ -86,6 +86,29 @@ func follow(f: Flight, a: Trainer, region: Region, dt: float) -> void:
 	_cut = false
 
 
+## Optional black-box inspection. Stay in the local frame of the affected
+## wing, including structural flex and the flight of a separated panel.
+func inspect_left(f: Flight, a: Trainer, region: Region, hit: Vector3, elapsed: float) -> void:
+	var bent := hit + Flight.Structure.offset(f.flex.wing_l,hit)
+	var wing: Transform3D = a.parts.wing_l.global_transform
+	var center: Vector3 = wing * (bent-a.rest.wing_l.origin)
+	var track := smoothstep(-.62,2.8,elapsed)
+	var radius := 2.84 - .66*track
+	var swing := -.91 - track*.82 + look.x
+	var tilt := clampf(-.52 - .34*track + look.y,-1.49,1.46)
+	var b := wing.basis.orthonormalized()
+	var arm := b * Basis(Vector3.UP,swing) * Basis(Vector3.RIGHT,tilt)
+	var eye_point := center + arm.z*radius
+	eye_point.y = maxf(eye_point.y,region.ground(eye_point.x,eye_point.z)+.35)
+	var target := center + arm.y*lerpf(.27,-.143,smoothstep(-.043,.068,elapsed))
+	# A short, damped mechanical impulse only while crossing the sheet.
+	if elapsed>=0. and elapsed<.27:
+		eye_point += arm.y*(.044*exp(-elapsed*16.)*sin(elapsed*117.))
+	near = .028
+	fov = 43.
+	look_at_from_position(eye_point,target,arm.y)
+
+
 func showcase(aircraft: Trainer, t: float, wide: bool) -> void:
 	# Slow tracking shot, with the aircraft framed to the right of the menu.
 	fov = 43.0
