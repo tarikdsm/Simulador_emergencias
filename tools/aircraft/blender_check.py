@@ -9,7 +9,7 @@ from pathlib import Path
 import bpy
 
 HERE = Path(__file__).resolve().parent
-MODEL = HERE.parents[1] / "game" / "art" / "plane" / "pt_sdv.glb"
+MODEL = HERE.parents[1] / "game" / "art" / "plane" / ("pilot.glb" if "--pilot" in sys.argv else "pt_sdv.glb")
 
 
 def verify():
@@ -50,10 +50,10 @@ def verify():
         tex = bpy.data.images[name]
         if not tex.packed_file or min(tex.size) == 0:
             raise ValueError(f"Missing image {name}")
-    print(f"PT-SDV | {len(data['nodes'])} nodes | {total:,} triangles | {len(data['images'])} textures")
+    print(f"{MODEL.name} | {len(data['nodes'])} nodes | {total:,} triangles | {len(data['images'])} textures")
 
     if "--editor-copy" in sys.argv:
-        output = HERE / "preview" / "pt_sdv.blend"
+        output = HERE / "preview" / (MODEL.stem + ".blend")
         output.parent.mkdir(exist_ok=True)
         if output.exists():
             raise FileExistsError(f"Preserving existing editor file {output}")

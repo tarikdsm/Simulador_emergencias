@@ -32,7 +32,8 @@ func _run() -> void:
 	for n in [terrain, scenery, trees, a, camera]:
 		root.add_child(n)
 	terrain.build(env)
-	scenery.build(env)
+	scenery.build(env, terrain.terrain_material.get_shader_parameter("elevation"), trees)
+	trees.sun = terrain.sun
 	trees.build(env)
 	a.environment = env
 	for id in ["runway","final","glide","air","showcase","ground"]:

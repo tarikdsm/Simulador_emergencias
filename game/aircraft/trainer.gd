@@ -23,6 +23,7 @@ var _instruments: Avionics
 var _damage := Damage.new()
 var _lamps := {}
 var _headlight := SpotLight3D.new()
+var _crew := preload("res://aircraft/crew.gd").new()
 
 
 func _ready() -> void:
@@ -35,6 +36,8 @@ func _ready() -> void:
 	_install_displays()
 	_install_prop_disc()
 	_install_lights()
+	add_child(_crew)
+	_crew.install(parts)
 	reset()
 
 
@@ -140,6 +143,7 @@ func reset() -> void:
 			parts[id].visible = false
 	if not parts.is_empty():
 		_damage.bind(parts,rest)
+	_crew.reset()
 
 
 func _panel(f: Flight, dt: float, cockpit: bool) -> void:
@@ -185,6 +189,7 @@ func _panel(f: Flight, dt: float, cockpit: bool) -> void:
 func sync(f: Flight, dt: float, cockpit: bool) -> void:
 	_finish.sync(f,cockpit)
 	_panel(f, dt, cockpit)
+	_crew.sync(f, dt, cockpit)
 	_lights(f)
 	if not f.detached.tail:
 		parts.elevator.rotation.x = deg_to_rad(-23.0 * f.elevator)

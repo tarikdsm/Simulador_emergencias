@@ -96,6 +96,15 @@ func _run() -> void:
 		"lower": [Vector3(-.146,.418,.04),Vector3(-.032,-.061,-.598),61.],
 		"bank": [Vector3.ZERO,Vector3.ZERO,Trainer.FOV],
 		"doors": [Vector3(-2.53,.132,-1.24),Vector3(0.,.07,.019),32.],
+		"aviator": [Vector3(-.64,.562,-.771),Vector3(-.245,.534,-.103),25.],
+		"shirt": [Vector3(.355,.45,-1.23),Vector3(-.235,.241,-.155),42.],
+		"window": [Vector3(-1.39,.464,-.59),Vector3(-.24,.405,-.112),28.],
+		"visor": [Vector3(-.042,.548,-1.96),Vector3(-.24,.411,-.112),21.],
+		"hands": [Vector3(.55,.516,-.735),Vector3(-.24,.028,-.356),42.],
+		"wrist": [Vector3(-.95,.006,-.88),Vector3(-.318,-.044,-.419),31.],
+		"power": [Vector3(.395,.039,-.885),Vector3(-.03,-.069,-.533),26.],
+		"push": [Vector3(-1.17,.17,-.754),Vector3(-.236,.086,-.394),52.],
+		"pull": [Vector3(-1.17,.17,-.754),Vector3(-.236,.086,-.394),52.],
 		"dent": [Vector3(-6.,3.7,-6.9),Vector3(-1.66,.07,.0),34.],
 		"break": [Vector3(-8.,5.1,-10.3),Vector3(0.,.0,.5),39.],
 		"debris": [Vector3(-10.,8.,-11.),Vector3(0.,0.,1.),46.],
@@ -147,8 +156,26 @@ func _run() -> void:
 			f.flex.gear_l[0] = Vector4(-.25,.22,.31,0.)
 			f.flaps = 23.
 			f.aileron = .7
+		var cutaway: bool = label in ["hands", "power", "wrist", "push", "pull"]
+		if label in ["push","pull"]:
+			f.aileron = 1. if label=="push" else -1.
+			f.elevator = -f.aileron
+			f.bank_deg = f.aileron * 42.
+			f.throttle = .5 + .5 * f.aileron
+			f.time_s = 3.4
 		plane.reset()
 		plane.sync(f,1./60.,pilot)
+		plane.get_child(0).visible = label not in ["aviator","shirt"]
+		if cutaway:
+			for i in 40:
+				plane.sync(f,1./60.,false)
+			for item: MeshInstance3D in plane.find_children("*","MeshInstance3D",true,false):
+				item.set_layer_mask_value(2, plane._crew.is_ancestor_of(item) or item.name in [&"yoke_l", &"throttle", &"mixture", &"pedal_l_l", &"pedal_l_r", &"upholstery"])
+		camera.cull_mask = 2 if cutaway else 1
+		if label in ["aviator","shirt"] or cutaway:
+			sun.rotation_degrees = Vector3(-33., -149., 0.)
+		if label == "aviator" or (v[0].x < 0 and cutaway):
+			sun.rotation_degrees.y = 148.
 		if label in ["break","debris"]:
 			for i in (27 if label == "break" else 300):
 				plane.sync(f,1./60.,pilot)

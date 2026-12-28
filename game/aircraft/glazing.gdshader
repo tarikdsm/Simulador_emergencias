@@ -16,8 +16,8 @@ void fragment() {
 	vec3 stain = texture(grain, pane * 1.75).rgb;
 	float dust = smoothstep(.53,.83, stain.r * .71 + stain.g * .29);
 	ROUGHNESS = .078 + stain.b * .084;
-	ALBEDO = vec3(.052, .17, .203) + dust * .094;
+	ALBEDO = vec3(.052, .17, .203) + dust * (inside ? .094 : .045);
 	METALLIC = .26;
 	SPECULAR = .67;
-	ALPHA = inside ? .011 + fresnel*.052 + dust*.018 : .36 + fresnel*.39 + dust*.043;
+	ALPHA = inside ? .011 + fresnel*.052 + dust*.018 : .265 + fresnel*.445 + dust*.028;
 }

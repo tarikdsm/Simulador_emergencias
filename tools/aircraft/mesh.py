@@ -288,7 +288,7 @@ class Part:
         self.face(m, p, cross(across, up), c, [(l, t), (r, t), (r, b), (l, b)])
 
 
-def write_glb(path):
+def write_glb(path, scene_name="PT_SDV"):
     doc = {
         "asset": {
             "version": "2.0",
@@ -296,7 +296,7 @@ def write_glb(path):
             "copyright": "GPL-3.0-only",
         },
         "scene": 0,
-        "scenes": [{"name": "PT_SDV", "nodes": []}],
+        "scenes": [{"name": scene_name, "nodes": []}],
         "nodes": [],
         "meshes": [],
         "accessors": [],
