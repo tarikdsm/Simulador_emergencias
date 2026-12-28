@@ -34,6 +34,8 @@ class Fixture extends Node3D:
 		_camera.make_current()
 		var runner := Runner.new()
 		runner.output = "user://multimesh.json"
+		runner.context = {"scene": "multimesh", "seed": 345129, "trees": COUNT,
+			"reverse": "--reverse" in OS.get_cmdline_user_args()}
 		runner.warmup_seconds = 4.0
 		runner.phase_seconds = 5.0
 		runner.phases.clear()

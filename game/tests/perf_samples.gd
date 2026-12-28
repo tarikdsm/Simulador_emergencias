@@ -13,6 +13,8 @@ func _init() -> void:
 	b.peak_video_bytes = 2 * 1048576
 	a.combine(b)
 	var result := a.summary(true)
+	for duration in [42, 44, 43, 46, 41, 45, 47, 48, 49, 50, 40]:
+		a.record_stall(duration, 1.0, 0.0, 2.0)
 	var checks := [
 		result.frame_ms.count == 100, result.frame_ms.p50 == 50,
 		result.frame_ms.p95 == 95, result.frame_ms.p99 == 99,
@@ -21,6 +23,8 @@ func _init() -> void:
 		result.physics_step_ms.p95 == 0.5, result.peak_video_mib == 2.0,
 		result.render_gpu_ms.is_empty(), not a.summary(false).has("fps"),
 		a.frames[0] == 100, b.frames.size() == 50, Samples.stats(PackedFloat64Array()).is_empty(),
+		a.stalls.size() == 8, a.stalls[0].frame_ms == 50, a.stalls[-1].frame_ms == 43,
+		a.stalls[0].latest_cpu_ms == null, a.stalls[0].latest_gpu_ms == 2.0,
 	]
 	print("SAMPLES checks=%d failures=%d" % [checks.size(), checks.count(false)])
 	quit(1 if checks.has(false) else 0)

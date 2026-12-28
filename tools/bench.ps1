@@ -36,10 +36,9 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
     if (!$Executable) { $engineArgs += @('--path', 'game') }
     if ($GpuIndex -ge 0) { $engineArgs += @('--gpu-index', $GpuIndex) }
     $options = @('--benchmark', "--bench-warmup=$Warmup", "--bench-seconds=$Seconds",
-        ('"--bench-output={0}"' -f $report))
+        "--quality=$Quality", ('"--bench-output={0}"' -f $report))
     if ($Mode -in 'Forest', 'Terrain') {
         $engineArgs += @('--script', 'res://tests/perf_forest.gd')
-        $options += "--quality=$Quality"
         if ($Mode -eq 'Terrain') { $options += '--without-trees' }
         if ($NoGroundShade) { $options += '--without-shade' }
     }
@@ -86,6 +85,8 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
         }
     }
 }
-$results | Export-Csv -Path (Join-Path $folder.FullName 'summary.csv') -NoTypeInformation -Encoding UTF8
+$csvOptions = @{ Path = (Join-Path $folder.FullName 'summary.csv'); Encoding = 'UTF8' }
+if ($PSVersionTable.PSVersion.Major -lt 6) { $csvOptions.NoTypeInformation = $true }
+$results | Export-Csv @csvOptions
 $results | Format-Table -AutoSize
 Write-Host "Logs, JSON and CSV in $($folder.FullName)"

@@ -8,9 +8,10 @@ class Scene extends Node3D:
 	const Forest := preload("res://world/forest.gd")
 	var env := Region.new()
 	var terrain := Landscape.new()
-	var forest := Forest.new()
+	var forest: Forest
 	var camera := Camera3D.new()
 	var trees := true
+	var shade := true
 	var quality := 1
 	var output := "user://"
 
@@ -23,10 +24,12 @@ class Scene extends Node3D:
 			if arg == "--without-trees":
 				trees = false
 			if arg == "--without-shade":
-				forest.ground_shade = false
+				shade = false
 		add_child(terrain)
 		terrain.build(env)
 		if trees:
+			forest = Forest.new()
+			forest.ground_shade = shade
 			add_child(forest)
 			var started := Time.get_ticks_usec()
 			var before := Performance.get_monitor(Performance.MEMORY_STATIC)
@@ -45,6 +48,8 @@ class Scene extends Node3D:
 		else:
 			var runner := Runner.new()
 			runner.output = "user://forest.json"
+			runner.context = {"quality": quality, "trees": forest.tree_count if trees else 0,
+				"ground_shade": trees and shade, "scene": "forest"}
 			runner.warmup_seconds = 4.0
 			runner.phase_seconds = 6.0
 			runner.phases = [&"valley", &"woodland", &"overhead", &"ridge"]

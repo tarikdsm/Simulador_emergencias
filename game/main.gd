@@ -1,1 +1,255 @@
 extends Node3D
+## Composition root. The model runs at 120 Hz and knows nothing about menus or rendering.
+
+const Region = preload("res://world/region.gd")
+const Landscape = preload("res://world/landscape.gd")
+const Scenery = preload("res://world/scenery.gd")
+const Forest = preload("res://world/forest.gd")
+const Sortie = preload("res://play/sortie.gd")
+const Pilot = preload("res://play/pilot.gd")
+const Settings = preload("res://play/settings.gd")
+const Commands = preload("res://play/commands.gd")
+const Trainer = preload("res://aircraft/trainer.gd")
+const Chase = preload("res://play/view.gd")
+const FlightSound = preload("res://audio/flight_sound.gd")
+const Menu = preload("res://ui/menu.gd")
+const HUD = preload("res://ui/hud.gd")
+const Effects = preload("res://world/effects.gd")
+const Benchmark = preload("res://bench/benchmark.gd")
+
+var region := Region.new()
+var landscape := Landscape.new()
+var scenery := Scenery.new()
+var forest := Forest.new()
+var camera := Chase.new()
+var plane := Trainer.new()
+var sortie := Sortie.new(region)
+var cfg := Settings.new()
+var pilot := Pilot.new()
+var controls := Commands.new()
+var sound := FlightSound.new()
+var menu := Menu.new()
+var hud := HUD.new()
+var effects := Effects.new()
+var _bench: Benchmark
+var _pose := Transform3D.IDENTITY
+var _display_clock := 0.0
+var _ready_for_flight := false
+var _has_result := false
+var _test_phase := &""
+var _intro_center := Vector3(-910.,410.,-2220.)
+var _automated := false
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	_automated = "--benchmark" in args or "--test" in args
+	cfg.write_enabled = not _automated
+	cfg.load_from_disk(pilot)
+	if _automated:
+		for arg in args:
+			if arg in ["--quality=0", "--quality=1", "--quality=2"]:
+				cfg.quality = arg.trim_prefix("--quality=").to_int()
+	pilot.connect_pad()
+	Input.joy_connection_changed.connect(_gamepad_changed)
+	for node in [landscape,scenery,forest,camera,plane,sound]:
+		add_child(node)
+	plane.environment = region
+	landscape.build(region)
+	scenery.build(region)
+	forest.build(region)
+	add_child(effects)
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	ui.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.set_elevation(landscape.terrain_material.get_shader_parameter("elevation"))
+	ui.add_child(menu)
+	menu.bind(self)
+	apply_settings(false)
+	home()
+	_ready_for_flight = true
+	if "--benchmark" in args:
+		_bench = Benchmark.new()
+		_bench.context = {"scene": "game", "quality": cfg.quality}
+		add_child(_bench)
+	print("Serra do Vento | ", forest.tree_count," árvores | controle ", Input.get_joy_name(pilot.pad) if pilot.pad >= 0 else "teclado")
+
+
+func _gamepad_changed(_device: int,_connected: bool) -> void:
+	pilot.connect_pad()
+	menu.queue_redraw()
+
+
+func apply_settings(store := true) -> void:
+	if store: cfg.save(pilot)
+	sound.volume = pow(cfg.audio*.01,1.55)
+	if DisplayServer.get_name() == "headless": return
+	if not _automated:
+		if cfg.fullscreen and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif not cfg.fullscreen and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if cfg.vsync else DisplayServer.VSYNC_DISABLED)
+	var vp := get_viewport()
+	vp.scaling_3d_scale = .8 if cfg.quality == 0 else 1.
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if cfg.quality == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.msaa_3d = Viewport.MSAA_4X if cfg.quality == 2 else (Viewport.MSAA_2X if cfg.quality == 1 else Viewport.MSAA_DISABLED)
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if cfg.quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+
+
+func home() -> void:
+	controls.clear()
+	menu.show_page("home")
+	region.weather = 0
+	region.clock = 0.
+	region.wind_offset = Vector3.ZERO
+	sortie.f.reset(_intro_center,94.,129.)
+	plane.reset()
+	if effects: effects.reset()
+	_display_clock = 0.
+	_showcase(0.0)
+	_set_cursor(true)
+
+
+func _showcase(dt: float) -> void:
+	_display_clock += dt
+	var t := _display_clock
+	var f := sortie.f
+	f.time_s = t
+	region.clock = t
+	f.position = _intro_center + Vector3(163.*sin(.086*t),12.*sin(t*.21),236.*sin(t*.05))
+	f.basis = Basis(Vector3.UP, deg_to_rad(-129.+3.*sin(t*.094))) * Basis(Vector3.BACK,deg_to_rad(6.5+3.1*sin(t*.19)))
+	plane.global_transform = Transform3D(f.basis, f.position)
+	plane.sync(f,dt,false)
+	camera.showcase(plane,t,menu.screen!="home")
+
+
+func depart(id: int, repeat := false) -> void:
+	if not repeat and not _automated: sortie.random_seed = randi()
+	sortie.begin(id)
+	controls.clear()
+	camera.reset(cfg.start_cockpit)
+	plane.reset()
+	if effects: effects.reset()
+	pilot.reset(sortie.f)
+	_pose = Transform3D(sortie.f.basis,sortie.f.position)
+	plane.global_transform = _pose
+	plane.sync(sortie.f,0.,camera.cockpit)
+	camera.follow(sortie.f,plane,region,0.)
+	menu.show_page("flight")
+	_has_result = false
+	_set_cursor(false)
+
+
+func pause_game() -> void:
+	menu.show_page("pause")
+	_set_cursor(true)
+
+
+func resume(overlay := &"") -> void:
+	menu.show_page("flight")
+	controls.overlay = overlay
+	pilot.inhibit_brake = pilot.held(JOY_BUTTON_A) or pilot.key(KEY_SPACE)
+	_set_cursor(false)
+
+
+func _set_cursor(show_cursor: bool) -> void:
+	if not _automated:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Input.MOUSE_MODE_HIDDEN
+
+
+func quit_game() -> void:
+	cfg.save(pilot)
+	get_tree().quit()
+
+
+func _input(event: InputEvent) -> void:
+	if not _ready_for_flight or _bench != null: return
+	if event is InputEventJoypadButton:
+		if event.device != pilot.pad: return
+		pilot.prefer_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		pilot.prefer_pad = false
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		cfg.fullscreen = not cfg.fullscreen
+		apply_settings()
+		return
+	if menu.screen == "flight": controls.handle(event,self)
+	else: menu.handle(event)
+
+
+func _physics_process(dt: float) -> void:
+	if not _ready_for_flight or menu.screen != "flight": return
+	var f := sortie.f
+	_pose = Transform3D(f.basis,f.position)
+	var cmd := pilot.command if _bench != null else pilot.sample(dt,controls.overlay!=&"faults")
+	var start := Time.get_ticks_usec() if _bench != null else 0
+	sortie.step(dt,cmd)
+	if _bench != null: _bench.record_physics_step(Time.get_ticks_usec()-start, f.events)
+	for event in f.events:
+		var strength: float = event.severity
+		if event.type in [&"touchdown",&"crash",&"detach"]:
+			camera.shake = maxf(camera.shake,strength)
+			if not _automated: pilot.shake(strength,.2+strength*.36)
+			sound.hit(strength, event.type==&"touchdown")
+		elif event.type == &"damage" and strength > .065:
+			camera.shake = maxf(camera.shake,strength*.7)
+			sound.hit(strength,false)
+		if effects: effects.event(event,f)
+	if not _has_result and sortie.final_state == "Missão cumprida":
+		var id := str(sortie.mission)
+		cfg.best[id] = minf(cfg.best.get(id,9999.), f.worst_fpm)
+		cfg.save(pilot)
+		_has_result = true
+
+
+func _process(dt: float) -> void:
+	if not _ready_for_flight: return
+	var flying := menu.screen == "flight"
+	var front := not flying and menu.screen != "pause" and menu.screen != "report"
+	if menu.screen in ["options","calibrate","credits"]:
+		for item in menu.history:
+			if item[0] == "pause": front = false
+	var f := sortie.f
+	menu.tick(dt)
+	if front:
+		_showcase(dt)
+	elif flying:
+		controls.update(dt,self)
+		var current := Transform3D(f.basis,f.position)
+		var alpha := Engine.get_physics_interpolation_fraction()
+		if _pose.origin.distance_squared_to(f.position) > 400.0: _pose = current
+		plane.global_transform = _pose.interpolate_with(current,alpha)
+		plane.sync(f,dt,camera.cockpit)
+		camera.follow(f,plane,region,dt)
+	landscape.set_weather(region.weather)
+	landscape.update_view(camera.position,cfg.quality)
+	scenery.update_view(camera.position,cfg.quality)
+	forest.update_view(camera.position,cfg.quality)
+	if effects: effects.update(camera,f,region,dt,flying,front)
+	sound.update(f,dt,camera.cockpit,region.weather==2,flying,front)
+	if hud:
+		hud.visible = flying
+		if flying: hud.refresh(sortie,pilot,cfg,camera.cockpit,controls.overlay,controls.fault,controls.toast)
+
+
+func benchmark_phase(phase: StringName) -> void:
+	_test_phase = phase
+	sortie.custom_failure = -1
+	sortie.random_failures = false
+	sortie.origin = 2
+	sortie.custom_speed = 87.
+	sortie.custom_height = 480.
+	depart(5 if phase == &"cockpit" else 0)
+	var f := sortie.f
+	match phase:
+		&"external": f.reset(Vector3(-1420.,443.,-1980.),107.,167.)
+		&"cockpit": camera.reset(true)
+		&"low": f.reset(Vector3(72.,26.,664.),95.,0.,55.,0)
+		&"impact":
+			f.reset(Vector3(152.,9.,480.),91.,0.,2050.,0)
+			f.fail(&"engine")
+	pilot.reset(f)
+	_pose = Transform3D(f.basis,f.position)
+	plane.global_transform = _pose

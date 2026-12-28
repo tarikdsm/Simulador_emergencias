@@ -8,6 +8,7 @@ uniform float shadow_limit = 430.;
 varying vec3 base;
 varying vec2 extent;
 varying float shade;
+varying float fade;
 
 void vertex() {
 	base = MODEL_MATRIX[3].xyz;
@@ -17,9 +18,13 @@ void vertex() {
 	float canopy = INSTANCE_CUSTOM.x == 1. ? .26 : .4;
 	extent = vec2(width * canopy, height);
 	shade = (1. - smoothstep(1800., 3600., d)) * smoothstep(4., 11., d);
+	fade = smoothstep(.75, 1.1, d / shadow_limit);
 	if (shade > .0) {
-		float size = 1.5 * height + 2. * extent.x;
-		VERTEX = base - vec3(.17, .0, .19) * height
+		// Near a trunk the sun already casts a dynamic shadow. Cover only
+		// the small contact patch to avoid shading the entire windshield.
+		float extended = step(.0001, fade);
+		float size = mix(1.6 * extent.x, 1.5 * height + 2. * extent.x, extended);
+		VERTEX = base - vec3(.17, .0, .19) * height * extended
 			+ size * ((UV.x - .5) * INV_VIEW_MATRIX[0].xyz + (.5 - UV.y) * INV_VIEW_MATRIX[1].xyz);
 	} else {
 		VERTEX = base;
@@ -39,7 +44,6 @@ void fragment() {
 	vec2 projected = relative.xz + vec2(.34, .38) * extent.y;
 	float crown = 1. - smoothstep(.28, 1.13, length(projected) / extent.x);
 	float vertical = 1. - smoothstep(.21, .50, abs(relative.y) / extent.y);
-	float fade = smoothstep(.75, 1.1, distance(CAMERA_POSITION_WORLD, base) / shadow_limit);
 	ALBEDO = vec3(.012, .016, .022);
 	ALPHA = max(.40 * contact, .56 * fade * crown) * vertical * shade;
 }

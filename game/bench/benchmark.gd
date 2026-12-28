@@ -7,8 +7,11 @@ var phases: Array[StringName] = [&"external", &"cockpit", &"low", &"impact"]
 var warmup_seconds := 10.0
 var phase_seconds := 12.0
 var output := "user://benchmark.json"
+var context := {}
 
 var _captures: Array[Samples] = []
+var _events: Array[Dictionary] = []
+var _pipelines: Array[Dictionary] = []
 var _phase := -1
 var _start_us := 0
 var _last_us := 0
@@ -46,12 +49,24 @@ func _ready() -> void:
 		RenderingServer.viewport_set_measure_render_time(_viewport, true)
 	for phase in phases:
 		_captures.append(Samples.new())
+		_events.append({})
 
 
 ## The caller can time just the simulation, excluding graphics and control polling.
-func record_physics_step(duration_us: int) -> void:
+func record_physics_step(duration_us: int, events: Array = []) -> void:
 	if _phase >= 0 and _phase < phases.size() and duration_us >= 0:
-		_captures[_phase].physics.append(duration_us * 0.001)
+		var steps := _captures[_phase].physics
+		steps.append(duration_us * 0.001)
+		for event in events:
+			var by_type := _events[_phase]
+			if not by_type.has(event.type):
+				by_type[event.type] = {
+					"count": 0, "first_s": float(steps.size()) / Engine.physics_ticks_per_second,
+					"part": event.part, "kind": event.kind, "max_severity": 0.0,
+				}
+			var stats: Dictionary = by_type[event.type]
+			stats.count += 1
+			stats.max_severity = maxf(stats.max_severity, event.severity)
 
 
 func _process(_delta: float) -> void:
@@ -62,8 +77,7 @@ func _process(_delta: float) -> void:
 	if _phase >= 0:
 		var capture := _captures[_phase]
 		if _rendered:
-			capture.frames.append((now - _last_us) * 0.001)
-			capture.sample_viewport(_viewport)
+			capture.sample_viewport(_viewport, (now - _last_us) * 0.001, (now - _start_us) * 0.000001)
 	_last_us = now
 	var duration := warmup_seconds if _phase < 0 else phase_seconds
 	var progress := (now - _start_us) / (duration * 1000000.0)
@@ -79,6 +93,8 @@ func _process(_delta: float) -> void:
 
 func _begin(index: int, now: int) -> void:
 	_phase = index
+	if _rendered and index >= 0:
+		_pipelines.append(_pipeline_counts())
 	_start_us = now
 	_last_us = now
 	var label := phases[maxi(index, 0)]
@@ -88,15 +104,36 @@ func _begin(index: int, now: int) -> void:
 		_frame_callback.call(label, 0.0)
 
 
+func _pipeline_counts() -> Dictionary:
+	return {
+		"canvas": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS)),
+		"mesh": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)),
+		"surface": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE)),
+		"draw": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)),
+		"specialization": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)),
+	}
+
+
 func _finish() -> void:
+	if _rendered:
+		_pipelines.append(_pipeline_counts())
 	var total := Samples.new()
 	var summaries := {}
 	for i in phases.size():
 		total.combine(_captures[i])
 		summaries[phases[i]] = _captures[i].summary(_rendered)
+		summaries[phases[i]].events = _events[i]
+		if _rendered:
+			var counts := {}
+			for key in _pipelines[i]:
+				counts[key] = _pipelines[i + 1][key] - _pipelines[i][key]
+			summaries[phases[i]].pipeline_compilations = counts
+			summaries[phases[i]].slowest_over_33_ms = _captures[i].stalls
 	var viewport := get_viewport()
 	var report := {
 		"version": 1,
+		"game_version": ProjectSettings.get_setting("application/config/version", ""),
+		"context": context,
 		"godot": Engine.get_version_info().string,
 		"build": "debug" if OS.is_debug_build() else "release",
 		"cpu": OS.get_processor_name(),
@@ -107,6 +144,7 @@ func _finish() -> void:
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"window_px": [get_window().size.x, get_window().size.y],
 		"scale_3d": viewport.scaling_3d_scale,
+		"msaa_3d": viewport.msaa_3d,
 		"vsync_mode": DisplayServer.window_get_vsync_mode() if _rendered else null,
 		"physics_hz": Engine.physics_ticks_per_second,
 		"warmup_s": warmup_seconds,
@@ -132,5 +170,7 @@ func _finish() -> void:
 			[report.gpu, report.total.fps, report.total.frame_ms.p95, report.total.frame_ms.p99])
 	else:
 		print("BENCHMARK headless (simulation only)")
+	if summaries.has(&"impact") and not summaries[&"impact"].events.has(&"damage"):
+		push_warning("Impact phase finished without damage. Check its duration and trajectory.")
 	print("BENCHMARK JSON ", ProjectSettings.globalize_path(output))
 	get_tree().quit()
