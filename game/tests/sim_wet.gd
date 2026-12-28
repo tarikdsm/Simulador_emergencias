@@ -48,6 +48,9 @@ func _check(ok: bool, label: String) -> void:
 func _ground(env, speed: float, side: float) -> Flight:
 	var f := Flight.new(env)
 	f.fail(&"engine")
+	# Isolar a aderência. O corte de um motor em rotação transfere momento
+	# às rodas e é medido separadamente em sim_shaft.gd.
+	f.rpm = 0.0
 	f.velocity = Vector3(side, 0.0, -speed)
 	f._read_state()
 	f.brake_l = 1.0

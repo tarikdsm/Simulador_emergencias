@@ -3,6 +3,7 @@ extends RefCounted
 ## A convenção pública de eixos, estados e comandos está em API.md.
 
 const Aero := preload("res://sim/aero.gd")
+const Propeller := preload("res://sim/propeller.gd")
 const Contacts := preload("res://sim/contact.gd")
 const Structure := preload("res://sim/structure.gd")
 const Airframe := preload("res://sim/airframe.gd")
@@ -69,6 +70,7 @@ var fuel_flow_lph := 0.0
 var engine_running := true
 var power := 0.0
 var rpm := 0.0
+var dynamic_propulsion := true
 var battery := 1.0
 var volts := 28.0
 var fire := 0.0
@@ -119,6 +121,7 @@ var _true_ias := 0.0
 var _departing := false
 var _lateral_trim := 0.0
 var _nose_trim := 0.0
+var _power_rate := 0.0
 
 
 func _init(environment) -> void:
@@ -166,6 +169,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_departing = false
 	_lateral_trim = 0.0
 	_nose_trim = 0.0
+	_power_rate = 0.0
 	in_water = false
 	ditch_entry = Vector3.ZERO
 	ditch_speed = Vector3.ZERO
@@ -212,11 +216,24 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 		var weight := mass * Aero.G
 		var a := Aero.trim_alpha(qs, weight * cos(gamma), flaps)
 		velocity = -basis.z * speed * cos(gamma) + Vector3.UP * speed * sin(gamma) + wind
-		basis *= Basis(Vector3.RIGHT, a + gamma)
 		var cl := weight * cos(gamma) / qs
 		var drag := Aero.section_drag(cl, flaps, 1.0) * qs
 		var required := drag + weight * sin(gamma)
-		throttle = clampf(required / maxf(1.0, Aero.max_thrust(speed, rho)), 0.0, 1.0)
+		if dynamic_propulsion:
+			# A tração faz ângulo alfa com a velocidade. A componente
+			# normal alivia a asa e modifica o arrasto induzido. A polar
+			# limpa já é da aeronave inteira. Considerar a carga adicional
+			# da cauda com flapes e sua projeção na trajetória.
+			var balance := qs * 0.003 * flaps * Aero.CHORD / Aero.TAIL_ARM
+			for i in 3:
+				var lift := weight * cos(gamma) - required * sin(a) - balance * (1.0 - cos(a))
+				a = Aero.trim_alpha(qs, lift, flaps)
+				drag = Aero.section_drag(lift / qs, flaps, 1.0) * qs - balance * sin(a)
+				required = (drag + weight * sin(gamma)) / cos(a)
+			throttle = Propeller.throttle_for(speed * cos(a), rho, required)
+		else:
+			throttle = clampf(required / maxf(1.0, Aero.max_thrust(speed, rho)), 0.0, 1.0)
+		basis *= Basis(Vector3.RIGHT, a + gamma)
 		_neutral = Aero.trim_elevator(a, flaps) * qs / (qs + 1.55 * maxf(0.0, required))
 		assist_kt = clampf(speed_kt, 58.0, 130.0)
 	power = throttle if engine_running else 0.0
@@ -366,6 +383,8 @@ func _rpm_target(start: bool) -> float:
 	if detached[&"prop"] or detached[&"engine"] or in_water:
 		return 0.0
 	var u := maxf(0.0, -air_local.z)
+	if dynamic_propulsion:
+		return Propeller.equilibrium(u, rho, power, engine_running, start)
 	var windmill := clampf(32.0 * u - 170.0, 0.0, 2900.0)
 	if not engine_running:
 		return maxf(260.0 if start else 0.0, windmill)
@@ -417,8 +436,13 @@ func _systems(dt: float, c: Dictionary) -> void:
 		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * fire)
 		if failures.has(&"partial"):
 			requested *= 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
-	power = lerpf(power, requested, 1.0 - exp(-dt * (3.8 if engine_running else 7.0)))
-	rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
+	var response := 10.0 if dynamic_propulsion else 3.8
+	_power_rate = clampf(response * (requested - power), -0.4, 0.4) if engine_running else 0.0
+	power = lerpf(power, requested, 1.0 - exp(-dt * (response if engine_running else 7.0)))
+	if dynamic_propulsion:
+		rpm = Propeller.advance(self, start, dt)
+	else:
+		rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
 	fuel_flow_lph = _burn_rate()
 	var leak: float = 1.25 if failures.has(&"fuel_leak") else 0.0
 	fuel_l = maxf(0.0, fuel_l - dt * (fuel_flow_lph / 3600.0 + leak))
@@ -449,7 +473,8 @@ func _assisted_pitch(input: float, dt: float) -> float:
 	var cl := weight / (qs * bank_factor)
 	var target_a := Aero.trim_alpha(qs, weight / bank_factor, flaps)
 	var drag := qs * Aero.section_drag(cl, flaps, 1.0)
-	var gamma := clampf((_aero.thrust - drag) / weight, -0.29, 0.21)
+	var expected := Propeller.predicted_thrust(self, 0.35) if dynamic_propulsion else _aero.thrust
+	var gamma := clampf((expected - drag) / weight, -0.29, 0.21)
 	var feedback := clampf((cas_kt - v) * 0.009, -0.22, 0.20)
 	var target_pitch := target_a + gamma + feedback + input * deg_to_rad(12.4)
 	if _departing:
@@ -494,7 +519,8 @@ func _controls(dt: float, c: Dictionary) -> void:
 		a = (1.35 * desired_rate + 0.35 * omega.z) / maxf(0.29, speed * 0.015)
 		var slipstream := maxf(0.0, _aero.thrust) * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))
 		var qs := 0.5 * rho * Aero.S * speed * speed
-		a += slipstream * 0.059 / (Aero.SEMI_ARM * qs * Aero.LIFT_SLOPE * Aero.AILERON_ALPHA)
+		var prop_roll := _aero.roll_torque if dynamic_propulsion else slipstream * 0.059
+		a += prop_roll / (Aero.SEMI_ARM * qs * Aero.LIFT_SLOPE * Aero.AILERON_ALPHA)
 		if absf(roll) < 0.01 and not on_ground and absf(bank_deg) < 3.0 and absf(yaw) < 0.05:
 			_lateral_trim = clampf(_lateral_trim + bank_error * dt * 0.88 * trim_gain, -0.09 * trim_gain, 0.09 * trim_gain)
 		else:

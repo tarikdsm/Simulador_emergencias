@@ -56,6 +56,7 @@ Invoke-FlightCheck 'sim_airframe' 'AIRFRAME .+failures=0'
 Invoke-FlightCheck 'sim_meteor' 'METEOR .+failures=0'
 Invoke-FlightCheck 'sim_hazards' 'HAZARDS .+failures=0'
 Invoke-FlightCheck 'sim_propulsion' 'PROPULSION .+failures=0'
+Invoke-FlightCheck 'sim_shaft' 'SHAFT .+failures=0'
 Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
 if ($Quick) {
     Invoke-FlightCheck 'sim_water' 'WATER .+failures=0'
@@ -82,6 +83,7 @@ Invoke-FlightCheck 'play_usability' 'USABILIDADE .+falhas=0' @('--test')
 Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
+    Invoke-FlightCheck 'sim_response' 'RESPONSE .+failures=0'
     Invoke-FlightCheck 'sim_stress' 'STRESS .+failures=0'
     Invoke-FlightCheck 'auxiliary' 'AUXILIARY .+failures=0'
     Invoke-FlightCheck 'fragment_test' 'FRAGMENT .+failures=0' @('--test')

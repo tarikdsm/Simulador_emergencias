@@ -153,7 +153,14 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 		var speed_sq := longitudinal * longitudinal + lateral * lateral
 		var loss := speed_sq / (speed_sq + 15.0 * 15.0)
 		sliding *= (1.0 - 0.45 * loss) if kind == &"paved" else (0.92 - 0.37 * loss)
-	var braking: float = (rolling + brake * sliding * 0.73 + f.damage[id] * 0.24) * tanh(longitudinal / 0.42)
+	var brake_limit: float = rolling + brake * sliding * 0.73 + f.damage[id] * 0.24
+	var braking := brake_limit * tanh(longitudinal / 0.42)
+	if f.dynamic_propulsion and absf(longitudinal) < 0.18:
+		# A marcha lenta gera tração. Enquanto o pneu está em repouso,
+		# a resistência inicial pode equilibrá-la até o limite de aderência.
+		var drive: float = f._aero.thrust * (-f.basis.z).dot(front) / (f.mass * 9.80665)
+		braking = clampf(braking + drive * (1.0 - smoothstep(0.0, 0.18, absf(longitudinal))),
+				-brake_limit, brake_limit)
 	var scrub := sliding * tanh(lateral / maxf(0.51, absf(longitudinal) * 0.15))
 	var friction := (front * braking + right * scrub).limit_length(sliding)
 	# O garfo dianteiro pode enterrar-se em solo fofo sob carga alta.

@@ -1,5 +1,7 @@
 # Física do Serra do Vento
 
+As medidas iniciais abaixo descrevem a versão anterior à hélice dinâmica. Consulte os [ensaios com torque e rotação do eixo](helice.md) e a [identificação da resposta manual](resposta.md) para a comparação entre modelos.
+
 O avião é um treinador fictício de asa alta, com motor a pistão, injeção de combustível, hélice de passo fixo e trem triciclo. Os dados publicados do Cessna 172S servem para conferir o desempenho. As reações após estol, os danos e os tempos de recuperação de sistemas são estimativas para o jogo. O simulador serve para entretenimento. Para voo real, valem o manual aprovado de cada aeronave e a instrução de um profissional habilitado.
 
 ## Como reproduzir os resultados

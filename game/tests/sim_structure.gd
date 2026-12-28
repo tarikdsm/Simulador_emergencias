@@ -178,6 +178,10 @@ func _twist_response() -> void:
 
 func _gear() -> void:
 	var f := Flight.new(Env.new())
+	# O zero geométrico é sem tração. O momento da marcha lenta sobre o
+	# eixo dianteiro é verificado à parte em sim_shaft.gd.
+	f.fail(&"engine")
+	f.rpm = 0.0
 	for i in 240:
 		f.step(DT, {})
 	_check(f.flex.gear_l[0].x < -0.001 and f.flex.gear_r[0].x > 0.001, "symmetric gear splay")

@@ -3,6 +3,7 @@ extends RefCounted
 ## X direita, Y cima, -Z nariz. As taxas aeronáuticas (p,q,r) são (-ωz,ωx,-ωy).
 
 const Perforation := preload("res://sim/perforation.gd")
+const Propeller := preload("res://sim/propeller.gd")
 const G := 9.80665
 const RHO0 := 1.225
 const KT := 1852.0 / 3600.0
@@ -37,6 +38,10 @@ var right_lift := 0.0
 var left_reaction := Vector3.ZERO
 var right_reaction := Vector3.ZERO
 var thrust := 0.0
+var advance_ratio := 0.0
+var shaft_torque := 0.0
+var blade_torque := 0.0
+var roll_torque := 0.0
 
 
 static func density(h: float) -> float:
@@ -183,17 +188,31 @@ func evaluate(f) -> void:
 	alpha = atan2(-v.y, -v.z) if speed_xz > 0.4 else 0.0
 	beta = atan2(v.x, speed_xz) if speed > 0.4 else 0.0
 	var q_s := 0.5 * rho * S * speed_xz * speed_xz
-	var power: float = f.power
-	var powered := max_thrust(-v.z, rho) * power
-	var prop_drag := WINDMILL_CD * (1.0 - smoothstep(0.0, 0.4, power))
-	if f.engine_running:
-		prop_drag *= 0.71
-	if f.detached[&"prop"] or f.detached[&"engine"]:
-		# O conjunto ausente não transmite a potência residual do motor.
-		# O mesmo termo alimenta a tração, o torque e o sopro na cauda.
-		powered = 0.0
-		prop_drag = 0.0
-	thrust = powered - 0.5 * rho * S * prop_drag * absf(v.z) * (-v.z)
+	var powered := 0.0
+	var spin := 0.0
+	thrust = 0.0
+	advance_ratio = 0.0
+	shaft_torque = 0.0
+	blade_torque = 0.0
+	if not (f.detached[&"prop"] or f.detached[&"engine"]):
+		if f.dynamic_propulsion:
+			if not f.in_water:
+				var n: float = f.rpm / 60.0
+				var s := maxf(0.0, -v.z) / Propeller.DIAMETER
+				var loads := Propeller.loads(n, s, rho)
+				advance_ratio = s / n if n > 0.0 else 0.0
+				thrust = loads.x
+				powered = maxf(0.0, thrust)
+				spin = Propeller.INERTIA * TAU * n
+				blade_torque = loads.y
+				shaft_torque = Propeller.engine(n, f.power, rho, f.engine_running, f._starter_s > 0.0) if n > 0.0 else blade_torque
+		else:
+			var power: float = f.power
+			powered = max_thrust(-v.z, rho) * power
+			var prop_drag := WINDMILL_CD * (1.0 - smoothstep(0.0, 0.4, power))
+			if f.engine_running:
+				prop_drag *= 0.71
+			thrust = powered - 0.5 * rho * S * prop_drag * absf(v.z) * (-v.z)
 	force = Vector3.FORWARD * thrust
 	moment = Vector3.ZERO
 	var cell = f._frame
@@ -264,7 +283,18 @@ func evaluate(f) -> void:
 		moment.y += TAIL_ARM * fin_force
 		moment.z -= 0.52 * fin_force
 	# Torque e assimetria da hélice, parcialmente compensados em cruzeiro.
-	var slipstream := powered * (1.0 - smoothstep(25.0, 62.0, speed) * 0.91)
+	var compensation := 1.0 - smoothstep(25.0, 62.0, speed) * 0.91
+	var slipstream := powered * compensation
 	moment.y += slipstream * (0.044 + 0.46 * clampf(alpha, 0.0, 0.24))
-	moment.z += slipstream * 0.059
+	if f.dynamic_propulsion:
+		# Aceleração do eixo, parcela não compensada da reação do ar e
+		# precessão do rotor. O eixo aponta para a frente, como a tração.
+		var axis: Vector3 = cell.thrust_axis if cell.active else Vector3.FORWARD
+		# Com o rotor parado aproximamos o disco por uma resistência axial.
+		var wake := 0.30 * compensation * smoothstep(0.0, 360.0, f.rpm)
+		roll_torque = shaft_torque - blade_torque * (1.0 - wake)
+		moment -= axis * roll_torque + f.omega.cross(axis * spin)
+	else:
+		roll_torque = slipstream * 0.059
+		moment.z += roll_torque
 	force -= v * (0.5 * rho * S * speed * (0.072 * f.damage[&"fuselage"] + 0.05 * f.damage[&"engine"]))
