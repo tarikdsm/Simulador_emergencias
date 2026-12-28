@@ -7,6 +7,7 @@ render_mode cull_disabled;
 #include "res://aircraft/structure.gdshaderinc"
 #include "res://aircraft/frame.gdshaderinc"
 #include "res://aircraft/impact.gdshaderinc"
+#include "res://aircraft/wing_markings.gdshaderinc"
 
 instance uniform vec2 lining;
 uniform sampler2D paint : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
@@ -52,7 +53,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 dye = tone.rgb * texture(paint, UV).rgb;
+	vec2 atlas = (mount.w > .5 && finish == 0) ? wing_markings(UV) : UV;
+	vec3 dye = tone.rgb * texture(paint, atlas).rgb;
 	if (vertex_tint) {
 		dye *= COLOR.rgb;
 	}

@@ -23,6 +23,7 @@ const SEAMS := {
 	&"tail": Vector2(2.94,5.98),
 }
 var _frame := preload("res://aircraft/frame.gd").new()
+var _puncture := preload("res://aircraft/perforation.gd").new()
 var _fragments := {}
 var _amount := {}
 var _centres := {}
@@ -30,6 +31,7 @@ var _centres := {}
 
 func reset(parts: Dictionary) -> void:
 	_frame.reset(parts)
+	_puncture.reset(parts)
 	for id in _fragments:
 		parts[id].top_level = false
 	for id in _amount:
@@ -44,6 +46,7 @@ func reset(parts: Dictionary) -> void:
 
 
 func bind(parts: Dictionary, rest: Dictionary) -> void:
+	_puncture.bind(parts.wing_l,rest.wing_l.origin)
 	for id in [&"wing_l", &"wing_r"]:
 		for key in NODES[id]:
 			var origin: Vector3 = rest[id].origin
@@ -69,6 +72,8 @@ func _wing(id: StringName, data: PackedVector4Array, parts: Dictionary, rest: Di
 
 func sync(f: Flight, parts: Dictionary, rest: Dictionary) -> void:
 	_frame.sync(f.frame_flex, parts, rest)
+	if f.perforation.w > 0. or _puncture._active:
+		_puncture.sync(parts,f.perforation,f.time_s-f.perforation_s)
 	if not f.detached.prop:
 		var hub: Vector3 = rest.prop.origin
 		parts.prop.position = hub + f.frame_offset(&"prop", hub)
@@ -80,6 +85,10 @@ func sync(f: Flight, parts: Dictionary, rest: Dictionary) -> void:
 		if severity > 0.0 and (severity != _amount.get(id, 0.0) or f.dents[id] != _centres[id]):
 			_amount[id] = severity
 			_centres[id] = f.dents[id]
+			# O próprio rasgo já representa o contato. Não sobrepor uma
+			# segunda concavidade de um metro ao redor do mesmo furo.
+			if id == &"wing_l" and _puncture.is_entry(f.perforation,f.dents[id]):
+				severity = 0.
 			_apply(id, f.dents[id], severity, parts, rest)
 		if f.fragments.has(id):
 			if not _fragments.has(id):
