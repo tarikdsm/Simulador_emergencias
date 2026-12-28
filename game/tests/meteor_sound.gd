@@ -82,10 +82,15 @@ func _run() -> void:
 	check(f.time_s<when and not a.jolt.playing and not a._impact,"rearmar impacto")
 	var slowest := .25
 	var steps := 0
+	var passage := -1
+	var strike := -1
 	while g.recorder.tick<=g.review.impact_tick+2 and steps<170:
 		g._process(1./30.)
+		if a._whoosh and passage<0: passage = steps
+		if a._impact and strike<0: strike = steps
 		slowest = minf(g.review.effective_rate,slowest)
 		steps+=1
+	check(passage>=0 and strike-passage>=6 and strike-passage<=9,"som e pedra sincronizados durante a rampa")
 	check(slowest<=.026 and steps>90 and steps<165,"rampa de tempo no impacto")
 	check(when==stone.collision_s and a.shear.playing and a.jolt.pitch_scale<attack,"novo choque em 0,25×")
 	var center := f.position+f.basis*stone.hole_centre

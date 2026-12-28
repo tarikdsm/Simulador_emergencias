@@ -6,6 +6,7 @@ extends SceneTree
 ## --large-seeks visits identical timestamps either in order or alternating
 ## between points several kilometres apart. Compare the camera update cost.
 ## --no-review-cache disables reuse in this test only, keeping the same route.
+## --events checks the first meteor and hail sounds and the gust response.
 
 const Main = preload("res://main.gd")
 const Sortie = preload("res://play/sortie.gd")
@@ -15,11 +16,26 @@ const HZ := 120
 const DT := 1. / HZ
 const ROUTES := {&"apron": 7, &"grass": 9, &"external": 8, &"cockpit": 8,
 		&"fire": 9, &"impact": 12, &"lake": 38}
+const EVENT_ROUTES := {&"meteor": 8, &"hail": 21, &"microburst": 32}
 
 class TimerProbe extends "res://bench/benchmark.gd":
 	var step_us := 0
 	func record_physics_step(duration_us: int, _events: Array = []) -> void:
 		step_us = duration_us
+
+class WingProbe extends "res://audio/wing_sound.gd":
+	var frame_us := 0
+
+	func sync(f: Flight, stone: Meteor, camera: Camera3D, inside: bool, dt: float,
+			live: bool, rate: float, lag := 0.) -> void:
+		var t := Time.get_ticks_usec()
+		super(f, stone, camera, inside, dt, live, rate, lag)
+		frame_us = Time.get_ticks_usec() - t
+
+	func weather(f: Flight, h: Hazards, inside: bool, dt: float, live: bool, rate: float) -> void:
+		var t := Time.get_ticks_usec()
+		super(f, h, inside, dt, live, rate)
+		frame_us += Time.get_ticks_usec() - t
 
 class AudioProbe extends "res://audio/flight_sound.gd":
 	var frame_us := 0
@@ -27,9 +43,10 @@ class AudioProbe extends "res://audio/flight_sound.gd":
 	var starts := 0
 	var cues := {}
 
-	func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu: bool) -> void:
+	func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu: bool,
+			wet := 0., gust := 0.) -> void:
 		var t := Time.get_ticks_usec()
-		super(f, dt, cockpit, storm, flying, menu)
+		super(f, dt, cockpit, storm, flying, menu, wet, gust)
 		frame_us = Time.get_ticks_usec() - t
 
 	func _cue(player: AudioStreamPlayer, gain: float, pitch: float) -> void:
@@ -38,6 +55,9 @@ class AudioProbe extends "res://audio/flight_sound.gd":
 			starts += 1
 			var name := player.stream.resource_path.get_file()
 			cues[name] = int(cues.get(name, 0)) + 1
+
+	func cue_count(player: AudioStreamPlayer) -> int:
+		return int(cues.get(player.stream.resource_path.get_file(), 0))
 
 	func hit(severity: float, soft: bool, kind: StringName) -> void:
 		var t := Time.get_ticks_usec()
@@ -66,6 +86,7 @@ class ForestProbe extends "res://world/forest.gd":
 var game: Main
 var timer: TimerProbe
 var sound: AudioProbe
+var wing := WingProbe.new()
 var forest: ForestProbe
 var pilot := Pad.new()
 var failures := 0
@@ -91,6 +112,7 @@ func _run() -> void:
 	game = Main.new()
 	timer = TimerProbe.new()
 	sound = AudioProbe.new()
+	sound.wing = wing
 	forest = ForestProbe.new()
 	game.sound.free()
 	game.sound = sound
@@ -113,8 +135,10 @@ func _run() -> void:
 		report.reuse = not forest.disable_reuse
 		report.seeks = await _large_seeks()
 	else:
-		for route in ROUTES:
-			report.routes[route] = await _run_route(route, ROUTES[route] * HZ)
+		var routes := EVENT_ROUTES if "--events" in OS.get_cmdline_user_args() else ROUTES
+		if "--events" in OS.get_cmdline_user_args(): _check_streams()
+		for route in routes:
+			report.routes[route] = await _run_route(route, routes[route] * HZ)
 	timer.free()
 	game._bench = null
 	game.queue_free()
@@ -122,6 +146,22 @@ func _run() -> void:
 	report.failures = failures
 	print("AUDIT_TRANSITIONS ", JSON.stringify(report))
 	quit(mini(1, failures))
+
+
+func _check_streams() -> void:
+	# The default WAV importer can apply lossy compression and disable loops.
+	var loops := [wing.buffet, wing.edge, wing.hail]
+	for player: AudioStreamPlayer in loops + [wing.flyby, wing.shear, wing.jolt, wing.glass, wing.shell]:
+		var wav := player.stream as AudioStreamWAV
+		var path := player.stream.resource_path
+		_check(wav != null and wav.format == AudioStreamWAV.FORMAT_16_BITS, "PCM " + path)
+		if wav == null: continue
+		_check(wav.mix_rate == 48000 and not wav.stereo and wav.get_length() > .4, "source " + path)
+		if player in loops:
+			_check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
+					and wav.loop_end >= roundi(wav.mix_rate * wav.get_length()) - 1, "loop " + path)
+		else:
+			_check(wav.loop_mode == AudioStreamWAV.LOOP_DISABLED, "one-shot " + path)
 
 
 func _start(route: StringName) -> void:
@@ -141,6 +181,11 @@ func _start(route: StringName) -> void:
 			game.depart(0)
 		&"lake": game.depart(Sortie.LAKE)
 		&"fire": game.depart(6)
+		&"meteor", &"hail", &"microburst":
+			var missions := {&"meteor": Sortie.METEOR, &"hail": Sortie.HAIL, &"microburst": Sortie.MICROBURST}
+			game.depart(missions[route])
+			game.camera.reset(true)
+			game.camera.follow(game.sortie.f, game.plane, game.region, 0.)
 		_: game.benchmark_phase(route)
 
 
@@ -176,6 +221,8 @@ func _run_route(route: StringName, steps: int) -> Dictionary:
 	var visible := PackedFloat64Array()
 	var trees := PackedFloat64Array()
 	var audio := PackedFloat64Array()
+	var wing_audio := PackedFloat64Array()
+	var mix_audio := PackedFloat64Array()
 	var cues := PackedFloat64Array()
 	var combined := PackedFloat64Array()
 	var water := PackedFloat64Array()
@@ -193,15 +240,20 @@ func _run_route(route: StringName, steps: int) -> Dictionary:
 		physics.append(timer.step_us)
 		physics_all.append(tick)
 		if f.in_water: water.append(timer.step_us)
-		if event_tick < 0 and (f.crashed or f.in_water or f.fire > .01): event_tick = i
+		if event_tick < 0 and (f.crashed or f.in_water or f.fire > .01 or game.sortie.meteor.collision_s >= 0.
+				or game.region.hazards.hail_hits > 0 or game.region.hazards.microburst_wind.y < -.1):
+			event_tick = i
 		if sound.hit_us > 0: cues.append(sound.hit_us)
 		if i % 2 == 0: continue
+		wing.frame_us = 0
 		t = Time.get_ticks_usec()
 		game._process(2. * DT)
 		var frame := Time.get_ticks_usec() - t
 		visible.append(frame)
 		trees.append(forest.frame_us)
 		audio.append(sound.frame_us)
+		wing_audio.append(wing.frame_us)
+		mix_audio.append(sound.frame_us + wing.frame_us)
 		frame_us += frame
 		if frame_us > peak:
 			peak = frame_us
@@ -219,6 +271,17 @@ func _run_route(route: StringName, steps: int) -> Dictionary:
 		&"fire": _check(f.fire > .01, "fire")
 		&"impact": _check(f.crashed and f.fragments.size() > 0, "impact")
 		&"lake": _check(f.in_water and f.touchdowns == 1 and f.worst_fpm <= Sortie.LAKE_FPM, "lake")
+		&"meteor":
+			_check(game.sortie.meteor.collision_s >= 0. and f.perforation.w > 0., "meteor impact")
+			if not silent:
+				for clip: AudioStreamPlayer in [wing.flyby, wing.shear, wing.jolt]:
+					_check(sound.cue_count(clip) == 1, "meteor sound " + clip.stream.resource_path)
+		&"hail":
+			_check(game.region.hazards.hail_hits > 0, "hail impact")
+			if not silent:
+				for clip: AudioStreamPlayer in [wing.glass, wing.shell]:
+					_check(sound.cue_count(clip) > 0, "hail sound " + clip.stream.resource_path)
+		&"microburst": _check(event_tick >= 0, "downdraft")
 	if not silent and route == &"lake": _check(sound.cues.get("splash.ogg") == 1, "water sound")
 	if not silent and route == &"apron": _check(sound.cues.get("starter.ogg") == 1, "starter sound")
 	if silent: _check(sound.starts == 0, "silent route played a cue")
@@ -226,6 +289,7 @@ func _run_route(route: StringName, steps: int) -> Dictionary:
 		"depart_us": start_us, "step_us": Samples.stats(physics), "full_step_us": Samples.stats(physics_all),
 		"presentation_us": Samples.stats(visible), "forest_us": Samples.stats(trees),
 		"sound_us": Samples.stats(audio), "hit_us": Samples.stats(cues), "cue_counts": sound.cues,
+		"wing_us": Samples.stats(wing_audio), "mix_us": Samples.stats(mix_audio),
 		"pair_us": Samples.stats(combined), "wet_us": Samples.stats(water),
 		"first_pair_us": combined[0], "first_forest_us": trees[0], "first_sound_us": audio[0],
 		"peak_frame": peak_index, "peak_forest_us": trees[peak_index], "peak_sound_us": audio[peak_index],
@@ -236,6 +300,7 @@ func _run_route(route: StringName, steps: int) -> Dictionary:
 		output.event_window_us = Samples.stats(physics_all.slice(maxi(0, event_tick - 12), event_tick + 60))
 		output.event_pair_us = combined[event_tick >> 1]
 		output.event_sound_us = audio[event_tick >> 1]
+		output.event_mix_us = mix_audio[event_tick >> 1]
 	if route in [&"impact", &"lake"]: output.review = await _review(event_tick)
 	return output
 

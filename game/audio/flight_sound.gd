@@ -115,7 +115,8 @@ func _fade(p: AudioStreamPlayer, gain: float, dt: float) -> void:
 	p.volume_db = move_toward(p.volume_db,linear_to_db(target),dt*188.)
 
 
-func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu: bool) -> void:
+func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu: bool,
+		wet := 0., gust := 0.) -> void:
 	impact_lock = maxf(0.,impact_lock-dt)
 	for player in _oneshots:
 		if player.playing or player.stream_paused:
@@ -129,10 +130,10 @@ func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu
 	if cranking: motor = .27
 	var hiss := clampf(f.tas_kt/120.,0.,1.4)
 	engine.pitch_scale = clampf(f.rpm/2250.,.35,1.44)
-	wind.pitch_scale = .68+.49*hiss
+	wind.pitch_scale = .68+.49*hiss+.065*gust
 	_fade(engine, motor*(.54 if cockpit else .85)*level,dt)
-	_fade(wind, hiss*hiss*(.48 if cockpit else .87)*level,dt)
-	_fade(rain, (.79 if cockpit else .57)*level if storm else 0.,dt)
+	_fade(wind,(hiss*hiss+.58*gust)*(.48 if cockpit else .87)*level,dt)
+	_fade(rain,(.79 if cockpit else .57)*level*(1. if storm else wet),dt)
 	_fade(horn, .34*level if f.stall_warning and not f.crashed and not f.on_ground else 0.,dt)
 	var travelling := smoothstep(.2,23.,f.gs_kt) if f.on_ground and not f.in_water else 0.
 	var paved := f.surface == &"paved"

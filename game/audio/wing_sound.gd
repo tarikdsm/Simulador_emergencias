@@ -6,6 +6,7 @@ extends RefCounted
 const Meteor := preload("res://sim/meteor.gd")
 const Flight := preload("res://sim/flight.gd")
 const Structure := preload("res://sim/structure.gd")
+const Hazards := preload("res://sim/hazards.gd")
 var pan := AudioEffectPanner.new()
 var filter := AudioEffectLowPassFilter.new()
 var flyby: AudioStreamPlayer
@@ -14,6 +15,9 @@ var jolt: AudioStreamPlayer
 var buffet: AudioStreamPlayer
 var edge: AudioStreamPlayer
 var hail: AudioStreamPlayer
+var glass: AudioStreamPlayer
+var shell: AudioStreamPlayer
+var _ice_contact := -1.
 var _bus: StringName
 var _whoosh := false
 var _impact := false
@@ -31,12 +35,18 @@ func bind(mix) -> void:
 	filter.resonance = .23
 	AudioServer.add_bus_effect(index,filter)
 	AudioServer.add_bus_effect(index,pan)
-	flyby = mix._oneshot(preload("res://audio/flyby.ogg"))
-	shear = mix._oneshot(preload("res://audio/shear.ogg"))
-	jolt = mix._oneshot(preload("res://audio/jolt.ogg"))
-	buffet = mix._loop(preload("res://audio/buffet.ogg"))
-	edge = mix._loop(preload("res://audio/edge.ogg"))
-	hail = mix._loop(preload("res://audio/hail.ogg"))
+	# PCM avoids starting four Vorbis decoders on the impact frame.
+	# The WAV importer sets forward looping for buffet, edge and hail.
+	flyby = mix._oneshot(preload("res://audio/flyby.wav"))
+	shear = mix._oneshot(preload("res://audio/shear.wav"))
+	jolt = mix._oneshot(preload("res://audio/jolt.wav"))
+	buffet = mix._loop(preload("res://audio/buffet.wav"))
+	edge = mix._loop(preload("res://audio/edge.wav"))
+	hail = mix._loop(preload("res://audio/hail.wav"))
+	glass = mix._oneshot(preload("res://audio/ice_glass.wav"))
+	shell = mix._oneshot(preload("res://audio/ice_shell.wav"))
+	glass.max_polyphony = 3
+	shell.max_polyphony = 4
 	for channel in [flyby,shear,buffet,edge]: channel.bus = _bus
 
 
@@ -48,16 +58,29 @@ func release() -> void:
 
 
 func reset() -> void:
+	_ice_contact = -1.
 	_whoosh = false
 	_impact = false
 	for loop in [buffet,edge,hail]:
 		if loop and loop.playing: loop.stop()
 
 
-func sync(f: Flight,stone: Meteor,camera: Camera3D,inside: bool,dt: float,live: bool,rate: float,lag := 0.,ice := 0.) -> void:
-	if ice>0. or hail.playing:
-		hail.pitch_scale = clampf(.77+f.tas_kt*.0037,.8,1.42)
-		_mix._fade(hail,ice*(.70 if inside else .53) if live else 0.,dt)
+func weather(f: Flight,h: Hazards,inside: bool,dt: float,live: bool,rate: float) -> void:
+	if h.hail>0. or hail.playing:
+		hail.pitch_scale = clampf((.77+f.tas_kt*.0037)*sqrt(rate),.55,1.42)
+		_mix._fade(hail,h.hail*(.56 if inside else .4) if live else 0.,dt)
+	if not live or h.hail_last_s<0. or h.hail_last_s==_ice_contact: return
+	_ice_contact = h.hail_last_s
+	if f.time_s-h.hail_last_s>maxf(.033,dt*rate+.01): return
+	var pitch := clampf((.97+.115*sin(h.hail_hits*1.76))*sqrt(rate),.52,1.4)
+	var strength := clampf(.25+.75*h.hail_hit,0.,1.)
+	if h.hail_part==&"fuselage":
+		_mix._cue(glass,strength*(.85 if inside else .35),pitch)
+	else:
+		_mix._cue(shell,strength*(.57 if inside else .51),pitch)
+
+
+func sync(f: Flight,stone: Meteor,camera: Camera3D,inside: bool,dt: float,live: bool,rate: float,lag := 0.) -> void:
 	if stone.phase==Meteor.READY and f.perforation.w<=0. and not buffet.playing: return
 	if _inside!=inside:
 		_inside = inside

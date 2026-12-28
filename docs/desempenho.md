@@ -28,6 +28,7 @@ Os cinco testes retornam código diferente de zero se alguma verificação falha
 .\tools\bench.ps1 -Mode Forest -FarRoute -Warmup 4 -Seconds 6 -Repeat 3
 .\tools\bench.ps1 -Mode Game -Repeat 3
 .\tools\bench.ps1 -Mode Meteor -Warmup 2 -Seconds 8 -Quality 1
+.\tools\bench.ps1 -Mode Hazards -Warmup 3 -Seconds 32 -Quality 1
 ```
 
 Para medir a versão distribuída, informe o caminho do executável do jogo em `-Executable`. Também é possível iniciar diretamente o jogo com `-- --benchmark`. O relatório padrão fica em `user://benchmark.json`. Para escolher outro arquivo, acrescente `--bench-output="C:\caminho\ensaio.json"` depois de `--benchmark`. O diretório deve existir.
@@ -40,6 +41,7 @@ Para medir a versão distribuída, informe o caminho do executável do jogo em `
 | `-FarRoute` | Seleciona o rio, a vista do vale e a encosta nos modos `Forest` e `Terrain`. |
 | `-Mode Game` | Mede o jogo integrado nas fases externa, cabine, voo baixo e impacto. |
 | `-Mode Meteor` | Compara a aproximação sem meteorito e a perfuração da asa nas vistas externa e interna. Aceita o executável exportado e exige pelo menos 7 s por fase. |
+| `-Mode Hazards` | Mede granizo e microexplosão em oito fases, com e sem evento, nas duas câmeras. Aceita o executável exportado. O mínimo de 8 s cobre a entrada na célula. Use 32 s para incluir o vidro atingido e a corrente descendente. |
 | `-Mode Trace` | Diagnostica compilações durante o impacto. Executa apenas o voo baixo e o impacto. |
 | `-Quality 0`, `1` ou `2` | Altera o detalhe do jogo, do terreno ou da floresta. O padrão é 1. |
 | `-Resolution 1920x1080` | Fixa o tamanho da janela. Compare o tamanho registrado e a escala 3D antes de comparar as taxas. |
@@ -175,6 +177,46 @@ Em cinco pares de voos sem evento com 182 s de simulação, alternando a ordem d
 & $godot --headless --path game --script res://tests/perf_runtime.gd -- --test
 ```
 
+## Granizo e microexplosão
+
+A hipótese é que os primeiros danos de granizo possam interromper o desenho mesmo com um bom p95 do voo inteiro. Já a microexplosão mantém a aeronave sob vento variável por muitos segundos. Os testes verificam se o p95 continua abaixo de 1 ms por passo físico e 16,67 ms por quadro, se os danos provocam novas compilações e se a caixa-preta restaura a mesma sequência de eventos.
+
+O [ensaio integrado](../game/bench/hazard_trace.gd) repete a mesma aproximação com comandos neutros e adia o disparo nos controles. Verifica posição, velocidade, rotação e vento antes de cada disparo. O relatório `weather` inclui a entrada na célula, o primeiro impacto e a primeira marca no vidro. Os intervalos até `frame_post_draw` têm o mesmo significado do ensaio do meteorito. As janelas de 0,5 s em `peak` e `control_peak` comparam o instante de maior intensidade de granizo ou maior módulo de vento adicional observado com o mesmo instante no controle. A corrente descendente aparece separadamente em `downdraft`. O campo `active_compilations` conta compilações desde 0,25 s antes do disparo até o fim da fase.
+
+### Cena completa, qualidade 1
+
+Medição preliminar no Godot 4.8 em depuração, Vulkan, RTX 3070 Laptop e 1920 × 1080, antes da troca dos efeitos sonoros por PCM. Foram três segundos de aquecimento seguidos de oito fases de 32 s. Cada valor da coluna de entrada representa um único disparo. As duas últimas colunas mostram as medianas das leituras de GPU disponíveis na janela do pico. A GPU pode devolver a leitura com alguns quadros de atraso.
+
+| Evento e câmera | Quadro p95 na fase | Entrada até desenho | GPU no controle | GPU com evento |
+| --- | ---: | ---: | ---: | ---: |
+| Granizo, externa | 9,35 ms | 3,21 ms | 3,41 ms | 5,05 ms |
+| Granizo, cabine | 6,66 ms | 4,00 ms | 3,81 ms | 5,28 ms |
+| Microexplosão, externa | 7,36 ms | 3,60 ms | 3,44 ms | 5,89 ms |
+| Microexplosão, cabine | 7,11 ms | 4,32 ms | 4,12 ms | 5,71 ms |
+
+O primeiro impacto do granizo levou 5,30 ms na vista externa e 5,25 ms na cabine até o desenho. A primeira marca no vidro levou 5,03 e 5,37 ms. Os contadores de compilação das duas fases com granizo ficaram zerados durante o evento. A intensidade do granizo atingiu o pico aos 12,19 s. Na microexplosão, o módulo do vento adicional atingiu o máximo aos 22,85 s e a corrente descendente aos 25,48 s. Entre 25,76 e 27,76 s houve duas compilações de desenho e especialização na vista externa e uma na cabine, com quadros abaixo de 18 ms nas duas fases.
+
+O maior p95 de passo físico e gravação entre as oito fases foi 0,813 ms. Três quadros excederam 50 ms. Dois ocorreram no controle de cabine sem granizo e o terceiro aos 0,37 s, antes do disparo. As fases de controle também tiveram compilações durante o trajeto. Uma passagem por cenário não basta para atribuir os picos isolados à meteorologia.
+
+### Passos físicos, busca e memória
+
+O [teste sem renderização](../game/tests/perf_hazards.gd) usa o terreno e os obstáculos reais. Cada fase dura 55 s de simulação, com 6.600 passos a 120 Hz e 220 intervalos entre estados completos. A tabela mostra as medianas dos p95 em cinco execuções no i7-11800H com Godot 4.8 em depuração. O tempo do passo inclui a gravação do comando e as capturas a 4 Hz.
+
+| Evento e câmera | Passo sem evento | Passo com evento | Passo com impacto de granizo | Busca na gravação com evento |
+| --- | ---: | ---: | ---: | ---: |
+| Granizo, externa | 0,188 ms | 0,209 ms | 0,334 ms | 4,872 ms |
+| Granizo, cabine | 0,167 ms | 0,198 ms | 0,308 ms | 4,317 ms |
+| Microexplosão, externa | 0,164 ms | 0,240 ms | — | 5,975 ms |
+| Microexplosão, cabine | 0,189 ms | 0,271 ms | — | 6,089 ms |
+
+O maior p95 de passo nas 40 fases foi 0,342 ms. O granizo produziu 101 impactos, até dois em um passo, 14 marcas à esquerda, sete à direita e cinco no vidro. O primeiro choque ocorreu aos 5,725 s e a primeira marca no vidro aos 9,925 s. A velocidade descendente máxima da célula foi de 4,32 m/s. As buscas incluíram pontos 29 passos após a última captura completa. Voltar ao voo um passo antes do disparo, avançar com os mesmos comandos e trocar a câmera entre execuções preservou os estados comparados byte a byte.
+
+Reiniciar a gravação na mesma pose após 55 s liberou 4,78 MiB de memória estática nos controles, 4,91 MiB no granizo e 4,89 MiB na microexplosão. Essa diferença mede os estados e marcadores adicionais, com o primeiro estado e o espaço dos comandos ainda alocados. Em uma execução separada de 182 s sem evento, o patamar da gravação passou de 11,47 para 12,03 MiB com os novos campos meteorológicos e permaneceu estável entre 120 e 180 s.
+
+```powershell
+& $godot --headless --path game --script res://tests/perf_hazards.gd -- --test
+```
+
 ## Inicialização, memória e gravação de voo
 
 Estes diagnósticos de 28/12/2026 usam apenas CPU. Para repeti-los, execute na mesma pasta e com a variável `$godot` da primeira seção. A opção `--test` impede gravações de preferências e progresso. Cada execução imprime uma linha JSON com os tempos e os contadores.
@@ -259,6 +301,31 @@ No lago, a física e a gravação chegaram a 0,213 ms no p95 após o toque da ca
 No uso regular, o p95 da atualização do áudio ficou entre 9 e 12 µs. A mediana dos maiores tempos acumulados em `sound.hit` por passo foi 0,987 ms na colisão e 0,475 ms no lago. Com volume zero, os mesmos eventos ocuparam 0,005 e 0,003 ms. A primeira apresentação na pista de grama gastou 3,019 ms ativando os setores de árvores próximos.
 
 Essas medições cobrem as chamadas no fluxo principal da CPU. O modo de teste não reproduz som no dispositivo físico, não mede o atraso de saída e exclui trabalho da GPU, partículas, relva e luzes que exigem uma janela gráfica. A duração de um quadro da versão Windows deve ser verificada separadamente.
+
+### Áudio do meteorito e do granizo
+
+O som do meteorito inicia duas pancadas e dois ruídos contínuos no mesmo quadro. O granizo aciona repetidamente os sons de choque. A hipótese era que abrir os fluxos de áudio comprimido nesses momentos aumentava o tempo de apresentação. O critério foi reduzir esse custo em cada ordem de execução, preservando a sequência de chamadas, o estado de voo e os três sons em repetição.
+
+O modo `--events` do [ensaio de transições](../game/tests/perf_transitions.gd) percorre as três missões na cabine, com dois passos físicos para cada apresentação. O campo `mix_us` soma as chamadas de atualização do som geral, da asa e da célula. O campo `event_mix_us` seleciona o quadro da perfuração, do primeiro impacto de gelo ou da primeira corrente descendente acima de 0,1 m/s em módulo.
+
+```powershell
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --quality=1 --events
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --quality=1 --events --silent
+```
+
+Uma bancada isolada comparou os oito recursos de [wing_sound.gd](../game/audio/wing_sound.gd). Testou os Ogg existentes e duas importações dos WAV originais mono a 48 kHz, com [compressão QOA ou PCM sem compressão](https://docs.godotengine.org/en/stable/classes/class_resourceimporterwav.html). Depois do aquecimento, o teste percorreu as seis ordens possíveis entre os três formatos. A tabela mostra as medianas das seis passagens em cada formato. O p95 considera o áudio em todos os quadros de 21 s de granizo.
+
+| Formato | Áudio na perfuração | Áudio no primeiro gelo | Áudio p95 no granizo | Recursos importados | Memória após carregar |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ogg Vorbis | 2,689 ms | 0,699 ms | 0,668 ms | 318 KiB | 432 KiB |
+| WAV com QOA | 0,199 ms | 0,077 ms | 0,071 ms | 441 KiB | 448 KiB |
+| WAV com PCM de 16 bits | 0,066 ms | 0,042 ms | 0,038 ms | 2.165 KiB | 2.172 KiB |
+
+A duração dos dois passos e da apresentação no choque do meteorito caiu de 3,273 para 0,641 ms com PCM. Trocar só os cinco efeitos breves por PCM manteve o áudio da perfuração em 1,495 ms. Os dois ruídos contínuos da asa também começam nesse quadro. A memória estática foi medida em 18 processos separados, seis por formato, depois de criar os reprodutores. Carregar os oito sons em PCM acrescentou 1,70 MiB em relação aos Ogg. Com os oito reprodutores iniciados, a diferença ficou em 1,68 MiB.
+
+O jogo adotou PCM de 16 bits nos oito WAV, usando as gravações originais preparadas para o projeto com [Sound da OpenAI](../game/art/NOTICE.txt). A importação usa `compress/mode=0`. Os arquivos `buffet`, `edge` e `hail` repetem o som do início ao fim com `edit/loop_mode=2`. Os outros cinco tocam uma vez. O ensaio confere formato, canais, frequência e repetição dos recursos importados.
+
+As assinaturas de voo e as contagens de sons coincidiram em todos os trios. O meteorito disparou uma passagem e dois sons de impacto. O granizo disparou 87 sons na estrutura e sete no vidro. A apresentação pode reunir impactos do mesmo quadro em um som. O teste mede o custo das chamadas na CPU, sem latência do dispositivo de áudio.
 
 ### Saltos longos na revisão de voo
 

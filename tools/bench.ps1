@@ -4,7 +4,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Game', 'Forest', 'Terrain', 'Cells', 'Trace', 'Meteor')]
+    [ValidateSet('Game', 'Forest', 'Terrain', 'Cells', 'Trace', 'Meteor', 'Hazards')]
     [string]$Mode = 'Game',
     [string]$Executable,
     [ValidatePattern('^[1-9][0-9]*x[1-9][0-9]*$')]
@@ -25,9 +25,13 @@ if ($NoGroundShade -and $Mode -ne 'Forest') { throw '-NoGroundShade requires -Mo
 if ($FarRoute -and $Mode -notin 'Forest', 'Terrain') { throw '-FarRoute requires -Mode Forest or Terrain.' }
 if (($NoEffects -or $NoDamageView) -and $Mode -ne 'Trace') { throw '-NoEffects and -NoDamageView require -Mode Trace.' }
 if ($Mode -eq 'Meteor' -and $Seconds -lt 7) { throw '-Mode Meteor requires at least 7 seconds per phase.' }
+if ($Mode -eq 'Hazards') {
+    if (!$PSBoundParameters.ContainsKey('Seconds')) { $Seconds = 32 }
+    if ($Seconds -lt 8) { throw '-Mode Hazards requires at least 8 seconds per phase.' }
+}
 $root = Split-Path -Parent $PSScriptRoot
 if ($Executable) {
-    if ($Mode -notin 'Game', 'Meteor') { throw 'The exported executable supports Game and Meteor modes only.' }
+    if ($Mode -notin 'Game', 'Meteor', 'Hazards') { throw 'The exported executable supports Game, Meteor and Hazards modes only.' }
     $binary = (Resolve-Path -LiteralPath $Executable).Path
 } else {
     $binary = (Resolve-Path -LiteralPath (Join-Path $root '.engine\Godot_v4.8-stable_win64.exe')).Path
@@ -45,6 +49,7 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
     $options = @('--test', '--benchmark', "--bench-warmup=$Warmup", "--bench-seconds=$Seconds",
         "--quality=$Quality", ('"--bench-output={0}"' -f $report))
     if ($Mode -eq 'Meteor') { $options += '--bench-meteor' }
+    if ($Mode -eq 'Hazards') { $options += '--bench-hazards' }
     if ($Mode -in 'Forest', 'Terrain') {
         $engineArgs += @('--script', 'res://tests/perf_forest.gd')
         if ($Mode -eq 'Terrain') { $options += '--without-trees' }
@@ -92,6 +97,14 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
             if (!$data.phases.$name.strike.valid) { throw "Missing or invalid meteor phase $name in $report" }
         }
     }
+    if ($Mode -eq 'Hazards') {
+        foreach ($name in 'hail', 'hail_cockpit', 'microburst', 'microburst_cockpit') {
+            $control = "${name}_control"
+            if (!$data.phases.$name.weather.valid -or !$data.phases.$control.weather.valid) {
+                throw "Missing or invalid hazard pair $name in $report"
+            }
+        }
+    }
     Write-Host "$($data.gpu) / $($data.renderer) / $($data.driver) / $($data.build)"
     foreach ($phase in $data.phases.PSObject.Properties) {
         $v = $phase.Value
@@ -122,6 +135,19 @@ for ($iteration = 1; $iteration -le $Repeat; $iteration++) {
                 EventToDraw = $v.strike.event_to_post_draw_ms
                 NextFrame = $v.strike.following_frame_ms
                 ImpactDrawCompilations = $v.strike.impact_deltas.draw
+            }
+        }
+        if ($Mode -eq 'Hazards') {
+            $row | Add-Member -NotePropertyMembers @{
+                OnsetToDraw = $v.weather.points.onset.to_draw_ms
+                FirstHitToDraw = $v.weather.points.first_hit.to_draw_ms
+                FirstGlassToDraw = $v.weather.points.first_glass.to_draw_ms
+                PeakP95 = $v.weather.peak.frame_ms.p95
+                ControlPeakP95 = $v.weather.control_peak.frame_ms.p95
+                HailHits = $v.weather.hail_hits
+                GlassMarks = $v.weather.glass_marks
+                WingMarks = $v.weather.wing_marks
+                ActiveDrawCompilations = $v.weather.active_compilations.draw
             }
         }
         $results += $row
