@@ -1,0 +1,24 @@
+Serra do Vento • Créditos de recursos
+
+O código e os recursos originais deste jogo são disponibilizados nos termos da
+GNU General Public License versão 3. Consulte LICENSE na raiz do repositório.
+https://github.com/tarikdsm/Simulador_emergencias
+
+A engine Godot é distribuída sob licença MIT. Os avisos da engine e de suas
+dependências estão em GODOT-LICENSE.txt e GODOT-COPYRIGHT.txt.
+
+Barlow e Barlow Condensed, Jeremy Tribby e autores do projeto Barlow.
+SIL Open Font License 1.1. Veja fonts/OFL.txt.
+https://github.com/jpt/barlow
+
+Recursos de Poly Haven distribuídos sob CC0 1.0.
+https://polyhaven.com/license
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/kloofendal_overcast_puresky
+https://polyhaven.com/a/grass_path_2
+https://polyhaven.com/a/rocky_terrain_02
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/asphalt_02
+
+Efeitos de motor, vento, chuva e colisão gerados com Sound da OpenAI, editados
+para o jogo. Sem música. As localidades e a pintura do avião são fictícias.
