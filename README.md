@@ -49,18 +49,26 @@ Ao soltar os gatilhos, a manete mantém a posição. O trem de pouso é fixo. Pa
 
 | Modo | O que experimentar |
 | --- | --- |
-| Voo livre | Sete pontos de partida, seis condições de céu e 15 eventos. Combine combustível, vento, altura, velocidade e falhas manuais, programadas ou aleatórias. |
-| Missões | Doze desafios. Faça um circuito, enfrente panes, chuva ou colisão com ave, pouse no lago, vença a serra com flaps travados ou interrompa a decolagem na grama. |
-| Cenários | Duas adaptações de ocorrências publicadas pela AAIB e pelo ATSB. Crie e salve outros quatro cenários, com até três eventos por voo. |
+| Voo livre | Sete pontos de partida, seis condições de céu e 18 eventos. Combine combustível, vento, altura, velocidade e falhas manuais, programadas ou aleatórias. |
+| Missões | Quinze desafios. Faça um circuito, enfrente panes, granizo, vento ou colisões, pouse no lago, vença a serra com flaps travados ou interrompa a decolagem na grama. |
+| Cenários | Três adaptações de ocorrências publicadas pela AAIB, pelo ATSB e pelo CENIPA. Crie e salve outros quatro cenários, com até três eventos por voo. |
 | Rever voo | Reveja os últimos dois minutos de comandos a 0,25×, 0,5×, 1× ou 2×. Retome um instante anterior como treino, sem alterar o recorde de missão. |
 
 A conclusão não abre um painel em pleno voo. Quando quiser, abra a pausa e consulte o relatório com a distância, o toque, os eventos e as avarias.
 
 ![Linha do tempo do voo com as falhas e o comando para retomar](docs/imagens/gravador.png)
 
+## Pedra no céu
+
+Na missão 13, um meteorito cruza a trajetória da asa esquerda. O som da chapa se rompendo dá lugar à vibração e ao assobio do ar na abertura. Observe a inclinação e corrija o desvio até a pista. Não há corte de câmera durante o voo.
+
+Para ver o instante do choque, escolha **Pausa → Rever voo → L3 ou I**. A câmera acompanha a asa, desacelera até 1/40 da velocidade e mostra a energia, a perda de sustentação e o fluxo de ar. Em **Cenários** ou **Voo livre**, selecione **Meteorito** como evento programado e pressione **Quadrado ou M** para experimentar outras massas e pontos de impacto.
+
+![Abertura passante com detritos e revestimento rasgado](docs/imagens/meteorito.png)
+
 ## O que está simulado
 
-O modelo de seis graus de liberdade avança a 120 Hz. Considera velocidade relativa ao ar, densidade, sustentação, arrasto, potência, massa de combustível, estol, rajadas, comandos e contato de cada roda. Uma estrutura deformável nas semiasas e no trem muda a resposta aos esforços. As demais peças usam dano por região. Oito conjuntos podem se desprender.
+O modelo de seis graus de liberdade avança a 120 Hz. Considera velocidade relativa ao ar, densidade, sustentação, arrasto, potência, massa de combustível, estol, rajadas, comandos e contato de cada roda. A estrutura deforma nas asas, no trem e na célula. Oito conjuntos podem se desprender. Há escoamento pela perfuração da asa, entrada de água por imersão e movimentos independentes de destroços.
 
 A região tem 32,768 km de lado, com pista principal de 1.200 m, duas pistas auxiliares, lagos, rios, campos, serra, 187 propriedades e mais de 110 mil árvores. A malha física e o relevo próximo usam as mesmas amostras de altitude. A região se repete nas bordas.
 
@@ -83,10 +91,11 @@ O teste completo pilota as missões com comandos virtuais e compara os estados a
 | --- | --- |
 | Pilotagem e interface | [Instrumentos e carta](docs/interface.md) · [Táxi desde o pátio](docs/taxi.md) · [Pousos de referência](docs/jogabilidade.md) |
 | Casos reais, editor, arquivos e retomada | [Cenários e caixa-preta](docs/cenarios.md) |
+| Meteorito e fenômenos locais | [Dinâmica da perfuração](docs/perfuracao.md) · [Abertura na malha](docs/asa-perfurada.md) · [Granizo e microexplosão](docs/fenomenos.md) |
 | Planejamento, arquitetura e decisões | [Plano](docs/plano.md) · [Engine](docs/engine.md) · [Orientações de desenvolvimento](AGENTS.md) |
 | Aerodinâmica e impactos | [Física](docs/fisica.md) · [Estrutura](docs/estrutura.md) · [API da simulação](game/sim/API.md) |
 | Pousos e avarias | [Aderência](docs/aderencia.md) · [Amerissagem](docs/amerissagem.md) · [Destroços](docs/destrocos.md) |
-| Construção da aeronave | [Modelo, cockpit e validação](docs/aeronave.md) |
+| Construção da aeronave | [Modelo e cabine](docs/aeronave.md) · [Deformação da célula](docs/deformacao.md) · [Efeitos no revestimento](docs/danos-visuais.md) |
 | Região e desempenho | [Terreno e aeródromo](docs/regiao.md) · [Fazendas](docs/fazendas.md) · [Clima e iluminação](docs/clima.md) · [Desempenho](docs/desempenho.md) |
 
 O código e os recursos originais estão sob [GNU GPL versão 3](LICENSE). O Godot, as fontes Barlow e os materiais de terceiros mantêm suas próprias licenças. Consulte os [créditos dos recursos](game/art/NOTICE.txt).

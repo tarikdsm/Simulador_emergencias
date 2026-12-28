@@ -28,6 +28,16 @@ pressione para cima para acionar o selecionado. O trem de pouso é fixo.
 Na pausa, selecione Rever voo para voltar até dois minutos e tentar outra
 manobra. Retomar o controle do passado transforma o voo em treino.
 
+Na missão 13, Pedra no céu, compense a inclinação depois do impacto e
+pare na pista 36. Selecione Rever voo e pressione L3 ou I para acompanhar
+o rasgo na asa em câmera lenta. No plano de voo livre ou no editor de
+cenários, selecione Meteorito como evento. Quadrado ou M abre os ajustes
+de massa e posição. A missão principal mantém a pedra de 5 kg.
+
+Nas missões 14 e 15, experimente a travessia de uma faixa de granizo e
+a mudança de vento de uma microexplosão. Em Cenários, Após o toque
+adapta uma ocorrência brasileira em pista de grama.
+
 Código-fonte e documentação
 https://github.com/tarikdsm/Simulador_emergencias
 

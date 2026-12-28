@@ -1,6 +1,6 @@
 # Jogabilidade e reprodução dos pousos
 
-As doze missões e os dois casos inspirados em ocorrências reais tiveram solução com a assistência padrão. O [ensaio da pista 36](../game/tests/gameplay_routes.gd) reproduziu nove missões e os dois casos em 165.419 passos. O [ensaio de água, terra e grama](../game/tests/diversions.gd) reproduziu mais 15.550 passos nas três últimas missões, totalizando 180.969. Ambas as bancadas rodaram com a região vazia de obstáculos e com as 110.711 árvores e as construções. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos. Os comandos abaixo servem exclusivamente para o simulador.
+As quinze missões e os três casos inspirados em ocorrências reais tiveram solução com a assistência padrão. O [ensaio da pista 36](../game/tests/gameplay_routes.gd) reproduz as nove primeiras missões e os dois primeiros casos. O [ensaio de água, terra e grama](../game/tests/diversions.gd) cobre as missões 10 a 12. Há testes específicos para o [meteorito](../game/tests/meteor_route.gd), os [fenômenos meteorológicos](../game/tests/hazard_routes.gd) e o [caso brasileiro](../game/tests/brazil.gd). As rotas podem ser comparadas com terreno vazio ou com as 110.711 árvores e as construções. Os casos adaptam relevo, aeronave e tempos. Os comandos abaixo servem exclusivamente para o simulador.
 
 ## Como repetir no jogo
 
@@ -15,8 +15,12 @@ O analógico esquerdo comanda inclinação e arfagem. R2 aumenta a potência e L
 - **10 · Entre duas margens.** Mantenha as asas niveladas na direção do lago. O ensaio reduziu a potência e puxou pouco mais de meio curso do manche nos últimos 7 m. A missão usa 500 pés/min como limite de descida no toque.
 - **11 · Flaps travados.** O avião cruza uma encosta antes da pista de terra. O piloto de teste conservou cerca de um terço da manete até cruzá-la, reduziu e fez o arredondamento a cerca de 9 m sobre a cabeceira.
 - **12 · Decolagem interrompida.** Acelere na pista de grama. A perda do motor ocorre ao passar de 44 nós de velocidade no solo. O ensaio usou L2 e X juntos um segundo depois, até parar na pista com a manete recolhida.
+- **13 · Pedra no céu.** Compense a queda da asa esquerda com o analógico levemente à direita. A referência reduz a potência e corrige o rumo durante a descida. No toque, o desvio foi de 45 cm do eixo e a descida de 392 pés/min. O [ensaio de perfuração](perfuracao.md) compara nove massas e doze tempos de reação.
+- **14 · Granizo na asa.** O dano se acumula enquanto o avião cruza a faixa. O piloto de referência começou a corrigir aos 12 s, recebeu 99 impactos e parou a 3,01 m do eixo. Aplicar a mesma correção aos 7 s resultou em excesso de comando e parada fora da pista.
+- **15 · Microexplosão.** A corrente descendente se espalha perto do solo. A referência manteve potência máxima após avançar a manete aos 25 s e começou a reduzi-la aos 39 s. Tocou a pista a 431 pés/min. Sem reação, houve contato com o terreno antes da cabeceira.
 - **Campo à vista.** Aos 9 s, a potência disponível cai para 5%. O teste alinhou com a pista, estendeu os flaps por etapas e reduziu a manete antes do arredondamento.
 - **O motor voltou.** A irregularidade começou aos 6 s, a alimentação cessou aos 14 s e voltou aos 36 s. O motor retomou com a hélice ainda girando. A pane seca veio aos 58 s. A aproximação aproveitou a altura conservada durante a recuperação.
+- **Após o toque.** Pouse na grama. Compare a parada direta com a tentativa de arremetida após o toque. A [análise das trajetórias](caso-brasileiro.md) mostra como uma decisão tardia consome a margem restante.
 
 ## Como comparar os pousos
 

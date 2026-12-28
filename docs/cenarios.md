@@ -50,6 +50,16 @@ O formato de exemplo permite reproduzir a perda parcial seguida de parada total.
 
 O voo livre também permite injetar uma pane pelo direcional para baixo ou pela tecla B. Uma pane programada nesse modo usa segundos **em voo**. Panes aleatórias podem ocorrer depois, conforme a semente da sessão. Reiniciar no menu da pausa reutiliza a semente. Voltar ao menu inicial e sair de novo gera outra.
 
+## Meteorito ajustável
+
+No editor, coloque **Meteorito** em uma das três linhas de evento. No plano de voo livre, selecione a mesma opção em **Pane programada**. Use **Quadrado** no controle ou **M** no teclado para abrir o ensaio. Ajuste a massa entre 0,2 e 8 kg, o ponto na direção da ponta ou da cabine e o deslocamento para a frente ou para trás. O desenho mostra o diâmetro da pedra em verde e a abertura estimada em âmbar na mesma escala.
+
+**Aplicar e voltar** confirma as escolhas do ensaio. No editor, escolha **Salvar e voar** para gravá-las com o cenário. **Voltar** sai do ensaio sem aplicar. A missão **Pedra no céu** sempre começa com 5 kg e mira o centro do vão.
+
+O ensaio cria uma simulação independente com o relevo e as condições iniciais escolhidas. Antecipa o evento para o instante zero, sem as outras falhas e sem movimentos do manche. O voo vale pelo que acontecer de fato. A pedra segue uma trajetória livre depois do lançamento e pode passar ao lado da asa. O jogo aceita uma passagem de meteorito por voo. Para repetir, reinicie ou assuma o controle em um instante anterior ao lançamento.
+
+No arquivo JSON, o objeto opcional `"meteor": {"mass": 3.0, "span_cm": 10, "chord_cm": -2}` seleciona 3 kg, 10 cm para a ponta e 2 cm para a frente do centro do vão. Os deslocamentos são inteiros, com limites de ±25 cm e ±5 cm. Arquivos anteriores sem esse objeto usam a referência de 5 kg. A geometria e os limites físicos estão em [Perfuração](perfuracao.md).
+
 ## Rever voo
 
 Abra **Pausa → Rever voo**. A curva clara mostra a altura sobre o solo. Os marcadores dourados indicam os eventos registrados. Para repetir uma decisão, posicione o cursor pouco antes da pane e escolha **Assumir daqui**. A tentativa passa a valer como treino. Se a aeronave já tiver sofrido um acidente, volte a um instante anterior.
@@ -62,9 +72,12 @@ Abra **Pausa → Rever voo**. A curva clara mostra a altura sobre o solo. Os mar
 | Percorrer o tempo | Analógico esquerdo | Arrastar a linha do tempo |
 | Velocidade de 0,25× a 2× | Direcional para baixo e para cima | Setas verticais ou roda |
 | Cabine ou externa | Triângulo | C |
+| Inspecionar o impacto do meteorito | L3 | I ou clique em Rever impacto |
 | Olhar ao redor e centralizar | Analógico direito e R3 | Arrastar com botão direito e V |
 | Assumir daqui | Quadrado | F5 |
 | Voltar à pausa sem alterar o voo | Círculo | Esc |
+
+Quando a gravação contém a colisão, **Rever impacto** retorna cerca de 0,62 s e acompanha a asa esquerda. Na menor velocidade, a inspeção desacelera de 0,25× até 0,025× na passagem e acelera de volta em seguida. O analógico direito permite olhar a parte inferior da asa. Triângulo ou C devolve a câmera externa normal. A energia é a do movimento relativo no choque. A perda de sustentação e a vazão de ar mudam durante o voo.
 
 O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Depois de uma queda, guarda até oito segundos adicionais para preservar o que a antecedeu. A memória é local e temporária. Iniciar outro voo substitui a gravação. O gravador não salva voz, vídeo ou dados do controle no disco.
 

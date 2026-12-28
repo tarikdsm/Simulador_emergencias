@@ -26,7 +26,7 @@ Construir um voo completo e repetível no Windows, em português, com o DualSens
 | Critério | Verificação | Ponto ainda em aberto |
 | --- | --- | --- |
 | Instalação independente | Clone limpo, importação, exportação Windows, SHA-256 e abertura de um voo com a cópia extraída | Outros sistemas operacionais |
-| Pilotagem | [12 missões, dois casos e suas variantes](jogabilidade.md) e [táxi com atraso no leme](taxi.md) | Conforto do controle físico em sessões longas |
+| Pilotagem | [15 missões, três casos e suas variantes](jogabilidade.md) e [táxi com atraso no leme](taxi.md) | Conforto do controle físico em sessões longas |
 | Acidentes | [Flexão e torção](estrutura.md), [água](amerissagem.md), [impactos e repouso](destrocos.md) | Calibração contra ensaios de esmagamento |
 | Continuidade | [Gravador e retomada](cenarios.md) com comandos a 120 Hz | Compatibilidade de gravações entre versões |
 | Imagem | [Clima, luz e chuva](clima.md), [assento do piloto](aeronave.md) e [região](regiao.md) | Ampliar as medições para outras placas |
