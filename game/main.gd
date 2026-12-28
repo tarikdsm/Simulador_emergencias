@@ -270,6 +270,7 @@ func _process(dt: float) -> void:
 	landscape.update_view(camera.position,cfg.quality)
 	scenery.update_view(camera.position,cfg.quality)
 	scenery.approach.observe(plane.global_transform * Trainer.EYE)
+	forest.reviewing = replaying
 	forest.update_view(camera.position,cfg.quality)
 	flock.sync(sortie,front)
 	var live := flying or (replaying and recorder.playing)

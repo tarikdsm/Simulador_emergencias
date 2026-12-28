@@ -184,6 +184,60 @@ Na mesma série, o p95 mediano foi 15 µs para ler a entrada de teclado em repou
 
 O painel externo com valores constantes levou 2 µs no p95 da atualização e dispensou novos desenhos. A emissão de comandos de desenho do painel principal ficou em 338 µs com a ajuda aberta e 263 µs com o mapa. Esses números excluem o desenho interno da carta, o custo gráfico e as partículas, que dependem do teste com vídeo. O [sistema de efeitos](../game/world/effects.gd) inicializa os emissores na preparação da cena com vídeo e atualiza a fumaça e o fogo quando ativos. Os custos de entrada e painel ficaram baixos nesta série. O teste gráfico com a cabine sob chuva é o próximo ponto de verificação dos efeitos.
 
+### Passos físicos e transições com som
+
+O [ensaio de transições](../game/tests/perf_transitions.gd) executa dois passos de 1/120 s antes de chamar a apresentação uma vez com intervalo de 1/60 s. Cronometra a física junto com o gravador, a chamada completa de cada passo com os eventos, a atualização do áudio e a ativação da vegetação. A opção `--silent` conserva os mesmos comandos com o volume do jogo em zero. Use o mesmo dispositivo de áudio simulado nos dois casos.
+
+~~~powershell
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --quality=1
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --quality=1 --silent
+~~~
+
+**Hipótese e critério.** O início de um som e a criação de grupos de árvores próximos podem concentrar trabalho nos primeiros passos de uma cena. A meta é manter o p95 do passo de física e gravação abaixo de 1 ms e obter o mesmo estado de voo com o áudio ligado e desligado. A sequência inclui partida no pátio à noite, corrida na grama, voo externo, cabine em tempestade, incêndio, colisão com poste e amerissagem assistida no lago.
+
+Os 35 pares de assinaturas coincidiram nas cinco execuções de cada configuração em 28/12/2026. A tabela mostra a mediana dos p95 com áudio ativo no i7-11800H, Godot 4.8 em depuração, qualidade 1. As duas últimas colunas incluem dois passos e a apresentação. A primeira chamada após o início de cada situação aparece separada pela mediana das cinco amostras.
+
+| Situação | Física e gravação | Passo com eventos | Dois passos e apresentação | Primeira chamada |
+| --- | ---: | ---: | ---: | ---: |
+| Pátio à noite | 0,163 ms | 0,165 ms | 0,598 ms | 2,224 ms |
+| Corrida na grama | 0,201 ms | 0,204 ms | 0,607 ms | 3,717 ms |
+| Voo externo | 0,083 ms | 0,086 ms | 0,451 ms | 2,085 ms |
+| Cabine em tempestade | 0,086 ms | 0,088 ms | 0,436 ms | 2,659 ms |
+| Incêndio | 0,087 ms | 0,089 ms | 0,455 ms | 1,395 ms |
+| Colisão com poste | 0,235 ms | 0,241 ms | 0,648 ms | 1,540 ms |
+| Lago | 0,189 ms | 0,191 ms | 0,512 ms | 2,810 ms |
+
+No lago, a física e a gravação chegaram a 0,213 ms no p95 após o toque da cabine. O estado de entrada na água foi restaurado ao fechar a revisão e o som do toque foi acionado uma vez. Ao buscar o último passo de cada intervalo de 250 ms, o p95 da busca com reposicionamento do avião foi 5,35 ms no lago e 7,00 ms no impacto.
+
+No uso regular, o p95 da atualização do áudio ficou entre 9 e 12 µs. A mediana dos maiores tempos acumulados em `sound.hit` por passo foi 0,987 ms na colisão e 0,475 ms no lago. Com volume zero, os mesmos eventos ocuparam 0,005 e 0,003 ms. A primeira apresentação na pista de grama gastou 3,019 ms ativando os setores de árvores próximos.
+
+Essas medições cobrem as chamadas no fluxo principal da CPU. O modo de teste não reproduz som no dispositivo físico, não mede o atraso de saída e exclui trabalho da GPU, partículas, relva e luzes que exigem uma janela gráfica. A duração de um quadro da versão Windows deve ser verificada separadamente.
+
+### Saltos longos na revisão de voo
+
+**Hipótese e critério.** Alternar a câmera entre duas regiões distantes descarta e recria centenas de grupos de árvores. Reaproveitar os setores visitados recentemente deve reduzir o p95 dos saltos sem mudar a seleção de árvores, o estado do voo ou os contatos. O armazenamento precisa ter limite e ser liberado ao sair da revisão, mesmo com a câmera parada.
+
+O modo `--large-seeks` do [ensaio de transições](../game/tests/perf_transitions.gd) grava dois minutos de voo a partir da encosta e visita 40 instantes, primeiro em ordem cronológica e depois alternando entre os mesmos dois trechos. O deslocamento mediano entre posições alternadas é de 3,13 km. Cada busca parte do estado salvo 29 passos antes do alvo. Repita os dois comandos com os mesmos valores de qualidade.
+
+~~~powershell
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --large-seeks --quality=2 --no-review-cache
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_transitions.gd -- --test --large-seeks --quality=2
+& $godot --headless --audio-driver Dummy --fixed-fps 120 --path game --script res://tests/perf_forest_cache.gd -- --test
+~~~
+
+O protótipo examinava separadamente quais setores poderiam voltar à cena. A versão integrada à [floresta](../game/world/forest.gd) usa a seleção de setores que já ocorre na mudança de câmera. Durante a revisão, deslocamentos de pelo menos 256 m entre atualizações da floresta permitem esconder e reaproveitar grupos. A configuração baixa ficou sem reserva, pois o protótipo não mostrou ganho consistente no ciclo completo. A média guarda até 164 grupos de detalhe e a alta até 308. Cada grupo corresponde a uma célula e um nível de detalhe, com até quatro espécies. Os mais antigos saem primeiro. Ao retornar ao voo, a limpeza retira até oito grupos por chamada, em até 39 atualizações.
+
+Os tempos abaixo mostram a mediana dos p95 de três pares por qualidade no percurso alternado. O ciclo começa na busca e termina na iteração seguinte do Godot. Inclui a apresentação e a liberação adiada de nós. A memória adicional é a diferença entre picos de memória interna amostrados durante os saltos. O ensaio sem vídeo não cobre a memória da GPU.
+
+| Qualidade | Floresta sem reserva | Floresta com reserva | Ciclo sem reserva | Ciclo com reserva | Memória adicional |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Média | 4,49 ms | 0,91 ms | 10,88 ms | 5,86 ms | 1,68 MiB |
+| Alta | 8,02 ms | 2,02 ms | 16,25 ms | 7,74 ms | 2,95 MiB |
+
+As assinaturas dos grupos visíveis coincidiram nos nove pares. Na sequência cronológica, a variação foi maior que o ganho em alguns casos. Na qualidade alta, por exemplo, o p95 mediano do ciclo em ordem passou de 5,96 para 7,89 ms. Essa medição inclui o custo de recuperar o estado da aeronave e o tempo de espera do processo. A melhoria observada se concentra nas idas e voltas entre regiões distantes.
+
+O [teste de integridade](../game/tests/perf_forest_cache.gd) compara, por 618 quadros, uma segunda floresta sem reaproveitamento com a mesma câmera e qualidade. Confere chaves, visibilidade, espécies, contagens de instâncias, limites das malhas, nós duplicados e liberação ao retomar o voo. Em cinco repetições adicionais com o método anterior da revisão `a5aa5c0` como referência, o p95 mediano da atualização normal a cada 22 m ficou em 0,74 e 0,57 ms, respectivamente. Em 191 trocas de qualidade por execução durante o voo, ficou em 4,80 e 4,74 ms. As diferenças entre essas séries estão sujeitas à variação de carga da CPU. Nenhum grupo foi reservado durante voo normal ou mudança de qualidade fora da revisão.
+
 ## Como o cenário evita trabalho desnecessário
 
 A [floresta](../game/world/forest.gd) registra cada tronco no índice físico e distribui a geometria em dois conjuntos de células. Uma [MultiMesh](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html) é descartada por inteiro quando o grupo sai do campo de visão. Células menores dão mais precisão ao descarte, com o custo de enviar mais comandos de desenho.

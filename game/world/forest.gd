@@ -11,6 +11,11 @@ const DISTANT_NORMALS := preload("res://art/forest/distant_normals.png")
 const CELL := 128.0
 const FAR_CELL := 768.0
 const UPDATE_DISTANCE := 22.0
+# Large review jumps can alternate between two disjoint regions. Retain
+# about one extra view at most, with no new cache entries in normal flight.
+const REVIEW_LAYERS := [0, 164, 308]
+const REVIEW_JUMP := 2.0 * CELL
+const RETIRE_PER_FRAME := 8
 const RANGES := [Vector3(78, 370, 4300), Vector3(145, 650, 6800), Vector3(215, 920, 9800)]
 const TRUNK_RATIO := [0.018, 0.013, 0.020, 0.019]
 const SPREAD := [1.20, 1.17, 1.45, 1.40]
@@ -43,10 +48,12 @@ class Tile:
 
 var tree_count := 0
 var ground_shade := true
+var reviewing := false
 var sun: DirectionalLight3D
 var _light_axis := Vector3.ZERO
 var _tiles: Dictionary[Vector2i, Tile] = {}
 var _live: Dictionary[Vector3i, Node3D] = {}
+var _recent: Dictionary[Vector3i, Node3D] = {}
 var _groups: Array[MultiMeshInstance3D] = []
 var _meshes: Array[ArrayMesh] = []
 var _materials: Array[ShaderMaterial] = []
@@ -165,6 +172,15 @@ func _group(mesh: Mesh, batch: Batch, shadows: bool) -> MultiMeshInstance3D:
 	return group
 
 
+func _trim_recent(limit: int) -> void:
+	# Dictionary iteration preserves insertion order. Evict oldest layers first.
+	var oldest := _recent.keys()
+	for i in oldest.size() - limit:
+		var key: Vector3i = oldest[i]
+		_recent[key].queue_free()
+		_recent.erase(key)
+
+
 func update_view(eye: Vector3, quality: int = 1) -> void:
 	if ground_shade and sun and _light_axis != sun.basis.z:
 		_light_axis = sun.basis.z
@@ -174,8 +190,15 @@ func update_view(eye: Vector3, quality: int = 1) -> void:
 		var offset := (to_light * (.56 / maxf(.24, _light_axis.y))).limit_length(1.0)
 		_shade.set_shader_parameter("offset", offset)
 		_shade.set_shader_parameter("strength", clampf(sun.light_energy / 1.5, .38, 1.0))
-	if quality == _quality and eye.distance_squared_to(_last_eye) < UPDATE_DISTANCE * UPDATE_DISTANCE:
+	var limit: int = REVIEW_LAYERS[quality] if reviewing else 0
+	# Spread cleanup over several frames when leaving review or reducing
+	# quality. This runs even while the camera is stationary.
+	if _recent.size() > limit:
+		_trim_recent(maxi(limit, _recent.size() - RETIRE_PER_FRAME))
+	var distance_moved_sq := eye.distance_squared_to(_last_eye)
+	if quality == _quality and distance_moved_sq < UPDATE_DISTANCE * UPDATE_DISTANCE:
 		return
+	var keep_previous := limit > 0 and quality == _quality and distance_moved_sq >= REVIEW_JUMP * REVIEW_JUMP
 	_last_eye = eye
 	var ranges: Vector3 = RANGES[quality]
 	if quality != _quality:
@@ -204,10 +227,19 @@ func update_view(eye: Vector3, quality: int = 1) -> void:
 				wanted[Vector3i(x, z, 0)] = tile
 	for key in _live.keys():
 		if not wanted.has(key):
-			_live[key].queue_free()
+			if keep_previous:
+				_recent[key] = _live[key]
+				_recent[key].visible = false
+			else:
+				_live[key].queue_free()
 			_live.erase(key)
 	for key in wanted:
 		if _live.has(key):
+			continue
+		if not _recent.is_empty() and _recent.has(key):
+			_live[key] = _recent[key]
+			_recent.erase(key)
+			_live[key].visible = true
 			continue
 		var layer := Node3D.new()
 		var tile := wanted[key]
@@ -215,3 +247,5 @@ func update_view(eye: Vector3, quality: int = 1) -> void:
 			layer.add_child(_group(_meshes[kind * 2 + key.z], tile.species[kind], key.z == 1))
 		add_child(layer)
 		_live[key] = layer
+	if keep_previous and _recent.size() > limit:
+		_trim_recent(limit)
