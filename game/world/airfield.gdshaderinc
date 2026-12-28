@@ -91,9 +91,12 @@ vec3 lanes(vec2 p, vec3 base, float aa, float gravel, float level){
 	road += 19.*smoothstep(793.,813.,p.x);
 	float dist = min(a,min(b,c));
 	dist = min(dist, road);
-	float blend = 1. - smoothstep(2.9-aa,4.2+aa,dist);
-	float edge = 1. - smoothstep(.22,.6+aa,abs(dist-1.4));
-	vec3 grit = vec3(.196,.105,.048)*(.65+.33*gravel);
-	grit *= 1.+.18*edge;
+	float margin = dist + (gravel - 1.) * 1.58;
+	float blend = 1. - smoothstep(2.65-aa,4.2+aa,margin);
+	float edge = 1. - smoothstep(.27,.66+aa,abs(dist-1.4));
+	float verges = smoothstep(1.65-aa,3.81+aa,margin);
+	float ridge = 1. - smoothstep(.16,1.03+aa,dist);
+	vec3 grit = vec3(.159,.092,.046)*(.5+.47*gravel);
+	grit *= 1. + .25*edge - .13*ridge - .33*verges;
 	return mix(base,grit,blend*level);
 }

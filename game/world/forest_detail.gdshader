@@ -25,23 +25,34 @@ void vertex() {
 	if (!active) {
 		VERTEX = vec3(0.);
 	} else {
+		vec2 spread = mix(vec2(1.), crown_shape(INSTANCE_CUSTOM), smoothstep(.046, .15, length(VERTEX.xz)));
+		VERTEX.xz *= spread;
+		NORMAL.xz /= spread;
 		float sway = sin(TIME * 1.53 + base.x * .093 + base.z * .047);
 		float gust = sin(TIME * 2.77 + INSTANCE_CUSTOM.w * TAU);
-		VERTEX.xz += vec2(.0046, .002) * (sway + .37 * gust) * VERTEX.y * VERTEX.y;
+		// A few centimetres of leaf motion become subpixel scintillation
+		// hundreds of metres away. Meet the static canopy at the crossfade.
+		float motion = 1. - smoothstep(.47, .86, d / limits.y);
+		VERTEX.xz += vec2(.0046, .002) * (sway + .37 * gust) * motion * VERTEX.y * VERTEX.y;
 	}
 	float variation = INSTANCE_CUSTOM.w - .5;
-	float ambient = mix(.30, 1., smoothstep(.0, .8, VERTEX.y));
+	float ambient = mix(.36, 1., smoothstep(.0, .8, VERTEX.y));
 	if (UV.x > .75) {
 		ambient = mix(.26, 1.22, smoothstep(0., .31, VERTEX.y));
 	}
-	tint = vec3(1. + .32 * variation, .98, 1. - .27 * variation) * INSTANCE_CUSTOM.y * COLOR.r * ambient;
-	smooth_normal = MODELVIEW_NORMAL_MATRIX * NORMAL;
+	tint = vec3(1. + .37 * variation, .98, 1. - .29 * variation) * INSTANCE_CUSTOM.y * COLOR.r * ambient;
+	// In a MultiMesh the normal matrix of the whole batch cannot describe
+	// every tree's aspect ratio. Match the projected normals explicitly.
+	float aspect_sq = dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz)
+			/ dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+	NORMAL.xz *= aspect_sq;
+	smooth_normal = mat3(MODELVIEW_MATRIX) * NORMAL;
 }
 
 void fragment() {
-	vec4 sample_color = texture(foliage, UV);
+	vec4 sample_color = texture(foliage, UV, .19);
 	ALPHA = sample_color.a * lod_mask(FRAGCOORD.xy, coverage);
-	ALPHA_SCISSOR_THRESHOLD = .32;
+	ALPHA_SCISSOR_THRESHOLD = .285;
 	ALBEDO = sample_color.rgb * tint;
 	// Cards share their crown's rounded normals on both sides.
 	NORMAL = normalize(smooth_normal);

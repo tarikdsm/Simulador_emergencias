@@ -19,7 +19,7 @@ ELEVATIONS = 6
 FRAME = 1.52
 PAD = 0.025
 NAMES = ("araucaria", "eucalyptus", "canela", "angico")
-FOLIAGE = ((58, 92, 54), (91, 122, 83), (80, 118, 51), (108, 135, 55))
+FOLIAGE = ((66, 88, 54), (99, 116, 78), (88, 112, 59), (108, 125, 63))
 BARK = ((94, 78, 59), (155, 143, 120), (106, 89, 72), (122, 108, 81))
 UP = np.array([0., 1., 0.])
 
@@ -74,15 +74,15 @@ def branch(species, variant):
             x2 = np.clip(px + cos(angle) * length, 58, 454)
             y2 = np.clip(py + sin(angle) * length, 68, 440)
             cv2.line(image, (int(px), int(py)), (int(x2), int(y2)), color(BARK[species], .85), 2)
-            for k in range(22 if species == 0 else 12):
+            for k in range((29, 19, 18, 22)[species]):
                 f = rng.uniform(.08, 1.1)
                 start = px + (x2 - px) * f, py + (y2 - py) * f
                 a = angle + (-1 if k % 2 else 1) * rng.uniform(.25, 1.48)
                 if species == 1:
                     a = pi / 2 + rng.uniform(-1.08, 1.08)
-                size = rng.uniform(.58, 1) * (39, 61, 50, 41)[species]
-                width = size * (.09, .108, .29, .25)[species]
-                rgb = color(palette, rng.uniform(.67, 1.43) * (.79 + .34 * f))
+                size = rng.uniform(.48, 1) * (35, 54, 42, 32)[species]
+                width = size * (.087, .10, .275, .237)[species]
+                rgb = color(palette, rng.uniform(.61, 1.45) * (.77 + .37 * f))
                 leaf(image, start, a, size, width, rgb)
     return image
 
@@ -91,16 +91,17 @@ def crown(species):
     """Composite crown lobes for the intermediate silhouette, no source photos."""
     rng = Random(193 + species * 599)
     tile = np.zeros((TILE, TILE, 4), np.uint8)
-    for j in range(36):
-        a = j * 2.399
-        r = sqrt(rng.random()) * 165
-        center = (255 + cos(a) * r, 246 + sin(a) * r)
-        value = rng.uniform(.74, 1.12) * (1.29 - .53 * center[1] / TILE)
-        for k in range(140):
+    for j in range(34):
+        a = j * 2.399 + rng.uniform(-.25, .25)
+        r = sqrt(rng.random()) * (155 + 29 * sin(3 * a + species))
+        center = (255 + cos(a) * r, 253 + sin(a) * r)
+        size = min(rng.uniform(57, 101), 234 - r)
+        value = rng.uniform(.69, 1.2) * (1.29 - .52 * center[1] / TILE)
+        for k in range(156):
             b = rng.random() * tau
-            rr = rng.uniform(0, 77)
+            rr = rng.uniform(0, size)
             xy = (center[0] + rr * cos(b), center[1] + rr * sin(b))
-            brightness = value * rng.uniform(.74, 1.34)
+            brightness = value * rng.uniform(.66, 1.36) * (1. - .18 * sin(b))
             leaf(tile, xy, b, rng.uniform(10, 25), rng.uniform(3, 9), color(FOLIAGE[species], brightness))
     return tile
 
@@ -126,6 +127,47 @@ def atlas():
             y, x = species * TILE, i * TILE
             textures[y:y + TILE, x:x + TILE] = image
     return textures
+
+
+def undergrowth():
+    """Periodic slopes and occlusion for a 246 m patch of mixed understorey."""
+    rng = np.random.default_rng(4725)
+    side = 1024
+    # Painted into a periodic relief rather than extra stems. Large, loose
+    # groups alternate with the smaller lobes of bushes around their edges.
+    height = np.zeros((side, side), dtype=np.float32)
+    for count, radius, elevation in ((1800, 23, 14), (3700, 11, 6)):
+        for _ in range(count):
+            group = rng.uniform(0, side, 2)
+            span = rng.uniform(.55, 1.42) * radius
+            peak = rng.uniform(.57, 1.34) * elevation
+            for k in range(5):
+                center = group + rng.normal(0, span * .44, 2)
+                radii = span * rng.uniform(.33, .72, 2)
+                altitude = peak * rng.uniform(.68, 1.)
+                x, y = (np.arange(np.floor(c - r), np.ceil(c + r) + 1, dtype=int)
+                        for c, r in zip(center, radii))
+                d2 = ((x - center[0]) / radii[0]) ** 2 + ((y[:, None] - center[1]) / radii[1]) ** 2
+                dome = altitude * np.sqrt(np.clip(1. - d2, 0, 1))
+                indices = np.ix_(y % side, x % side)
+                height[indices] = np.maximum(height[indices], dome)
+
+    def blur(data, sigma):
+        ext = int(4 * sigma)
+        wrapped = np.pad(data, ext, mode="wrap")
+        return cv2.GaussianBlur(wrapped, (0, 0), sigma)[ext:-ext, ext:-ext]
+
+    # Rough silhouettes, no directional light baked into the colour.
+    noise = rng.standard_normal(height.shape, dtype=np.float32)
+    height = blur(height, 1.25) + .49 * noise + 2.7 * blur(noise, 1.1)
+    surface = blur(height, .82)
+    dx = np.roll(surface, 1, 1) - np.roll(surface, -1, 1)
+    dz = np.roll(surface, 1, 0) - np.roll(surface, -1, 0)
+    magnitude = np.sqrt(1. + dx * dx + dz * dz)
+    shade = .50 + .041 * (height - blur(height, 7)) + .018 * (height - 5.)
+    values = np.stack((dx / magnitude * .5 + .5, dz / magnitude * .5 + .5, shade), axis=2)
+    rgb = np.clip(values * 255 + .5, 0, 255).astype(np.uint8)
+    cv2.imwrite(str(OUT / "undergrowth.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
 
 
 class Mesh:
@@ -163,11 +205,12 @@ class Mesh:
         count = len(self.vertices)
         for du, dv in [(-1, 1), (1, 1), (1, -1), (-1, -1)]:
             offset = u * du + v * dv
-            n = unit(offset) * .77 + UP * .97
+            n = unit(offset) * .83 + UP * .88 + unit(center * [1, 0, 1]) * .31
             self.vertex(center + offset, n, tile, ((du + 1) * .5, (1 - dv) * .5),
-                        value * (.86 + .09 * dv))
+                        value * (.84 + .12 * dv))
         if bent:
-            self.vertex(center + UP * np.linalg.norm(u) * .32, UP, tile, (.5, .5), value)
+            facing = UP + unit(center * [1, 0, 1]) * .30
+            self.vertex(center + UP * np.linalg.norm(u) * .32, facing, tile, (.5, .5), value)
             for j in range(4):
                 self.faces.append((count + j, count + (j + 1) % 4, count + 4))
         else:
@@ -204,35 +247,45 @@ def tree(species):
                   radius * .71, .003, 4, .69)
 
     count = (23, 19, 22, 20)[species]
+    clusters = Random(746 + species * 465)
     for i in range(count):
         angle = i * 2.39996 + rng.uniform(-.28, .28)
         f = i / (count - 1)
         out, side = radial(angle), radial(angle + pi / 2)
         if species == 0:  # umbrella-like, upswept whorls
-            y = .53 + f * .31
-            spread = (.265 * (1 - f ** 2.15) + .03) * rng.uniform(.82, 1.15)
-            tip = .765 + f * .164 + rng.uniform(-.035, .03)
-            cluster = rng.uniform(.088, .129)
+            tier = (i // 7) / 3
+            y = .48 + tier * .34
+            spread = (.286 * (1 - tier ** 1.52) + .02) * rng.uniform(.73, 1.20)
+            tip = .696 + tier * .244 + rng.uniform(-.03, .032)
+            cluster = rng.uniform(.081, .135)
             arch = -.055
         elif species == 1:  # slender trunk, irregular dangling sprays
             y = .30 + f * .48
-            spread = (.128 * (1 - f ** 3) + .02) * rng.uniform(.62, 1.26)
-            tip = .43 + f * .46 + rng.uniform(-.08, .055)
-            cluster = rng.uniform(.09, .128)
+            spread = (.144 * (1 - f ** 3) + .018) * rng.uniform(.49, 1.38)
+            tip = .48 + f * .4 + rng.uniform(-.08, .055)
+            cluster = rng.uniform(.072, .145)
             arch = .015
-        else:
-            y = .18 + f * .55
-            spread = (.28 if species == 2 else .32) * sqrt(max(.01, 1 - ((f - .42) * 1.65) ** 2))
-            spread *= rng.uniform(.7, 1.09)
-            tip = .39 + f * .48 + rng.uniform(-.058, .057)
-            cluster = rng.uniform(.128, .169)
-            arch = -.018
+        elif species == 2:  # taller, with staggered secondary leaders
+            y = .19 + f * .49
+            spread = .272 * sqrt(max(.018, 1 - ((f - .38) * 1.64) ** 2))
+            spread *= rng.uniform(.61, 1.12) * (.91 + .17 * cos(3 * angle))
+            tip = .335 + f * .561 + rng.uniform(-.076, .072)
+            cluster = rng.uniform(.112, .184)
+            arch = -.026
+        else:  # spreading, lower crown with gaps between the forks
+            y = .145 + f * .43
+            spread = .317 * (1 - .81 * f ** 3) * rng.uniform(.76, 1.12)
+            spread *= .93 + .14 * sin(4 * angle + .41)
+            tip = .448 + f * .39 + rng.uniform(-.095, .077) + .051 * cos(2 * angle)
+            cluster = rng.uniform(.125, .180)
+            arch = .047
         # Broader lateral growth closes gaps between adjacent tree crowns.
         # Keep the same stem, root flare and random sequence in both LODs.
         spread *= (1.17, 1.22, 1.30, 1.30)[species]
         cluster *= (1.12, 1.17, 1.25, 1.25)[species]
         start = trunk(y)
         end = trunk(tip) + out * spread
+        end += radial(2.04 * species) * (.082 * f * f)
         elbow = start * .52 + end * .48 + side * rng.uniform(-.036, .036) + UP * arch
         thick = radius * (.4 if species == 0 else .56) * (1 - f * .59)
         # Round each elbow and offset the lateral branches into a shallow arc.
@@ -244,14 +297,17 @@ def tree(species):
         near.limb(knee, wrist, thick * .74, thick * .59, 5, .71)
         near.limb(wrist, end, thick * .59, .0017, 4, .69)
         mid.limb(start, end, thick, .002, 3, .70)
-        value = min(1, .75 + .30 * f + rng.uniform(-.075, .085))
-        flat = (.43, 1.13, .82, .87)[species]
-        mid.spray(end, (out + UP * sin(angle * 8) * .35) * cluster,
-                  (side + UP * cos(angle * 3) * .26) * cluster, 2, value)
+        value = min(1., .72 + .34 * f + rng.uniform(-.075, .085)) * clusters.uniform(.83, 1.17)
+        flat = (.52, 1.33, .98, .74)[species] * clusters.uniform(.86, 1.12)
+        slope = sin(angle * 8) * .46 + (.2 if species == 0 else -.12)
+        mid.spray(end, (out + UP * slope) * cluster,
+                  (side + UP * cos(angle * 3) * .41) * cluster, 2, value)
         # Keep the upper spray curved, but avoid subdividing the two side
         # sprays which overlap each other and project into the same canopy.
-        mid.spray(end, side * cluster, UP * (flat * cluster) + out * cluster * .38, 2, value, False)
-        mid.spray(end, out * cluster, UP * (flat * cluster) - side * cluster * .48, 2, value, False)
+        mid.spray(end - out * .19 * cluster, side * cluster,
+                  UP * (flat * cluster) + out * cluster * .47, 2, value, False)
+        mid.spray(end + side * .23 * cluster, out * cluster,
+                  UP * (flat * cluster) - side * cluster * .54, 2, value, False)
         for k in range(5):
             a = angle + k * 1.2566
             vec = radial(a)
@@ -259,12 +315,19 @@ def tree(species):
             near.limb(wrist * .37 + end * .63, fork, thick * .44, .00065, 3, .69)
             width = cluster * rng.uniform(.44, .67)
             n = radial(a + pi / 2)
-            near.spray(fork, n * width, vec * width + UP * (.26 * flat * cluster), k % 2, value)
-            near.spray(fork, vec * width, UP * (flat * width) + n * (.27 * cluster),
+            near.spray(fork, n * width, vec * width + UP * (.34 * flat * cluster), k % 2, value)
+            near.spray(fork, vec * width, UP * (flat * width) + n * (.32 * cluster),
                        (k + 1) % 2, value)
             if k == 0:
                 near.spray(fork, n * width, UP * (flat * width) - vec * (.34 * cluster),
                            k % 2, value)
+    # The feet and main forks stay at the same heights in both meshes.
+    # Compress only the upper sprays so a high shoot fits the surveyed tree.
+    for level in (near, mid):
+        scale = min(1., .30 / (max(point[1] for point in level.vertices) - .72))
+        for point in level.vertices:
+            if point[1] > .72:
+                point[1] = .72 + scale * (point[1] - .72)
     return near, mid
 
 
@@ -281,7 +344,7 @@ def bake(mesh, textures, pitch, yaw):
     # Match the vertex shading of forest_detail.gdshader before direct light.
     bark = np.asarray(mesh.uv)[:, 0] > .75
     t = np.clip(vertices[:, 1] / np.where(bark, .31, .80), 0, 1)
-    ambient = np.where(bark, .26, .30) + np.where(bark, .96, .70) * t * t * (3. - 2. * t)
+    ambient = np.where(bark, .26, .36) + np.where(bark, .96, .64) * t * t * (3. - 2. * t)
     shade = np.array(mesh.tints) * ambient
     depth = np.full((size, size), -np.inf)
     image = np.zeros((size, size, 7), np.float32)
@@ -337,6 +400,7 @@ def bake(mesh, textures, pitch, yaw):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     cv2.setNumThreads(2)
+    undergrowth()
     textures = atlas()
     shape = (VIEW * ELEVATIONS * 2, VIEW * AZIMUTHS * 2)
     distant = np.zeros((*shape, 4), np.uint8)

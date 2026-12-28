@@ -12,51 +12,57 @@ uniform vec4 canopy = vec4(.55, .36, .65, 1.07);
 // RGB tint range and brightness at long range.
 uniform vec4 far_color = vec4(.32, .0, -.27, 1.);
 
-const vec2 TILE = vec2(1. / 16., 1. / 12.);
 varying vec2 view_uv;
 varying flat vec2 neighbour;
 varying flat vec2 blend;
 varying flat vec2 axis;
+varying flat vec2 normal_weight;
 varying flat vec2 coverage;
 varying flat vec3 tint;
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float d = distance(base, CAMERA_POSITION_WORLD) / INSTANCE_CUSTOM.z;
-	float width = length(MODEL_MATRIX[0].xyz);
+	float size = length(MODEL_MATRIX[0].xyz);
 	float height = length(MODEL_MATRIX[1].xyz);
 	vec3 center = base + vec3(0., .5 * height, 0.);
 	NORMAL = vec3(0., 1., 0.);
 	if (d < begin_distance * FADE_IN || d >= end_distance) {
 		VERTEX = center;
 	} else {
+		// Look up the same crown in its unscaled coordinates. Send the
+		// resulting billboard back through the two unequal radii.
+		axis = MODEL_MATRIX[0].xz / size;
+		mat2 spin = mat2(axis, vec2(-axis.y, axis.x));
+		vec2 width = size * crown_shape(INSTANCE_CUSTOM);
+		normal_weight = height / width;
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - center);
-		vec3 right = normalize(vec3(eye.z + .000001, 0., -eye.x));
-		vec3 up = cross(eye, right);
-		// A scaled tree has a different apparent pitch from the normalized
-		// geometry in the atlas. Project both of its axes onto the card.
-		vec2 elevation = vec2(height * length(eye.xz), width * eye.y);
-		VERTEX = center + 1.52 * ((UV.x - .5) * right * width + (.5 - UV.y) * up * length(elevation));
-		axis = MODEL_MATRIX[0].xz / width;
-		float yaw = atan(dot(eye.xz, axis), dot(eye.xz, vec2(-axis.y, axis.x)) + .000001);
-		float col = fract(yaw / TAU) * 8.;
-		float row = clamp(1. + atan(elevation.y, elevation.x) * (8. / PI), 0., 5.);
-		float kind = INSTANCE_CUSTOM.x;
-		vec2 tile = vec2(mod(kind, 2.) * 8. + floor(col), floor(kind * .5) * 6. + floor(row));
+		vec3 ray = eye;
+		ray.xz = (eye.xz * spin) * normal_weight;
+		ray = normalize(ray);
+		vec3 right = normalize(vec3(ray.z + .000001, 0., -ray.x));
+		vec3 up = cross(ray, right);
+		vec3 card = (UV.x - .5) * right + (.5 - UV.y) * up;
+		card.xz = spin * (card.xz * width);
+		card.y *= height;
+		VERTEX = center + FRAME * (card - eye * dot(eye, card));
+		vec2 angle = tree_angle(ray);
+		vec2 tile = tree_page(INSTANCE_CUSTOM.x, floor(angle));
 		view_uv = (tile + UV) * TILE;
-		neighbour = vec2(col >= 7. ? -7. : 1., row >= 5. ? 0. : 1.) * TILE;
-		blend = smoothstep(vec2(.08), vec2(.92), fract(vec2(col, row)));
+		neighbour = vec2(angle.x >= 7. ? -7. : 1., angle.y >= 5. ? 0. : 1.) * TILE;
+		blend = smoothstep(vec2(.08), vec2(.92), fract(angle));
 		coverage = vec2(smoothstep(.90, 1., d / end_distance), lod_blend(d / begin_distance));
 		float variation = INSTANCE_CUSTOM.w - .5;
-		vec3 hue = vec3(.32, .0, -.27);
+		vec3 hue = vec3(.37, .0, -.29);
 		float gain = INSTANCE_CUSTOM.y;
 		// Keep the same hues as the detailed mesh through the LOD crossfade.
 		// Tiny canopies need less direct light after their normals average out.
-		if (far_color.w < 1.) {
-			float distance_mix = smoothstep(begin_distance, 1750., d);
-			hue = mix(hue, far_color.rgb, distance_mix);
-			gain *= mix(1., far_color.w, distance_mix);
-		}
+		float distance_mix = smoothstep(begin_distance, 1750., d);
+		hue = mix(hue, far_color.rgb, distance_mix);
+		// On dark rock a bright subpixel crown reads as a floating fleck.
+		// Compress its highlights only beyond the branch transition.
+		float upland = smoothstep(208., 530., base.y);
+		gain *= mix(1., far_color.w * (1. - .33 * upland), distance_mix);
 		tint = (vec3(1., .98, 1.) + hue * variation) * gain;
 	}
 }
@@ -87,7 +93,7 @@ void fragment() {
 			+ textureGrad(normals, p + y, dx, dy).rgb * weights.z
 			+ textureGrad(normals, p + x + y, dx, dy).rgb * weights.w;
 	n = 2. * n - 1.;
-	n.xz = mat2(axis, vec2(-axis.y, axis.x)) * n.xz;
+	n.xz = mat2(axis, vec2(-axis.y, axis.x)) * (n.xz * normal_weight);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	// Keep the lower canopy in shade when many leaf normals share a mip texel.
 	ALBEDO = albedo * tint * mix(canopy.z, canopy.w, smoothstep(.35, .69, 1. - UV.y));

@@ -160,6 +160,12 @@ def generate():
     # Farmland consists of distorted parcels with different planting directions.
     sx = x * 0.912 - z * 0.41 + 65 * field(1100) + 21 * field(420)
     sz = x * 0.41 + z * 0.912 + 57 * field(1300) + 15 * field(470)
+    # Record the survey's two slow displacements in metres for headlands
+    # and planting lines. Sample the existing field, consuming no random draws.
+    ux, uz = x[:, ::4], z[::4]
+    warp = np.stack((sx[::4, ::4] - (ux * .912 - uz * .41),
+                     sz[::4, ::4] - (ux * .41 + uz * .912)), axis=2)
+    warp.astype("<f2").tofile(OUT / "parcels.bin")
     u, v = sx / 411, sz / 281
     palette = np.array([[132, 145, 70], [142, 147, 81], [166, 156, 91], [173, 142, 83],
                         [144, 151, 78], [131, 129, 58], [121, 141, 74], [90, 119, 49],

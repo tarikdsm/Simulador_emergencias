@@ -8,12 +8,12 @@ const F := Kit.Finish
 const R := Kit.Reach
 const S := Kit.Shape
 const FORM := Plot.Form
-const WALLS := [Color("ece1bd"),Color("e5d2aa"),Color("e8e4d2"),Color("c9cbb3"),
-		Color("dca665"),Color("e8c484"),Color("b5cccb"),Color("e9dcbf"),Color("e9e7d9")]
+const WALLS := [Color("d8c9a8"),Color("995639"),Color("dcd3be"),Color("879e8b"),
+		Color("be8c49"),Color("b57b61"),Color("76979a"),Color("9e8969"),Color("e3dfce")]
 const PAINT := [Color("29585d"),Color("336265"),Color("593024"),Color("255174"),Color("4e6845"),
 		Color("813f32"),Color("466d8b"),Color("3b5949")]
-const ROOFS := [Color("ac5733"),Color("9c5031"),Color("a45b39"),Color("a9522a"),
-		Color("9a4324"),Color("9e5c3e"),Color("855039")]
+const ROOFS := [Color("ad5530"),Color("713926"),Color("9f6846"),Color("875541"),
+		Color("8f3d22"),Color("777970"),Color("525554")]
 const TIMBER := Color("5b3c28")
 const CREAM := Color("e7dcbc")
 const GLASS := Color("223638")
@@ -28,6 +28,8 @@ var site: Plot
 var wall: Color
 var trim: Color
 var roof: Color
+var wall_finish := F.LIME
+var roof_finish := F.CLAY
 var high: float
 var rise: float
 var has_hip: bool
@@ -40,9 +42,23 @@ func build(kit: Kit, plot: Plot) -> void:
 	k=kit
 	site=plot
 	var rng := site.rng
-	wall=WALLS[rng.randi_range(0,WALLS.size()-1)]
+	# O sorteio conserva os três intervalos originais. Outras escolhas
+	# deste mesmo gerador definem as dimensões e os obstáculos do lote.
+	var wall_index := rng.randi_range(0,WALLS.size()-1)
+	wall=WALLS[wall_index]
 	trim=PAINT[rng.randi_range(0,PAINT.size()-1)]
-	roof=ROOFS[rng.randi_range(0,ROOFS.size()-1)]
+	var roof_index := rng.randi_range(0,ROOFS.size()-1)
+	roof=ROOFS[roof_index]
+	wall_finish = F.BRICK if wall_index == 1 else F.LIME
+	roof_finish = F.ZINC if roof_index == 5 and site.form in [FORM.SIMPLE,FORM.PORCH] else F.CLAY
+	# Nas encostas há reboco queimado de sol. Junto às baixadas a telha
+	# envelhece em tons escuros. O acabamento acompanha também o puxado.
+	var upland := smoothstep(6.,139.,site.centre.y)
+	var patina := .5 + .5 * sin(site.order * 5.237 + site.size * 9.41)
+	wall = wall.lerp(Color("c8ad83"), .21 * upland * patina).darkened(.13 * patina)
+	roof = roof.lerp(Color("584f3e"), (.13 + .27 * (1. - upland)) * patina)
+	if wall_index in [1,3,6,7] and site.order % 3 != 0:
+		trim = Color("d2c7a9")
 	high=rng.randf_range(2.99,3.46)
 	rise=rng.randf_range(.32,.445)*(site.depth*.5+.56)
 	if site.guarded:
@@ -106,7 +122,7 @@ func build(kit: Kit, plot: Plot) -> void:
 
 func _base(w: float,d: float,h: float,bottom: float) -> void:
 	k.part(Vector3(0,bottom*.5,0),Vector3(w+.19,-bottom+.04,d+.19),STONE,F.STONE,R.SITE)
-	k.part(Vector3(0,h*.5,0),Vector3(w,h,d),wall,F.LIME,R.SITE)
+	k.part(Vector3(0,h*.5,0),Vector3(w,h,d),wall,wall_finish,R.SITE)
 	k.part(Vector3(0,.014,0),Vector3(w+.27,.133,d+.27),Color("ad9d84"),F.PATIO)
 	k.part(Vector3(0,h-.095,0),Vector3(w+.13,.21,d+.13),wall.darkened(.24),F.LIME)
 	k.part(Vector3(0,h-.182,0),Vector3(w+.18,.086,d+.18),CREAM,F.LIME,R.CLOSE)
@@ -116,15 +132,15 @@ func _top(w: float,d: float,h: float,pitch: float,hip: bool) -> void:
 	var x := w*.5+.59
 	var z := d*.5+.61
 	if hip:
-		k.part(Vector3(0,h,0),Vector3(x*2.,pitch,z*2.),roof,F.CLAY,R.SITE,Vector3.ZERO,S.HIP)
+		k.part(Vector3(0,h,0),Vector3(x*2.,pitch,z*2.),roof,roof_finish,R.SITE,Vector3.ZERO,S.HIP)
 		for sx in [-1.,1.]:
 			for sz in [-1.,1.]:
 				k.beam(Vector3(x*.392*sx,h+pitch,0.),Vector3(x*sx,h,z*sz),.154,.14,roof.darkened(.17),F.MATT)
 	else:
-		k.part(Vector3(0.,h,0.),Vector3(w-.033,pitch-.010,z*2.),wall,F.LIME,R.SITE,Vector3.ZERO,S.END)
+		k.part(Vector3(0.,h,0.),Vector3(w-.033,pitch-.010,z*2.),wall,wall_finish,R.SITE,Vector3.ZERO,S.END)
 		for side in [-1.,1.]:
 			k.part(Vector3(0,h+pitch*.5,z*.5*side),Vector3(x*2.,.145,sqrt(z*z+pitch*pitch)+.084),
-					roof,F.CLAY,R.SITE,Vector3(side*atan2(pitch,z),0.,0.))
+					roof,roof_finish,R.SITE,Vector3(side*atan2(pitch,z),0.,0.))
 			for end in [-1.,1.]:
 				k.beam(Vector3(x*end,h,z*side),Vector3(x*end,h+pitch,0.),.12,.164,roof.darkened(.26),F.MATT)
 	k.part(Vector3(0,h-.06,0),Vector3(x*2.,.186,z*2.),TIMBER,F.WOOD,R.SITE)
@@ -197,7 +213,7 @@ func _veranda(x: float,z: float,d: float) -> void:
 	var over := d+.46
 	var eave := 2.49
 	k.part(Vector3(0,2.735,z+over*.5),Vector3(x*2.+.72,.124,sqrt(over*over+.49*.49)),
-		roof,F.CLAY,R.SITE,Vector3(atan(.49/over),0.,0.))
+		roof,roof_finish,R.SITE,Vector3(atan(.49/over),0.,0.))
 	k.part(Vector3(0,eave,z+over),Vector3(x*2.+.82,.19,.15),roof.darkened(.22),F.WOOD)
 	k.part(Vector3(0,2.365,z+d-.16),Vector3(x*2.,.22,.193),TIMBER,F.WOOD)
 	for side in [-1.,1.]:

@@ -128,6 +128,7 @@ func _load_meshes() -> void:
 	_distant.set_shader_parameter("atlas", DISTANT)
 	_distant.set_shader_parameter("normals", DISTANT_NORMALS)
 	_shade.shader = SHADE_SHADER
+	_shade.set_shader_parameter("atlas", DISTANT)
 	# Ground contact belongs below the atmospheric layer (priority -96).
 	_shade.render_priority = -110
 	for lod in 2:
@@ -212,8 +213,8 @@ func update_view(eye: Vector3, quality: int = 1) -> void:
 		# A wider mip footprint suppresses bright subpixel leaves. A slightly
 		# lower cut keeps narrow branches visible at the same projected size.
 		var low := quality == 0
-		_distant.set_shader_parameter("canopy", Vector4(.55, .36, .65, 1.07) if low else Vector4(.91, .31, .61, 1.))
-		_distant.set_shader_parameter("far_color", Vector4(.32, 0., -.27, 1.) if low else Vector4(.49, .06, -.43, .72))
+		_distant.set_shader_parameter("canopy", Vector4(.55, .36, .64, .96) if low else Vector4(1.12, .30, .60, .90))
+		_distant.set_shader_parameter("far_color", Vector4(.37, 0., -.29, .84) if low else Vector4(.43, .04, -.37, .79))
 		# The contact patch still reaches the trunk when the directional
 		# shadow falls down a steep slope. Both passes reuse the same batch.
 		var fade := Vector2(1800., 3600.) if low else Vector2(2300., 4300.)

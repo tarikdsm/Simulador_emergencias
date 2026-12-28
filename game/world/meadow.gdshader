@@ -82,7 +82,10 @@ void vertex() {
 	}else{
 		VERTEX=vec3(p.x+tuft.x+lean.x,h-.036+y,p.y+tuft.y+lean.y);
 	}
-	tone = a * mix(vec3(.42,.5,.32),vec3(1.38,1.28,.78),UV.y) * (.82+.46*jitter.x);
+	// Keep clumps continuous with the shaded ground when distant blades
+	// shrink. Occasional dry stems stand out without a fluorescent fringe.
+	vec3 straw = mix(vec3(.86, .92, .65), vec3(1.19, .87, .58), smoothstep(.71,.98,jitter.y));
+	tone = a * mix(vec3(.22,.26,.15),straw,UV.y) * (.68+.54*jitter.x);
 	NORMAL = vec3(0.,1.,0.);
 }
 void fragment(){

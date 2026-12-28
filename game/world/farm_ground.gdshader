@@ -9,7 +9,7 @@ varying float fade;
 void vertex() {
 	p = VERTEX.xz;
 	float d = length(VERTEX - CAMERA_POSITION_WORLD);
-	fade = 1. - smoothstep(1170., 1350., d);
+	fade = 1. - smoothstep(1540., 1950., d);
 	VERTEX.y += .022 + min(.046, d*.000038);
 }
 
@@ -25,8 +25,13 @@ void fragment() {
 	vec3 dye = COLOR.rgb;
 	if (kind == 0 || kind == 5) {
 		float edge = length(pow(abs(q),vec2(1.44)));
-		opacity = 1. - smoothstep(.63,.99,edge+noise*.48);
-		shade *= .92 + .11 * edge;
+		opacity = 1. - smoothstep(.63,.99,edge+noise*.68);
+		shade *= .82 + .14 * edge;
+		if (kind == 0) {
+			// Existing yard pads follow the slope under foundations and barns.
+			float contact = 1. - smoothstep(.40, .79, max(abs(q.x),abs(q.y)));
+			shade *= 1. - .43 * contact;
+		}
 	} else if (kind == 1 || kind == 4) {
 		float across = abs(q.x);
 		float wheel = 1. - smoothstep(.034,.33,abs(across-.46));
@@ -36,10 +41,10 @@ void fragment() {
 		opacity = worn * (1.-ridge*.23)*smoothstep(.0,.112,UV.y)*(1.-smoothstep(.936,1.,UV.y));
 		shade *= .91 + .23*wheel;
 	} else if (kind == 2) {
-		vec2 cell = UV*vec2(18.,7.);
-		float leaf = smoothstep(.13,.49,abs(fract(cell.x+noise*.08)-.5));
-		float coverage = 1.-smoothstep(.22,1.,fwidth(cell.x));
-		dye = mix(dye,vec3(.064,.092,.015),mix(.38,leaf,coverage));
+		float row = UV.x * 9.;
+		float leaf = smoothstep(.11,.39,abs(fract(row+noise*.08)-.5));
+		float coverage = 1.-smoothstep(.16,.67,fwidth(row));
+		dye = mix(dye,vec3(.036,.065,.014),mix(.60,leaf,coverage));
 		opacity = 1.-smoothstep(.84,1.,max(abs(q.x),abs(q.y))+noise*.16);
 	} else {
 		vec2 stripe = abs(fract(UV*vec2(4.,3.))-.5);

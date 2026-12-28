@@ -10,7 +10,8 @@ const House := preload("res://world/farm_house.gd")
 const Ground := preload("res://world/farm_ground.gd")
 const Yard := preload("res://world/farm_yard.gd")
 const SOURCE := "res://art/terrain/farms.bin"
-const DIRT := [Color("9b6c44"), Color("a06b43"), Color("a26e4a"), Color("976946")]
+const DIRT := [Color("865737"), Color("a36843"), Color("a58760"),
+		Color("755340"), Color("83704c"), Color("924e33"), Color("80654b")]
 var kit: Kit
 var floor_map: Ground
 var plots: Array[Plot] = []
@@ -72,7 +73,8 @@ func _existing_trunks(farms: PackedVector4Array) -> Dictionary[int,Vector2]:
 
 
 func _yard(site: Plot) -> void:
-	var soil: Color = DIRT[site.order%DIRT.size()].darkened(.135)
+	var index := (site.order + int(site.size * 16.)) % DIRT.size()
+	var soil: Color = DIRT[index].darkened(.11)
 	var yard := site.world(0.,site.depth*.5+site.porch+3.2)
 	floor_map.plot(site.centre,site.yaw,site.width+8.,site.depth+7.,Ground.SOIL,soil.darkened(.09))
 	floor_map.plot(yard,site.yaw,site.width+12.,13.8,Ground.SOIL,soil)

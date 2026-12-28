@@ -193,6 +193,6 @@ func finish(parent: Node3D) -> Texture2D:
 		node.mesh=mesh
 		node.material_override=mat
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end=1590.
+		node.visibility_range_end=2220.
 		parent.add_child(node)
 	return ImageTexture.create_from_image(atlas())

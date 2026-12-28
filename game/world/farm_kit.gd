@@ -133,6 +133,8 @@ func finish(parent: Node3D) -> void:
 	material = ShaderMaterial.new()
 	material.shader = SURFACE
 	material.set_shader_parameter(&"finish_map", SHEET)
+	material.set_shader_parameter(&"patina", preload("res://art/terrain/grass_path_2.jpg"))
+	material.set_shader_parameter(&"shoots", preload("res://art/forest/undergrowth.png"))
 	var primitives: Array[Mesh] = []
 	for shape in Shape.size():
 		primitives.append(_primitive(shape))
