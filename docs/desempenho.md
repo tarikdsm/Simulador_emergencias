@@ -157,6 +157,8 @@ As seis janelas registraram zero compilações nos contadores `draw`, `surface` 
 
 ### Passo crítico e caixa-preta
 
+A [reavaliação com o gravador otimizado](otimizacao-caixa-preta.md) traz a comparação da captura de estado em lote, incluindo leitura, restauração e memória para a nova hélice.
+
 O [teste de CPU](../game/tests/perf_meteor.gd) compara o mesmo choque com e sem gravação simultânea de um estado completo. Após a revisão da hélice, atrasar o lançamento em 17 passos mudou a trajetória e o instante da colisão. Agora o teste antecipa só o início da gravação em 17 passos, exige o impacto no passo 643 em ambos os casos e compara os estados byte a byte. O [ensaio do modelo de voo](otimizacao-estrutura.md) mede separadamente o custo das forças e da estrutura.
 
 Os valores abaixo são a referência histórica anterior à nova hélice. São medianas dos p95 de cinco execuções com 128 impactos por condição, após duas repetições de aquecimento. O relógio em microssegundos teve custo médio de leitura abaixo de 0,06 µs. Os valores incluem a gravação do comando. Os passos com captura completa entram apenas na última linha.
@@ -170,7 +172,7 @@ Os valores abaixo são a referência histórica anterior à nova hélice. São m
 | Asa perfurada | 0,132 ms |
 | Perfuração e captura completa | 0,583 ms |
 
-O maior p95 com captura e choque juntos foi 0,939 ms. A busca antes, durante e depois do impacto teve p95 mediano de 2,62 ms e variação de 0 byte de memória estática ao repetir os ciclos, comparando o mesmo instante. A retomada um passo antes do choque preservou os estados gravados byte a byte.
+O maior p95 com captura e choque juntos nessa configuração foi 0,939 ms. A busca antes, durante e depois do impacto teve p95 mediano de 2,62 ms e variação de 0 byte de memória estática ao repetir os ciclos, comparando o mesmo instante. A retomada um passo antes do choque preservou os estados gravados byte a byte.
 
 Em cinco pares de voos sem evento com 182 s de simulação, alternando a ordem da revisão `15a867b` e da versão com meteorito, o patamar da caixa-preta passou de 11,13 para 11,47 MiB. Os valores ficaram estáveis entre 120 e 180 s. O p95 mediano da dinâmica passou de 96 para 76 µs e o das capturas de 459 para 372 µs. As faixas das execuções se sobrepõem e não permitem afirmar ganho de velocidade.
 

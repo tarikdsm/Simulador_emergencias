@@ -5,12 +5,14 @@ const Sortie = preload("res://play/sortie.gd")
 var _objects: Array[Object] = []
 var _fields: Array[Array] = []
 var _session: Sortie
+var _readers: Array[Callable] = []
 
 
 func attach(s: Sortie) -> void:
 	_session = s
 	_objects.clear()
 	_fields.clear()
+	_readers.clear()
 	# The command stream only changes the following session fields. Scenario
 	# definitions, geography, controller settings and the profile remain live.
 	_add(s,[&"elapsed",&"air_time",&"scheduled",&"maximum_agl",&"distance_m",&"events",
@@ -37,6 +39,7 @@ func attach(s: Sortie) -> void:
 func _add(obj: Object,keys: Array) -> void:
 	_objects.append(obj)
 	_fields.append(keys)
+	_readers.append(obj.get)
 
 
 func _add_model(obj: Object) -> void:
@@ -48,40 +51,24 @@ func _add_model(obj: Object) -> void:
 	_add(obj,fields)
 
 
-func _copy(value: Variant) -> Variant:
-	match typeof(value):
-		TYPE_ARRAY: return value.duplicate(true)
-		TYPE_DICTIONARY:
-			var data: Dictionary = value.duplicate(true)
-			# Packed arrays have reference semantics even when stored inside a
-			# Dictionary. Keep every frame, wing and gear station independent
-			# of the live structures, both on capture and on restoration.
-			if typeof(data.get(&"wing_l")) == TYPE_PACKED_VECTOR4_ARRAY \
-					or typeof(data.get(&"fuselage")) == TYPE_PACKED_VECTOR4_ARRAY:
-				for part in data: data[part] = data[part].duplicate()
-			return data
-		TYPE_PACKED_VECTOR4_ARRAY: return value.duplicate()
-		_: return value
-
-
+# Read each row in _fields order. Snapshot the complete value tree once.
+# Godot 4.8 also copies packed arrays nested in typed dictionaries here.
 func capture() -> Array:
 	var state := []
 	for i in _objects.size():
-		var obj := _objects[i]
-		var row := []
-		for key in _fields[i]:
-			row.append(_copy(obj.get(key)))
-		state.append(row)
-	return state
+		state.append(_fields[i].map(_readers[i]))
+	return state.duplicate(true)
 
 
 func restore(state: Array) -> void:
+	# An editable model must never alias a saved checkpoint.
+	var current := state.duplicate(true)
 	for i in _objects.size():
 		var obj := _objects[i]
-		var row: Array = state[i]
+		var row: Array = current[i]
 		var keys: Array = _fields[i]
 		for j in keys.size():
-			obj.set(keys[j],_copy(row[j]))
+			obj.set(keys[j],row[j])
 	# Swept contacts refer to each mutable station array by identity.
 	var frame = _session.f._structure
 	frame.previous[frame.left.id] = frame.left.previous
