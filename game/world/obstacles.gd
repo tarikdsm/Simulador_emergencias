@@ -123,6 +123,7 @@ func may_hit(a: Vector3, b: Vector3, radius: float) -> bool:
 ## Earliest contact of a sphere moving from a to b. A hit returns t in [0, 1],
 ## a point on the obstacle (not the sphere centre), an outward normal and kind.
 ## Starting overlaps return t = 0, including zero-length probes.
+## An upward box face also supplies its XZ footprint and yaw for debris support.
 func sweep(a: Vector3, b: Vector3, radius: float) -> Dictionary:
 	radius = maxf(radius, 0.0)
 	# The grid is conservative across float32 world coordinates and float64 radii.
@@ -256,9 +257,13 @@ static func _contact(hit: Obstacle, a: Vector3, delta: Vector3, t: float) -> Dic
 		normal = Vector3.ZERO
 		normal[axis] = side
 		point[axis] = side * hit.half[axis]
-	return {
+	var result := {
 		"t": t,
 		"kind": hit.kind,
 		"position": hit.center + rotation * (point + normal * hit.rounding),
 		"normal": rotation * normal,
 	}
+	if hit.rounding == 0. and normal.y >= 1. - EPSILON:
+		result.top = Vector4(hit.center.x, hit.center.z, hit.half.x, hit.half.z)
+		result.yaw = hit.yaw
+	return result

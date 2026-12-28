@@ -127,6 +127,16 @@ static func _impulse(piece: Dictionary, arm: Vector3, n: Vector3, restitution: f
 	piece.spin=spin
 
 
+static func _on_top(hit: Dictionary, a: Vector3, b: Vector3, radius: float) -> bool:
+	# Only an upward normal and a sphere reaching the top face qualify.
+	# Never lift a buried probe or one moving beyond the roof edge.
+	if a.y + radius < hit.position.y - .0001: return false
+	var top: Vector4 = hit.top
+	var p := Vector3(b.x - top.x, 0., b.z - top.y)
+	if hit.yaw != 0.: p = p.rotated(Vector3.UP, -hit.yaw)
+	return absf(p.x) <= top.z and absf(p.z) <= top.w
+
+
 static func advance(piece: Dictionary, h: float, terrain) -> void:
 	if piece.sleeping or h<=0.: return
 	var center: Vector3 = piece.position
@@ -146,17 +156,35 @@ static func advance(piece: Dictionary, h: float, terrain) -> void:
 		end = (Basis(w.normalized(),w.length()*h)*rotation).orthonormalized()
 	piece.velocity = v
 	piece.spin = w
+	var depth := 0.
+	var lever := Vector3.ZERO
+	var support: StringName = &""
+	var side_impact := false
 	if terrain.may_hit(center,dest,piece.reach):
 		var contact := {}
 		var earliest := 2.
+		var top := {}
+		var top_probe := Vector3.ZERO
 		for sample in probes:
 			var a := center+rotation*sample
 			var b := dest+end*sample
 			var hit: Dictionary = terrain.sweep(a,b,radius)
-			if hit.is_empty() or hit.t>=earliest or (b-a).dot(hit.normal)>=0.: continue
+			if hit.is_empty(): continue
+			# Treat a horizontal roof like terrain. Select the deepest probe,
+			# including simultaneous supports, rather than bouncing off one
+			# point and letting the opposite end of the fragment sink through.
+			if hit.has("top") and _on_top(hit, a, b, radius):
+				var overlap: float = hit.position.y + radius - b.y
+				if overlap > depth:
+					depth = overlap
+					top = hit
+					top_probe = sample
+				continue
+			if hit.t>=earliest or (b-a).dot(hit.normal)>=0.: continue
 			contact = hit
 			earliest = hit.t
 		if not contact.is_empty():
+			side_impact = true
 			var n: Vector3 = contact.normal
 			var at := center.lerp(dest,earliest)
 			_impulse(piece,contact.position-at,n,.14,.55)
@@ -166,10 +194,16 @@ static func advance(piece: Dictionary, h: float, terrain) -> void:
 			end = rotation.slerp(end,earliest)
 			piece.impacts += 1
 			piece.last_kind = contact.kind
+		if not top.is_empty():
+			lever = end * top_probe
+			# Recheck the supporting probe after a simultaneous wall strike.
+			if side_impact:
+				var p := dest + lever
+				depth = maxf(0., top.position.y + radius - p.y) \
+						if _on_top(top, center + rotation * top_probe, p, radius) else 0.
+			if depth > 0.: support = top.kind
 	piece.basis = end
 	piece.position = dest
-	var depth := 0.
-	var lever := Vector3.ZERO
 	for sample in probes:
 		var r := end*sample
 		var p := dest+r
@@ -177,11 +211,12 @@ static func advance(piece: Dictionary, h: float, terrain) -> void:
 		if penetration>depth:
 			depth = penetration
 			lever = r
+			support = &""
 	if depth<=0.:
 		piece.rest_time = maxf(0.,piece.rest_time-h)
 		return
 	var point := dest+lever
-	var kind: StringName = terrain.surface(point.x,point.z)
+	var kind: StringName = &"paved" if support != &"" else terrain.surface(point.x,point.z)
 	var normal := Vector3.UP
 	if kind != &"paved" and kind != &"water":
 		var x: float = terrain.ground(point.x+.5,point.z)-terrain.ground(point.x-.5,point.z)
@@ -190,6 +225,11 @@ static func advance(piece: Dictionary, h: float, terrain) -> void:
 	piece.position += normal*(depth*normal.y)
 	var wet := kind==&"water"
 	piece.wet = wet
+	if support != &"" and not side_impact:
+		# Resting pressure is not another collision on every fixed tick.
+		if piece.last_kind != support or (v + w.cross(lever)).y < -.5:
+			piece.impacts += 1
+		piece.last_kind = support
 	_impulse(piece,lever-normal*radius,normal,0. if wet else .12,.31 if wet else .53)
 	var drag := exp((-6.2 if wet else -2.8)*h)
 	var slide: Vector3 = piece.velocity.slide(normal)

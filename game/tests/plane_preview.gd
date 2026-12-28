@@ -24,6 +24,10 @@ func surface(_x: float, _z: float) -> StringName:
 	return &"paved"
 
 
+func may_hit(_a: Vector3, _b: Vector3, _radius: float) -> bool:
+	return false
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -178,6 +182,9 @@ func _run() -> void:
 			sun.rotation_degrees.y = 148.
 		if label in ["break","debris"]:
 			for i in (27 if label == "break" else 300):
+				for tick in 2:
+					for id in f.fragments:
+						Flight.Fragment.advance(f.fragments[id],1./120.,self)
 				plane.sync(f,1./60.,pilot)
 		if label in ["seat", "bank"]:
 			camera.global_transform = plane.global_transform * plane.eye()
