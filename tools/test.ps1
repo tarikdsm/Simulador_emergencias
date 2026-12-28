@@ -70,6 +70,7 @@ Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
     Invoke-FlightCheck 'sim_stress' 'STRESS .+failures=0'
+    Invoke-FlightCheck 'auxiliary' 'AUXILIARY .+failures=0'
     Invoke-FlightCheck 'fragment_test' 'FRAGMENT .+failures=0' @('--test')
     Invoke-FlightCheck 'perf_fragment_rest' 'SUPPORT .+failures=0' @('--test')
     Invoke-FlightCheck 'taxi_route' 'T.XI .+falhas=0' @('--test')

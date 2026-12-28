@@ -52,6 +52,62 @@ def west_road(z):
     return river_x(z) - 790 - 530 * np.exp(-((z + 3150) / 1380) ** 2)
 
 
+def auxiliary_passes(h, trees, farms, road):
+    """Carve passes through the two ridges and clear only the initial climb.
+
+    Work after the seeded survey, so improving one strip cannot displace a
+    building at another. Retain the southern bluff before the dirt strip.
+    """
+    rnd = np.random.default_rng(SEED + 21)
+    coords = np.linspace(-HALF, HALF, N, dtype=np.float32)
+    # Heights are capped only where a mountain blocks an exit. Meanders grow
+    # away from the runway, with a small ungraded shoulder on the valley floor.
+    for x0, z0, y, pad, north, south in [
+        (2120, -260, 168, 435, 6000, 1800),
+        (-3650, 1570, 115, 490, 5750, 0),
+    ]:
+        i = np.flatnonzero(abs(coords - x0) < 1450)
+        j = np.flatnonzero((coords > z0 - pad - north) & (coords < z0 + pad + south))
+        old = h[np.ix_(j, i)]
+        x, z = coords[None, i] - x0, coords[j, None] - z0
+        d = np.maximum(0., abs(z) - pad)
+        active = 1 - smooth((d - north + 1350) / 1350)
+        if south:
+            active *= 1 - smooth((z - pad - south + 580) / 580)
+        else:
+            active *= 1 - smooth((z + pad) / 370)
+        bend = smooth(d / 2100) * (84 * np.sin(z / 382) + 42 * np.sin(z / 213))
+        slide = abs(x - bend)
+        lip = 57 + 46 * smooth(d / 1700) + 0.7 * abs(bend)
+        base = y + smooth(d / 275) * (
+            .012 * d - 9 + 3 * np.sin(z / 144) + 1.6 * np.cos(x / 84 + z / 95)
+        )
+        channel = np.maximum(slide - lip, 0)
+        flank = 485 + 418 * smooth(d / 2480) + 78 * np.sin(z / 314)
+        shape = 1 - smooth(channel / flank)
+        limit = base + 0.12 * channel
+        correction = np.maximum(0., old - limit)
+        h[np.ix_(j, i)] = old - active * shape * correction
+        # Relocate only stems that project into the protected strip. This
+        # preserves count, species, crown size and the rest of the survey.
+        dx, dz = trees[:, 0] - x0, trees[:, 1] - z0
+        restricted = (abs(dx) < 70) & (dz > -pad - 1530) & (dz < pad + min(1350, south))
+        indices = np.flatnonzero(restricted)
+        for index in indices:
+            for _ in range(90):
+                px = x0 + rnd.choice([-1, 1]) * rnd.uniform(104, 540)
+                pz = trees[index, 1] + rnd.uniform(-55, 55)
+                if sample(road, [px], [pz])[0] < 14 or sample(h, [px], [pz])[0] < -12:
+                    continue
+                if any((fx-px)**2+(fz-pz)**2<75**2 for fx, fz, _, _ in farms):
+                    continue
+                trees[index, :2] = (px, pz)
+                break
+            else:
+                raise RuntimeError("No clear slope for tree relocation")
+        print(f"Pass X={x0}, {len(indices)} trees moved")
+
+
 def generate():
     coords = np.linspace(-HALF, HALF, N, dtype=np.float32)
     x, z = coords[None, :], coords[:, None]
@@ -158,10 +214,11 @@ def generate():
         trees.append(np.stack([xx, zz, rng.uniform(7, 19.6, len(xx)), rng.random(len(xx))], 1))
         count += len(xx)
     trees = np.concatenate(trees)[:110000].astype("<f4")
-    trees.tofile(OUT / "trees.bin")
     # Preserve the deterministic survey of building and tree positions before
     # refining mountains. Collision bases use the final, eroded ground.
     h = sculpt(h, clear, SEED, STEP)
+    auxiliary_passes(h, trees, farms, road)
+    trees.tofile(OUT / "trees.bin")
     # The river rises in the mountains. Keep open water away from periodic seams.
     h += np.maximum(0, 546 + 0.17 * h - h) * smooth((np.maximum(abs(x), abs(z)) - 12400) / 3450)
     join_edges(h)

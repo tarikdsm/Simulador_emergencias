@@ -179,7 +179,10 @@ func _place(label: String) -> void:
 	var v: Array = VIEWS[label]
 	var cabin := label == "cockpit"
 	plane.reset()
-	f.reset(Vector3.UP * 85. if label in ["air","cockpit"] else Vector3.ZERO)
+	if label in ["air","cockpit"]:
+		f.reset(Vector3.UP * 85.,78.)
+	else:
+		f.reset(Vector3.ZERO)
 	f.rpm = 0.
 	f.time_s = 1.12
 	plane.global_transform = Transform3D(f.basis,f.position)
