@@ -1,0 +1,75 @@
+# Jogabilidade e reprodução dos pousos
+
+As nove missões e os dois casos inspirados em ocorrências reais permitiram pousar na pista 36 e parar com a assistência padrão. O [ensaio](../game/tests/gameplay_routes.gd) incluiu 110 mil árvores e as construções. A reprodução dos onze voos coincidiu com os 165.228 passos originais. A referência é o treinador fictício do jogo. Os casos adaptam relevo, aeronave e tempos, e os comandos abaixo servem exclusivamente para o simulador.
+
+## Como repetir no jogo
+
+O analógico esquerdo comanda inclinação e arfagem. R2 aumenta a potência e L2 reduz. Solte o gatilho para manter a manete. Quadrado estende os flaps em etapas de 10°, círculo recolhe e X freia. L1 e R1 comandam o leme. A [carta e os instrumentos](interface.md) mostram a posição relativa à pista, a proa e a altura sobre o terreno em pés.
+
+- **1 · Primeiro circuito.** Acelere a fundo, puxe o manche ao passar de 55 nós e alivie quando sair do chão. O circuito testado subiu acima de 100 m (328 pés), fez duas curvas à esquerda de meia volta separadas por um trecho para o sul e voltou à 36 com 20° de flaps.
+- **2 e 3 · O último litro e Silêncio no vale.** Com a potência inicial, o motor para perto de 5 s. Na missão 2, mudar a potência altera a duração da reserva. Com as asas niveladas e os flaps recolhidos, o assistente busca 68 nós em planeio. O teste começou a puxar o manche para o arredondamento a cerca de 26 pés de altura.
+- **4, 6 e 7 · Bomba, fogo e pitot.** Partindo da seleção inicial, use o direcional para a direita uma vez para mostrar a bomba auxiliar, duas para escolher combustível ou três para escolher o aquecimento do pitot. Pressione para cima para acionar. No ensaio, a ação veio aos 9 s, cerca de quatro segundos após a falha. Na 4, a potência voltou a superar 25%. Na 6, fechar a válvula extinguiu o fogo e o pouso ocorreu sem tração. Na 7, o indicador levou cerca de 10 s de aquecimento para voltar.
+- **5 · Chuva na final.** O avião já começa com a proa voltada contra o vento lateral e 20° de flaps. O ensaio conservou a configuração na descida e usou toques de R1 perto do solo para alinhar o nariz com o eixo.
+- **8 · Asa avariada.** Compense com o analógico para a direita após o choque. O piloto de teste chegou a cerca de 80 nós com baixa potência e flaps recolhidos. Manteve o comando à direita durante o arredondamento. Puxar demais e perder velocidade nessa fase dificulta manter as asas niveladas.
+- **9 · Freio assimétrico.** Após o toque, alterne pressão e soltura de X. A referência usou ciclos de 0,7 s de freio e 0,3 s livre, com toques de L1 quando o nariz começou a desviar para a direita. A corrida chegou a 338 m.
+- **Campo à vista.** Aos 9 s, a potência disponível cai para 5%. O teste alinhou com a pista, estendeu os flaps por etapas e reduziu a manete antes do arredondamento.
+- **O motor voltou.** A irregularidade começou aos 6 s, a alimentação cessou aos 14 s e voltou aos 36 s. O motor retomou com a hélice ainda girando. A pane seca veio aos 58 s. A aproximação aproveitou a altura conservada durante a recuperação.
+
+## Como comparar os pousos
+
+Após importar o projeto, execute na raiz pelo PowerShell. O primeiro comando usa a região com o relevo e o vento do jogo. O segundo acrescenta as colisões da floresta e das construções. A última linha mostra as diferenças nos resultados impressos.
+
+```powershell
+$godot = ".\.engine\Godot_v4.8-stable_win64_console.exe"
+$ensaio = "res://tests/gameplay_routes.gd"
+$relevo = & $godot --headless --path game --script $ensaio
+if ($LASTEXITCODE) { $relevo; throw "Falha no ensaio com relevo" }
+$completo = & $godot --headless --path game --script $ensaio -- populated
+if ($LASTEXITCODE) { $completo; throw "Falha no ensaio completo" }
+$completo
+Compare-Object ($relevo -match '^(ROTA|Alternativa) ') ($completo -match '^(ROTA|Alternativa) ')
+```
+
+Para inspecionar uma aproximação, use `-- populated 8` ou `-- populated report-1`. Os identificadores disponíveis são `1` a `9`, `report-0` e `report-1`. É possível indicar vários na mesma execução. A saída detalhada inclui altitude local, altura sobre o solo, velocidades, atitude, potência, flaps, comandos e danos.
+
+### Referência no Windows com Godot 4.8
+
+Cada rodada teve 29 voos, com onze trajetórias de referência, onze reproduções e sete variações. A rodada com o relevo também foi executada numa cópia mínima, sem cache de classes do editor. Os resultados impressos coincidiram com os da rodada com obstáculos. Uma varredura independente na cerca oeste confirmou que a grade de colisões estava carregada.
+
+O tempo vai da partida à avaliação de parada. Z diminui de +600 m na cabeceira 36 até −600 m na 18. A corrida soma a distância horizontal desde o primeiro toque. O desvio é o maior afastamento lateral do centro de gravidade em relação ao eixo desde esse toque. A razão vertical é a maior descida registrada nos toques e entra no histórico de missões. Em cada linha, valores menores nessa coluna representam um toque mais suave.
+
+| Rota | Tempo (s) | Z no toque (m) | Descida (pés/min) | Corrida (m) | Desvio (m) | Z na parada (m) |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 · Primeiro circuito | 329,6 | 219,6 | 147,4 | 241,9 | 1,47 | −22,1 |
+| 2 · O último litro | 122,0 | 335,0 | 387,6 | 153,6 | 0,15 | 181,4 |
+| 3 · Silêncio no vale | 123,2 | 294,9 | 375,6 | 161,4 | 0,18 | 133,7 |
+| 4 · Bomba de combustível | 107,4 | −233,8 | 349,8 | 180,8 | 1,58 | −414,5 |
+| 5 · Chuva na final | 76,3 | 168,3 | 254,8 | 133,7 | 4,44 | 34,8 |
+| 6 · Fumaça no capô | 98,5 | 183,1 | 362,5 | 180,7 | 1,38 | 2,5 |
+| 7 · Indicação congelada | 115,5 | −2,1 | 364,6 | 248,7 | 1,48 | −250,7 |
+| 8 · Asa avariada | 84,0 | 50,4 | 373,1 | 245,4 | 7,72 | −194,8 |
+| 9 · Freio assimétrico | 66,5 | 160,4 | 324,0 | 337,6 | 3,68 | −177,2 |
+| report-0 · Campo à vista | 90,3 | 218,5 | 290,1 | 249,6 | 0,80 | −31,1 |
+| report-1 · O motor voltou | 163,7 | 423,6 | 358,7 | 192,6 | 0,47 | 231,1 |
+
+## Hipótese e critérios
+
+A hipótese é que cada cenário possa ser concluído desde a posição inicial por meio dos comandos disponíveis no controle. O piloto de teste decide a cada 0,1 s com acesso à telemetria do avião e ao eixo da pista. O analógico virtual tem valores em passos de 1/127. Os gatilhos, o leme e o freio usam entradas pressionadas ou soltas. [Pilot.sample](../game/play/pilot.gd) aplica zona morta, curva e velocidade de atuação a 120 Hz. Os botões de flaps e sistemas passam por [Commands.handle](../game/play/commands.gd). A dinâmica só avança por [Sortie.step](../game/play/sortie.gd). O código do ensaio fica fora da pilotagem do jogo.
+
+O teste exige “Missão cumprida”, contato e parada na pista, velocidade no solo abaixo de 0,5 nó, desvio inferior a 12 m, toque abaixo de 550 pés/min e ausência de estol, excesso de velocidade ou desprendimento. Os únicos danos admitidos são até 10% no motor da missão 6 e 31% na asa esquerda da 8. Esses limites servem para detectar regressões nas trajetórias de referência. O jogo aceita outros pousos conforme o objetivo de cada missão.
+
+O ensaio confere também os instantes das falhas, a sequência de paradas e retomadas do motor e a entrega de um único aviso de dano no passo do choque com ave. Em seguida, reinicia cada cenário e reutiliza as entradas gravadas em memória, sem recalcular comandos. Compara a cada passo posição, orientação, velocidades linear e angular e eventos da aeronave. Ao fim compara resultado, ocorrências, relógio, toques, danos e combustível. A igualdade exata vale para a reprodução dentro da mesma execução. A comparação pelo PowerShell usa os números impressos, sujeitos a arredondamento.
+
+### Sete voos alternativos
+
+| Variação | Resultado observado |
+|---|---|
+| Missão 3, pouso na grama 50 m a oeste do eixo | Objetivo pendente, a missão exige pista |
+| Missão 6, fogo apagado e pouso na mesma faixa | Missão cumprida, pouso fora de pista |
+| Missão 4, bomba auxiliar desligada | Objetivo pendente, motor parado mesmo na pista |
+| Missão 7, aquecimento desligado | Objetivo pendente, indicador ainda obstruído |
+| Missão 8, controle neutro até três segundos após o choque | Missão cumprida, desvio máximo de 8,99 m e nenhum dano adicional |
+| Missão 9, freio contínuo sem corrigir com o leme | Objetivo pendente, parada 113,6 m à direita do eixo |
+| Campo à vista, redução e arredondamento tardios | Pouso com avarias, hélice desprendida |
+
+A bancada verifica o caminho de entrada e os efeitos simulados. Reconhecimento USB ou Bluetooth, vibração percebida, legibilidade da cabine e dificuldade para uma pessoa dependem de ensaios com o dispositivo físico. Para comparar o desempenho aerodinâmico em condições controladas, consulte [Física e validação](fisica.md).

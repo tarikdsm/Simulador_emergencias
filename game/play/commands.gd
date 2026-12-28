@@ -87,6 +87,7 @@ func act(action: StringName,app) -> void:
 				_fade = 4.0
 		&"engage":
 			if overlay == &"faults":
+				if app.get("recorder"): app.recorder.manual(Sortie.FAULTS[fault])
 				s.trigger(Sortie.FAULTS[fault])
 				notify(Sortie.NAMES[Sortie.FAULTS[fault]])
 				overlay = &""

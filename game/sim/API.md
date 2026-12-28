@@ -25,7 +25,10 @@ Para a pane seca, use `f.reset(Vector3(0, env.ground(0, 4400) + 400, 4400), 70.0
 | brake | 0 a 1 | Freio dos dois trens principais |
 | brake_l, brake_r | 0 a 1 | Freio diferencial opcional |
 | flaps | 0, 10, 20 ou 30 | Comando em graus, leva tempo para atingir a posição |
-| assisted | bool | Padrão true. Estabiliza a inclinação, coordena a curva e compensa a arfagem. Com false, os eixos atuam diretamente nas superfícies |
+| assisted | bool | Padrão true. Estabiliza a inclinação, coordena a curva e compensa a arfagem |
+| auto_rudder | bool | Com assisted desligado, true mantém a assistência só no leme. Os dois em false deixam os três eixos sob controle manual |
+| supply | bool | Alimentação disponibilizada pelo cenário, independente da válvula do piloto. Padrão true |
+| power_limit | 0 a 1 | Limite de potência imposto pelo cenário, preservando a manete comandada. Padrão 1 |
 | trim | −1 a +1 | Compensação adicional, positivo cabra |
 | mixture | 0 a 1 | Zero corta a mistura, 1 é rica |
 | fuel, ignition | bool | Válvula de combustível e magnetos. Iniciam ligados |

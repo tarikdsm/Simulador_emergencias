@@ -22,6 +22,13 @@ func run() -> void:
 	app.menu.show_page("missions",2)
 	await capture("missions")
 	app.menu.back()
+	app.menu.show_page("cases",1)
+	await capture("cases")
+	app.menu.cursor = 2
+	app.menu.accept()
+	await capture("editor")
+	app.menu.back()
+	app.menu.back()
 	app.menu.show_page("free",9)
 	await capture("free")
 	app.depart(0)
@@ -56,11 +63,44 @@ func run() -> void:
 	await capture("faults")
 	app.controls.act(&"failures",app)
 	app.sortie.trigger(&"fire")
-	for i in 180: app._physics_process(1./120.)
+	app.camera.look = Vector2(.98,.1)
+	app.camera._last_input = -15.
+	for i in 58: await process_frame
 	await capture("fire")
+	app.depart(8)
+	for i in 514: app._physics_process(1./120.)
+	await capture("birds")
 	app.depart(8)
 	app.sortie.f.strike(&"wing_l",app.sortie.f.position+Vector3(-3,.7,0),1.,&"tree")
 	await capture("damage")
+	app.sortie.cases.select(1)
+	app.depart(-1)
+	for i in 40*120: app._physics_process(1./120.)
+	app.pause_game()
+	app.menu.cursor = 4
+	await capture("pause")
+	app.menu.accept()
+	app.review._jump(app,16*120)
+	await capture("review")
+	app.review._action(app,7)
+	app.sortie.sky = 3
+	app.sortie.origin = 2
+	app.sortie.custom_height = 187.
+	app.depart(0)
+	await capture("sunset")
+	app.sortie.sky = 4
+	app.sortie.origin = 1
+	app.depart(0)
+	await capture("mist")
+	app.sortie.sky = 0
+	app.sortie.origin = 6
+	app.depart(0)
+	await capture("parked")
+	app.benchmark_phase(&"impact")
+	for i in 27: await process_frame
+	await capture("touch")
+	for i in 63: await process_frame
+	await capture("crash")
 	quit()
 
 

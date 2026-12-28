@@ -339,7 +339,7 @@ func _systems(dt: float, c: Dictionary) -> void:
 		_heat_s = move_toward(_heat_s, 11.0 if pitot_heat and volts > 0 else 0.0, dt)
 		if _heat_s >= 10.0:
 			failures.erase(&"pitot")
-	var delivery := not failures.has(&"pump") or (pump and volts > 0.0)
+	var delivery: bool = (not failures.has(&"pump") or (pump and volts > 0.0)) and c.get("supply",true)
 	var feeding := fuel and fuel_l > 0.0 and mixture > 0.075 and delivery
 	if fire > 0.0:
 		fire = clampf(fire + dt * (0.055 if feeding else -0.19), 0.0, 1.0)
@@ -354,7 +354,7 @@ func _systems(dt: float, c: Dictionary) -> void:
 		engine_running = true
 	var requested := 0.0
 	if engine_running:
-		requested = throttle * smoothstep(0.075, 0.73, mixture)
+		requested = minf(throttle,c.get("power_limit",1.0)) * smoothstep(0.075, 0.73, mixture)
 		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * fire)
 		if failures.has(&"partial"):
 			requested *= 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
@@ -417,8 +417,8 @@ func _controls(dt: float, c: Dictionary) -> void:
 	var e := _neutral + pitch
 	var a := roll
 	var r := yaw
-	if assisted and not crashed:
-		e = _assisted_pitch(pitch, dt)
+	if (assisted or c.get("auto_rudder",false)) and not crashed:
+		if assisted: e = _assisted_pitch(pitch, dt)
 		var speed := maxf(8.0, -air_local.z)
 		var level_bias := clampf(-_aero.force.x / (mass * Aero.G), -0.02, 0.02)
 		var bank_error := deg_to_rad(38.0 * roll - bank_deg) + level_bias
@@ -432,6 +432,9 @@ func _controls(dt: float, c: Dictionary) -> void:
 		else:
 			_lateral_trim = move_toward(_lateral_trim, 0.0, dt * 0.06)
 		a += _lateral_trim
+		if not assisted:
+			a = roll
+			_lateral_trim = 0.
 		var target_yaw := Aero.G * sin(deg_to_rad(bank_deg)) / speed
 		r += clampf(1.4 * _aero.beta + 1.5 * (target_yaw + omega.y), -0.65, 0.65)
 		r += slipstream * (0.044 + 0.46 * clampf(_aero.alpha, 0.0, 0.24)) / (Aero.TAIL_ARM * 0.063 * (qs + maxf(0.0, _aero.thrust) * 2.45))

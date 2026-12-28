@@ -13,8 +13,9 @@ const DIM := Color("bdd0d3")
 const GOLD := Color("ffb656")
 const INK := Color("0a1a21")
 const MINT := Color("8bd8c4")
-const HOME := ["Voo livre","Missões","Controles","Configurações","Sair"]
-const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Reiniciar","Configurações","Menu inicial"]
+const HOME := ["Voo livre","Missões","Cenários","Controles","Configurações","Sair"]
+const Editor = preload("res://ui/scenario_editor.gd")
+const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Rever voo","Reiniciar","Configurações","Menu inicial"]
 const OPTIONS := ["Assistência de voo","Ajustar controle","Câmera inicial","HUD externo","Qualidade gráfica",
 		"Tela cheia","Sincronização vertical","Volume","Créditos","Voltar"]
 const PROFILE := ["Zona morta","Resposta do manche","Velocidade da câmera","Inverter câmera vertical","Vibração","Voltar"]
@@ -38,6 +39,7 @@ var screen := "home"
 var cursor := 0
 var history: Array = []
 var hits: Array[Rect2] = []
+var editor := Editor.new()
 var shade := GradientTexture2D.new()
 var section_shade := GradientTexture2D.new()
 var sky_shade := GradientTexture2D.new()
@@ -107,11 +109,15 @@ func _count() -> int:
 		"options": return OPTIONS.size()
 		"calibrate": return PROFILE.size()
 		"missions": return Sortie.MISSION.size()-1
+		"cases": return Sortie.Cases.SLOT_COUNT+Sortie.Cases.REPORTS.size()
+		"editor": return Editor.ROWS.size()
 		"free": return CONFIG.size()
 	return 1
 
 
 func _enabled(i: int) -> bool:
+	if screen=="pause" and i==4: return app.recorder.end>app.recorder.start
+	if screen == "editor": return editor.enabled(i)
 	if screen == "free":
 		if i in [4,5]: return s.origin in [1,2,3]
 		if i == 7: return s.custom_failure >= 0
@@ -128,6 +134,7 @@ func _nav(x: int,y: int) -> void:
 
 
 func _change(d: int) -> void:
+	if screen == "editor": editor.change(self,d)
 	if screen == "free":
 		match cursor:
 			0: s.origin = wrapi(s.origin+d,0,Sortie.LOCATIONS.size())
@@ -141,7 +148,7 @@ func _change(d: int) -> void:
 			8: s.random_failures = not s.random_failures
 	elif screen == "options":
 		match cursor:
-			0: pilot.assisted = not pilot.assisted
+			0: pilot.set_assistance(wrapi(pilot.assistance()+d,0,3))
 			1: show_page("calibrate")
 			2: cfg.start_cockpit = not cfg.start_cockpit
 			3: cfg.hud = not cfg.hud
@@ -169,13 +176,18 @@ func accept() -> void:
 			match cursor:
 				0: show_page("free",9)
 				1: show_page("missions")
-				2: show_page("controls")
-				3: show_page("options")
-				4: app.quit_game()
+				2: show_page("cases")
+				3: show_page("controls")
+				4: show_page("options")
+				5: app.quit_game()
 		"free":
 			if cursor == 9: app.depart(0)
 			else: _change(1)
 		"missions": app.depart(cursor+1)
+		"cases": editor.open(self)
+		"editor":
+			if cursor == Editor.ROWS.size()-1: editor.launch(self)
+			else: _change(1)
 		"options", "calibrate": _change(1)
 		"pause":
 			match cursor:
@@ -183,9 +195,10 @@ func accept() -> void:
 				1: app.resume(&"map")
 				2: app.resume(&"help")
 				3: show_page("report")
-				4: app.depart(s.mission, true)
-				5: show_page("options")
-				6: app.home()
+				4: app.review.open(app)
+				5: app.depart(s.mission, true)
+				6: show_page("options")
+				7: app.home()
 		_: back()
 	queue_redraw()
 
@@ -202,7 +215,8 @@ func handle(event: InputEvent) -> void:
 			JOY_BUTTON_START:
 				if screen == "pause": app.resume()
 				elif screen == "free": app.depart(0)
-				elif screen == "missions": accept()
+				elif screen in ["missions","cases"]: accept()
+				elif screen == "editor": editor.launch(self)
 			JOY_BUTTON_Y:
 				if screen == "free": app.depart(0)
 	elif event is InputEventKey and event.pressed:
@@ -219,6 +233,7 @@ func handle(event: InputEvent) -> void:
 				if screen == "home": show_page("controls")
 			KEY_F5:
 				if screen == "free": app.depart(0)
+				elif screen == "editor": editor.launch(self)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			back()
@@ -237,7 +252,8 @@ func handle(event: InputEvent) -> void:
 				for i in hits.size():
 					if _enabled(i) and hits[i].has_point(event.position):
 						cursor = i
-						if screen in ["free","options","calibrate"] and not (screen == "free" and i==9) and event.position.x < hits[i].get_center().x:
+						var fixed := (screen=="free" and i==9) or (screen=="editor" and i==13)
+						if screen in ["free","options","calibrate","editor"] and not fixed and event.position.x < hits[i].get_center().x:
 							_change(-1)
 						else:
 							accept()
@@ -318,7 +334,7 @@ func _footer() -> void:
 	else:
 		_badge(15,y,"cross" if pad else "Enter")
 		_txt("Selecionar",51 if pad else 108,y+8,22,PAPER,SEMI)
-	if screen in ["free","options","calibrate"]:
+	if screen in ["free","options","calibrate","editor"]:
 		_arrow(468,y,-1.,PAPER)
 		_arrow(509,y,1.,PAPER)
 		_txt("Ajustar",530,y+8,22,PAPER,SEMI)
@@ -363,9 +379,12 @@ func _draw() -> void:
 	top = (size.y - 1080.)*.5
 	right = size.x-left
 	hits.clear()
+	if screen=="review":
+		app.review.draw(self)
+		return
 	draw_texture_rect(shade if screen == "home" else section_shade, Rect2(Vector2.ZERO,size),false)
 	draw_texture_rect(sky_shade,Rect2(0.,0.,size.x,top+214.),false)
-	if screen in ["controls","credits","report","missions","calibrate"]:
+	if screen in ["controls","credits","report","missions","calibrate","cases","editor"]:
 		draw_rect(Rect2(Vector2.ZERO,size), Color(INK,.59))
 	var lower := Rect2(0,top+937.,size.x,size.y-top-937.)
 	draw_rect(lower,Color(INK,.72))
@@ -374,6 +393,8 @@ func _draw() -> void:
 	match screen:
 		"home": _home()
 		"missions": _missions()
+		"cases": editor.library(self)
+		"editor": editor.editor(self)
 		"free": _free_flight()
 		"options": _options()
 		"calibrate": _calibrate()
@@ -381,9 +402,12 @@ func _draw() -> void:
 		"credits": _credits()
 		"report": _report()
 		"pause":
-			_heading("Voo pausado","PT-SDV    /    " + str(Sortie.MISSION[s.mission][0]).to_upper())
-			for i in PAUSE.size(): _button(i,PAUSE[i],320+i*75,560,75)
+			_heading("Voo pausado","PT-SDV    /    " + s.title().to_upper())
+			for i in PAUSE.size(): _button(i,PAUSE[i],311+i*72,560,72)
 			if not s.final_state.is_empty(): _txt(s.final_state,670,396,54,GOLD,TALL)
+			if cursor==4:
+				_txt("Veja os últimos dois minutos ou retome de um ponto anterior.",670,643,26,PAPER,SEMI)
+				_txt("Uma retomada vale como treino e não muda seu recorde.",670,682,23,DIM)
 	_footer()
 
 
@@ -393,7 +417,7 @@ func _home() -> void:
 	_txt("SERRA", -4,357,145,PAPER,TALL)
 	_txt("DO VENTO", -4,470,145,PAPER,TALL)
 	for i in HOME.size():
-		_button(i,HOME[i],547+71*i,465,71,"",32)
+		_button(i,HOME[i],531+62*i,465,62,"",31)
 
 
 func _missions() -> void:
@@ -435,10 +459,18 @@ func _on(value: bool) -> String:
 
 func _options() -> void:
 	_heading("Configurações","PREFERÊNCIAS")
-	var values := [_on(pilot.assisted),"","Cabine" if cfg.start_cockpit else "Externa",
+	var values := [["Desligada","Só leme","Manche e leme"][pilot.assistance()],"","Cabine" if cfg.start_cockpit else "Externa",
 			_on(cfg.hud),["Desempenho","Equilibrada","Alta"][cfg.quality],_on(cfg.fullscreen),_on(cfg.vsync),str(cfg.audio)+"%","",""]
 	for i in OPTIONS.size():
 		_button(i,OPTIONS[i],300+i*59,745,59,values[i],27)
+	if cursor==0:
+		_txt("ASSISTÊNCIA DE VOO",860,357,21,GOLD,SEMI)
+		var choice: String = [
+			"Controle diretamente o profundor, os ailerons e o leme. O compensador continua disponível.",
+			"Você controla o manche. O leme ajuda a coordenar as curvas e a manter a direção no solo.",
+			"O manche ajuda a estabilizar a atitude e o leme coordena as curvas. Você decide a trajetória, a potência e o pouso."
+		][pilot.assistance()]
+		draw_multiline_string(REG,Vector2(left+860.,top+414.),choice,HORIZONTAL_ALIGNMENT_LEFT,652.,28,5,PAPER)
 
 
 func _calibrate() -> void:
@@ -486,7 +518,7 @@ func _credits() -> void:
 
 func _report() -> void:
 	var f := s.f
-	_heading(s.final_state if not s.final_state.is_empty() else "Voo em andamento","RELATÓRIO    /    " + str(s.MISSION[s.mission][0]).to_upper())
+	_heading(s.final_state if not s.final_state.is_empty() else "Voo em andamento","RELATÓRIO    /    " + s.title().to_upper())
 	_txt(s.detail,0,311,26,DIM)
 	var labels := ["Tempo","Distância","Altura máxima","Combustível","Maior razão no toque","Velocidade no toque"]
 	var values := ["%02d:%02d" % [int(s.elapsed/60.),int(s.elapsed)%60],"%.1f km" % (s.distance_m*.001),"%d m" % int(s.maximum_agl),

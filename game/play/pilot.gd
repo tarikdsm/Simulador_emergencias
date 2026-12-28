@@ -9,6 +9,7 @@ const SYSTEM_KEYS := ["pump","fuel","pitot_heat","ignition","starter","mixture",
 var pad := -1
 var prefer_pad := false
 var assisted := true
+var auto_rudder := false
 var deadzone := .11
 var sensitivity := .84
 var vibration := true
@@ -41,12 +42,21 @@ func connect_pad() -> void:
 func reset(f: Flight) -> void:
 	command = {"pitch":0., "roll":0., "yaw":0., "brake":0., "throttle":f.throttle,
 			"flaps":f.flap_target, "trim":0., "assisted":assisted, "fuel":true, "pump":false,
-			"pitot_heat":false, "mixture":1.0, "starter":false,"ignition":true}
+			"pitot_heat":false, "mixture":1.0, "starter":false,"ignition":true,"auto_rudder":auto_rudder}
 	keyboard_stick = Vector2.ZERO
 	system_index = 0
 	trim_steps = 0
 	pedal = 0.
 	inhibit_brake = held(JOY_BUTTON_A) or key(KEY_SPACE)
+
+
+func assistance() -> int:
+	return 2 if assisted else (1 if auto_rudder else 0)
+
+
+func set_assistance(level: int) -> void:
+	assisted = level==2
+	auto_rudder = level==1
 
 
 func axis(id: int) -> float:
@@ -95,6 +105,7 @@ func sample(dt: float, allow_system := true) -> Dictionary:
 	command.pitch = combined.y
 	command.yaw = pedal
 	command.assisted = assisted
+	command.auto_rudder = auto_rudder
 	command.starter = (system_index == 4 and allow_system and (held(JOY_BUTTON_DPAD_UP) or key(KEY_I))) or key(KEY_J)
 	return command
 
@@ -117,6 +128,7 @@ func activate_system(direction := 1) -> void:
 func system_state() -> String:
 	var value = command[SYSTEM_KEYS[system_index]]
 	match system_index:
+		0,3: return "LIGADA" if value else "DESLIGADA"
 		1: return "ABERTO" if value else "FECHADO"
 		4: return "GIRANDO" if value else "SEGURE"
 		5: return "RICA" if value > .5 else "CORTE"

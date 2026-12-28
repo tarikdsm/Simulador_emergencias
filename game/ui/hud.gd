@@ -240,7 +240,7 @@ func _page(dims: Vector2, title: String, close_key: String) -> void:
 
 
 func _situation(y: float, width: float) -> void:
-	var title: String = Sortie.MISSION[_sortie.mission][0]
+	var title: String = _sortie.title()
 	_text(24, y, title, 26, ACCENT)
 	draw_multiline_string(REGULAR, Vector2(24, y + 34.), _sortie.tip(),
 			HORIZONTAL_ALIGNMENT_LEFT, width - 48., 23, 3, IVORY)

@@ -27,10 +27,13 @@ var sortie := Sortie.new(region)
 var cfg := Settings.new()
 var pilot := Pilot.new()
 var controls := Commands.new()
+var recorder := preload("res://play/recorder.gd").new()
+var review := preload("res://ui/review.gd").new()
 var sound := FlightSound.new()
 var menu := Menu.new()
 var hud := HUD.new()
 var effects := Effects.new()
+var flock := preload("res://world/flock.gd").new()
 var _bench: Benchmark
 var _pose := Transform3D.IDENTITY
 var _display_clock := 0.0
@@ -39,12 +42,15 @@ var _has_result := false
 var _test_phase := &""
 var _intro_center := Vector3(-910.,410.,-2220.)
 var _automated := false
+var launcher
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_automated = "--benchmark" in args or "--test" in args
 	cfg.write_enabled = not _automated
+	sortie.cases.write_enabled = cfg.write_enabled
+	sortie.cases.load_slots()
 	cfg.load_from_disk(pilot)
 	if _automated:
 		for arg in args:
@@ -55,10 +61,22 @@ func _ready() -> void:
 	for node in [landscape,scenery,forest,camera,plane,sound]:
 		add_child(node)
 	plane.environment = region
+	if launcher:
+		launcher.stage(.5,"Montando a serra")
+		await get_tree().process_frame
 	landscape.build(region)
-	scenery.build(region)
+	if launcher:
+		launcher.stage(.63,"Preparando o aeródromo e as fazendas")
+		await get_tree().process_frame
+	scenery.build(region,landscape.terrain_material.get_shader_parameter("elevation"),forest)
+	forest.sun = landscape.sun
+	if launcher:
+		launcher.stage(.76,"Distribuindo a vegetação")
+		await get_tree().process_frame
 	forest.build(region)
 	add_child(effects)
+	effects.bind_windows(plane.parts.Windows)
+	add_child(flock)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	ui.add_child(hud)
@@ -68,12 +86,26 @@ func _ready() -> void:
 	menu.bind(self)
 	apply_settings(false)
 	home()
+	if launcher:
+		launcher.stage(1.,"Verificando os comandos")
+		await get_tree().process_frame
+		launcher.finish(self)
+		launcher = null
 	_ready_for_flight = true
 	if "--benchmark" in args:
 		_bench = Benchmark.new()
 		_bench.context = {"scene": "game", "quality": cfg.quality}
 		add_child(_bench)
 	print("Serra do Vento | ", forest.tree_count," árvores | controle ", Input.get_joy_name(pilot.pad) if pilot.pad >= 0 else "teclado")
+	if _automated and "--smoke" in args:
+		for i in 10: await get_tree().process_frame
+		depart(3)
+		for i in 25: await get_tree().process_frame
+		if sortie.elapsed<=0. or not menu.screen=="flight":
+			get_tree().quit(2)
+		else:
+			print("FLIGHT_READY")
+			get_tree().quit(0)
 
 
 func _gamepad_changed(_device: int,_connected: bool) -> void:
@@ -101,7 +133,7 @@ func apply_settings(store := true) -> void:
 func home() -> void:
 	controls.clear()
 	menu.show_page("home")
-	region.weather = 0
+	region.select_sky(0)
 	region.clock = 0.
 	region.wind_offset = Vector3.ZERO
 	sortie.f.reset(_intro_center,94.,129.)
@@ -133,6 +165,8 @@ func depart(id: int, repeat := false) -> void:
 	plane.reset()
 	if effects: effects.reset()
 	pilot.reset(sortie.f)
+	if id==0 and sortie.origin==6: pilot.system_index = 4
+	recorder.begin(sortie,pilot.command)
 	_pose = Transform3D(sortie.f.basis,sortie.f.position)
 	plane.global_transform = _pose
 	plane.sync(sortie.f,0.,camera.cockpit)
@@ -176,6 +210,7 @@ func _input(event: InputEvent) -> void:
 		apply_settings()
 		return
 	if menu.screen == "flight": controls.handle(event,self)
+	elif menu.screen == "review": review.handle(event,self)
 	else: menu.handle(event)
 
 
@@ -186,6 +221,7 @@ func _physics_process(dt: float) -> void:
 	var cmd := pilot.command if _bench != null else pilot.sample(dt,controls.overlay!=&"faults")
 	var start := Time.get_ticks_usec() if _bench != null else 0
 	sortie.step(dt,cmd)
+	recorder.record(cmd)
 	if _bench != null: _bench.record_physics_step(Time.get_ticks_usec()-start, f.events)
 	for event in f.events:
 		var strength: float = event.severity
@@ -198,7 +234,7 @@ func _physics_process(dt: float) -> void:
 			sound.hit(strength,false)
 		if effects: effects.event(event,f)
 	if not _has_result and sortie.final_state == "Missão cumprida":
-		var id := str(sortie.mission)
+		var id := sortie.score_key()
 		cfg.best[id] = minf(cfg.best.get(id,9999.), f.worst_fpm)
 		cfg.save(pilot)
 		_has_result = true
@@ -207,14 +243,17 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not _ready_for_flight: return
 	var flying := menu.screen == "flight"
-	var front := not flying and menu.screen != "pause" and menu.screen != "report"
+	var replaying := menu.screen == "review"
+	var front := not flying and not replaying and menu.screen != "pause" and menu.screen != "report"
 	if menu.screen in ["options","calibrate","credits"]:
 		for item in menu.history:
 			if item[0] == "pause": front = false
 	var f := sortie.f
-	menu.tick(dt)
+	if not replaying: menu.tick(dt)
 	if front:
 		_showcase(dt)
+	elif replaying:
+		review.update(dt,self)
 	elif flying:
 		controls.update(dt,self)
 		var current := Transform3D(f.basis,f.position)
@@ -223,12 +262,15 @@ func _process(dt: float) -> void:
 		plane.global_transform = _pose.interpolate_with(current,alpha)
 		plane.sync(f,dt,camera.cockpit)
 		camera.follow(f,plane,region,dt)
-	landscape.set_weather(region.weather)
+	landscape.set_weather(region.weather,region.daylight)
 	landscape.update_view(camera.position,cfg.quality)
 	scenery.update_view(camera.position,cfg.quality)
+	scenery.approach.observe(plane.global_transform * Trainer.EYE)
 	forest.update_view(camera.position,cfg.quality)
-	if effects: effects.update(camera,f,region,dt,flying,front)
-	sound.update(f,dt,camera.cockpit,region.weather==2,flying,front)
+	flock.sync(sortie,front)
+	var live := flying or (replaying and recorder.playing)
+	if effects: effects.update(camera,f,region,dt,live,front)
+	sound.update(f,dt,camera.cockpit,region.weather==2,live,front)
 	if hud:
 		hud.visible = flying
 		if flying: hud.refresh(sortie,pilot,cfg,camera.cockpit,controls.overlay,controls.fault,controls.toast)
@@ -251,5 +293,6 @@ func benchmark_phase(phase: StringName) -> void:
 			f.reset(Vector3(152.,9.,480.),91.,0.,2050.,0)
 			f.fail(&"engine")
 	pilot.reset(f)
+	recorder.begin(sortie,pilot.command)
 	_pose = Transform3D(f.basis,f.position)
 	plane.global_transform = _pose
