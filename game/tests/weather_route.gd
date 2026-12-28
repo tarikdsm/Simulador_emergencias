@@ -174,13 +174,15 @@ class Route extends Node3D:
 		var sky := 0
 		for y in range(0, h, 2):
 			for x in range(0, w, 2):
-				var du := absf(wet.get_pixel(x,y).get_luminance() - dry.get_pixel(x,y).get_luminance())
+				var base := dry.get_pixel(x,y).get_luminance()
+				var du := absf(wet.get_pixel(x,y).get_luminance() - base)
 				if du < .035: continue
-				var uv := Vector2(float(x) / w, float(y) / h)
+				var uv := Vector2(.5 + (x - .5 * w) * 9. / (16. * h), float(y) / h)
 				if uv.x > .39 and uv.x < .95 and uv.y > .67: changed += 1
-				if absf(uv.x - .132 - uv.y * .33) < .038 and uv.y < .56:
-					if pillar < 8: print("Coluna ", uv, " ", wet.get_pixel(x,y), " ", dry.get_pixel(x,y))
-					pillar += 1
+				# Isole a borracha da coluna, que afina em direção ao painel.
+				var axis := .14 + uv.y * .30
+				var radius := .062 * (1. - uv.y)
+				if base < .04 and absf(uv.x - axis) < radius and uv.y < .56: pillar += 1
 				if uv.y < .38 and uv.x > .40: sky += 1
 		print("Visada ", sky, "  Painel ", changed, "  Coluna ", pillar)
 		if changed != 0 or sky == 0 or pillar != 0:

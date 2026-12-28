@@ -67,24 +67,28 @@ void vertex() {
 	float d = distance(CAMERA_POSITION_WORLD.xyz,vec3(p.x,h,p.y));
 	float count = 1.0 - smoothstep(far_distance*.46,far_distance,d);
 	float height = (.31+.64*jitter.z)*count;
-	if(abs(p.x-30.)<188. && abs(p.y)<725.) height *= .46;
+	// Keep grass short inside the airfield fence.
+	if(abs(p.x-30.)<188. && abs(p.y)<725.) height *= .36;
 	vec2 uv = (p/16.+1024.5)/2049.;
 	vec3 a = textureLod(countryside,uv,0.).rgb;
 	float tilt = TAU*jitter.z;
 	mat2 rot = mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)));
 	vec2 tuft = rot*VERTEX.xz*step_size;
 	float gust = sin(TIME*2.27+p.x*.62+p.y*.27)*.078;
-	vec2 lean = vec2(gust+.04,gust*.56)*UV.y;
+	vec2 lean = vec2(gust+.04,gust*.56)*UV.y*min(1.,height*1.8);
 	float y = VERTEX.y*height;
 	if(h <= -17.98 || count<.002 || trimmed(p) || a.g<a.r*.78){
 		VERTEX=vec3(p.x,h-1.,p.y);
 	}else{
 		VERTEX=vec3(p.x+tuft.x+lean.x,h-.036+y,p.y+tuft.y+lean.y);
 	}
-	tone = a * mix(vec3(.099,.122,.082),vec3(.91,.91,.57),UV.y) * (.74+.67*jitter.x);
+	tone = a * mix(vec3(.42,.5,.32),vec3(1.38,1.28,.78),UV.y) * (.82+.46*jitter.x);
 	NORMAL = vec3(0.,1.,0.);
 }
 void fragment(){
+	// On the back of a blade the renderer flips the normal. Light both faces
+	// like the canopy so the meadow does not shimmer black against the sun.
+	NORMAL = VIEW_MATRIX[1].xyz;
 	ALBEDO = tone;
 	ROUGHNESS = .98;
 }

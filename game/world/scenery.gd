@@ -120,6 +120,38 @@ func _airfield() -> void:
 	props.part(Vector3(0,4.19,12.6),Vector3(45,1.22,.84),TEAL)
 	props.part(Vector3(0,3.59,12.65),Vector3(45,.09,.89),ORANGE)
 	_label(center+Vector3(-13.05,4.19,0),"AEROCLUBE   •   SERRA DO VENTO",.79,-PI/2)
+	# Landside entrance, colonnade, louvres and rain gutters.
+	for i in range(-4,5):
+		var x := float(i)*4.61
+		detail.part(Vector3(x,2.32,-9.571),Vector3(3.73,2.04,.164),TEAL)
+		detail.part(Vector3(x,2.32,-9.674),Vector3(3.51,1.88,.084),GLASS,Vector3.ZERO,Props.GLASS)
+		detail.part(Vector3(x,1.16,-9.748),Vector3(3.98,.21,.47),WHITE)
+		detail.part(Vector3(x,3.756,-9.9),Vector3(4.22,.131,1.19),POST)
+		for j in [-1,0,1]:
+			detail.part(Vector3(x+j*.887,2.3,-9.754),Vector3(.055,1.98,.056),BONE)
+		if absi(i)==2:
+			detail.part(Vector3(x,1.53,-9.908),Vector3(3.42,3.06,.211),TEAL)
+			for sign_x in [-1,1]:
+				detail.part(Vector3(x+.828*sign_x,1.79,-10.023),Vector3(1.541,2.396,.053),GLASS,Vector3.ZERO,Props.GLASS)
+				detail.post(x+.128*sign_x,-10.11,.034,.724,METAL,1.1)
+	for side in [-1.,1.]:
+		for i in 4:
+			var z := -6.64 + i*4.39
+			detail.part(Vector3(21.573*side,2.45,z),Vector3(.171,2.012,3.55),TEAL)
+			detail.part(Vector3(21.683*side,2.45,z),Vector3(.075,1.83,3.36),GLASS,Vector3.ZERO,Props.GLASS)
+			detail.part(Vector3(21.72*side,2.45,z),Vector3(.054,1.84,.063),BONE)
+			detail.part(Vector3(21.91*side,3.7,z),Vector3(1.12,.13,3.89),TEAL)
+		for z in [-9.63,9.63]:
+			detail.post(21.37*side,z,.073,4.42,METAL)
+		detail.part(Vector3(side*20.7,4.98,0),Vector3(.27,.51,19.),TEAL)
+	# Roof ventilation equipment grouped away from the lookout.
+	for x in [11.5,14.1,16.7]:
+		detail.part(Vector3(x,5.21,-4.17),Vector3(1.91,.94,2.71),WHITE)
+		detail.post(x,-4.17,.723,.08,RUBBER,5.68)
+		for j in range(-3,4):
+			detail.part(Vector3(x+j*.169,5.78,-4.17),Vector3(.021,.021,1.22),METAL)
+	detail.part(Vector3(0,3.654,-10.818),Vector3(15.,1.019,.294),TEAL)
+	_label(center+Vector3(11.021,3.65,.0),"AEROCLUBE   •   ENTRADA",.682,PI/2)
 	for i in range(-20,21,4):
 		detail.part(Vector3(i,2.1,11.8),Vector3(.24,4.2,.24),WHITE)
 		detail.part(Vector3(i,2.1,9.72),Vector3(.1,4.2,.11),METAL)
@@ -191,6 +223,16 @@ func _hangar(p: Vector3, number: int) -> void:
 		for s in [-1,1]:
 			detail.part(Vector3(18.56*s,4.48,k*4.8),Vector3(.21,9.0,.24),METAL)
 			detail.part(Vector3(18.9*s,8.94,k*4.8),Vector3(.28,.33,.28),BONE)
+			# Side-window mullions and upper rain pipe.
+			detail.part(Vector3(18.677*s,7.63,k*4.8),Vector3(.08,1.28,.072),POST)
+			detail.part(Vector3(18.94*s,8.79,k*4.8),Vector3(.184,.203,4.8),METAL)
+			if absi(k)==3: detail.post(18.995*s,k*4.8,.092,8.75,METAL)
+	for k in range(-3,4):
+		detail.part(Vector3(k*5,7.669,-16.743),Vector3(.239,1.22,.261),POST)
+	detail.part(Vector3(11.14,1.91,-16.648),Vector3(5.3,3.82,.299),stripe,Vector3.ZERO,Props.WALL)
+	detail.part(Vector3(11.14,3.99,-17.197),Vector3(5.91,.16,1.47),METAL)
+	for k in 7:
+		detail.part(Vector3(-14.+k*.816,4.729,-16.65),Vector3(.31,2.,.29),POST)
 	_label(p+Vector3(-17.1,8.39,0.), "HANGAR   0%d" % (number+1),1.0,-PI/2)
 	env.obstacles.add_box(p+Vector3.UP*5.18,Vector3(33.7,10.36,37.4),0,&"hangar")
 
