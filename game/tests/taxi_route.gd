@@ -198,6 +198,8 @@ func _decide() -> void:
 		Stage.SOUTH:
 			target_heading = PI + atan2(x - 57., 16.)
 			if z < 410.: speed = 6.
+			# Bleed off excess speed on the straight before the 36 A turn.
+			elif f.gs_kt > 7.9: brake = true
 			if z > 488.: _next(Stage.RIGHT)
 		Stage.RIGHT:
 			if f.heading_deg > 270. - LEAD_DEG: _next(Stage.WEST)
@@ -241,7 +243,7 @@ func _decide() -> void:
 	pad.press(JOY_BUTTON_RIGHT_SHOULDER, rudder > 0)
 	pad.press(JOY_BUTTON_A, brake)
 	pad.move(JOY_AXIS_LEFT_Y, float(pull))
-	var motor := clampf(.115 + (speed - f.velocity.length()) * .12, 0., .33)
+	var motor := clampf(.052 + (speed - f.velocity.length()) * .12, 0., .33)
 	if speed == 0. or brake: motor = 0.
 	elif stage >= Stage.ROLL: motor = 1.
 	var change := motor - f.throttle

@@ -34,12 +34,14 @@ A hipótese era que o leme digital permitisse fazer as três curvas sem sair do 
 
 | Medida | Sem atraso extra | Com atraso de 300 ms |
 |---|---:|---:|
-| Táxi até parar no eixo | 473,3 m | 476,8 m |
-| Maior desvio lateral na reta paralela | 0,64 m | 1,60 m |
-| Velocidade máxima no táxi | 11,71 nós | 11,72 nós |
-| Ações de leme até 50 m de altura | 21 | 26 |
-| Corrida até sair do chão | 381,2 m | 381,2 m |
-| Tempo desde o início até 50 m de altura | 159,3 s | 160,4 s |
+| Táxi até parar no eixo | 472,7 m | 476,4 m |
+| Maior desvio lateral na reta paralela | 0,74 m | 1,68 m |
+| Velocidade máxima no táxi | 11,61 nós | 11,61 nós |
+| Ações de leme até 50 m de altura | 27 | 26 |
+| Corrida até sair do chão | 379,6 m | 379,7 m |
+| Tempo desde o início até 50 m de altura | 162,5 s | 163,7 s |
+
+Com o novo [modelo de hélice](helice.md), o avião manteve mais velocidade em marcha lenta. No primeiro ensaio com atraso, chegou à segunda curva a 11 nós, teve 102 amostras de rodas na grama e reprovou. O piloto de teste passou a usar menos manete na reta e a frear antes dessa curva se ainda estiver acima de 7,9 nós. As duas entradas na curva ficaram perto de 7 nós. Os limites de aprovação permaneceram iguais.
 
 As duas rodadas passaram nas 32 verificações. As três rodas permaneceram sobre o pavimento nas amostras em solo, com as 110.711 árvores e os aviões estacionados presentes. O teste também confere a orientação das placas 36 e 18, as dicas, a parada antes da corrida e a subida sem danos. Os limites de regressão incluem desvio inferior a 3 m na reta, táxi abaixo de 13 nós e corrida entre 300 e 450 m. As medições não avaliam o conforto do controle físico nem a latência de uma conexão Bluetooth.
 

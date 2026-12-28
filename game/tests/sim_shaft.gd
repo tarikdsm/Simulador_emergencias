@@ -129,7 +129,16 @@ func _start_stop() -> void:
 	for i in 2 * HZ:
 		f.step(DT, {"starter":true, "brake":1.0})
 	print("RESTART t=2s running=%s rpm=%.1f" % [f.engine_running, f.rpm])
-	_check(f.engine_running and f.rpm > 500.0, "starter turns shaft")
+	_check(f.engine_running and f.rpm > 670.0 and f.rpm < 900.0, "starter turns shaft")
+	_check(f.throttle == 0.0 and f._start_air_s>0., "starter leaves lever at idle")
+	for i in 4 * HZ: f.step(DT, {"throttle":0.0, "brake":1.0})
+	_check(f._start_air_s == 0.0 and absf(f.rpm-idle)<2.0, "start air returns to normal")
+	f.engine_running = false
+	f.rpm = 0.0
+	for i in HZ: f.step(DT, {"starter":true, "power_limit":.05, "brake":1.0})
+	_check(f.engine_running and f.power<=.05 and f._start_air_s>0., "limited during start")
+	f.step(DT, {"fuel":false, "brake":1.0})
+	_check(not f.engine_running and f._start_air_s==0., "fuel cutoff cancels start")
 	f.reset(Vector3.UP * 900.0, 85.0)
 	for i in 6 * HZ:
 		f.step(DT, {"supply":false})

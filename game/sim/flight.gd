@@ -114,6 +114,7 @@ var _neutral := 0.0
 var _stuck_elevator := 0.0
 var _heat_s := 0.0
 var _starter_s := 0.0
+var _start_air_s := 0.0
 var _pitot_pa := 0.0
 var _pending: Array[Dictionary] = []
 var _dent_severity := {}
@@ -192,6 +193,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	volts = 28.0
 	battery = 1.0
 	_starter_s = 0.0
+	_start_air_s = 0.0
 	_heat_s = 0.0
 	_pitot_pa = 0.0
 	_stuck_elevator = 0.0
@@ -428,11 +430,21 @@ func _systems(dt: float, c: Dictionary) -> void:
 	_starter_s = _starter_s + dt if start else 0.0
 	if not feeding or not ignition or not capable:
 		engine_running = false
+		_start_air_s = 0.0
 	elif rpm > 500.0 or _starter_s > 0.76:
+		# One-button start includes a brief partial throttle opening on the
+		# stand. Do not change the lever, bypass an engine fault, or apply
+		# this during a windmilling relight in the air.
+		if dynamic_propulsion and not engine_running and start and on_ground and gs_kt<3.0:
+			_start_air_s = 1.35
 		engine_running = true
 	var requested := 0.0
 	if engine_running:
-		requested = minf(throttle,c.get("power_limit",1.0)) * smoothstep(0.075, 0.73, mixture)
+		var opening := throttle
+		if _start_air_s>0.0:
+			opening = maxf(opening,0.12*smoothstep(0.0,0.63,_start_air_s))
+			_start_air_s = maxf(0.0,_start_air_s-dt)
+		requested = minf(opening,c.get("power_limit",1.0)) * smoothstep(0.075, 0.73, mixture)
 		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * fire)
 		if failures.has(&"partial"):
 			requested *= 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
