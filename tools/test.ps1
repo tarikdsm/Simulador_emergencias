@@ -47,6 +47,7 @@ Invoke-FlightCheck 'sim_validation' 'SIMULATION .+failures=0'
 Invoke-FlightCheck 'sim_structure' 'STRUCTURE .+failures=0'
 Invoke-FlightCheck 'sim_wet' 'WET .+failures=0'
 Invoke-FlightCheck 'world_validation' 'WORLD .+failures=0'
+Invoke-FlightCheck 'fleet_validation' 'FLEET .+failures=0'
 Invoke-FlightCheck 'farm_validation' 'FAZENDA .+ 0 erros'
 Invoke-FlightCheck 'weather_validation' 'WEATHER .+failures=0'
 Invoke-FlightCheck 'sim_routes' 'ROUTES failures=0' @('populated')
@@ -58,6 +59,7 @@ Invoke-FlightCheck 'recorder_test' 'RECORDER .+failures=0'
 Invoke-FlightCheck 'perf_samples' 'SAMPLES .+failures=0'
 if (!$Quick) {
     Invoke-FlightCheck 'sim_stress' 'STRESS .+failures=0'
+    Invoke-FlightCheck 'fragment_test' 'FRAGMENT .+failures=0' @('--test')
     Invoke-FlightCheck 'perf_obstacles' 'OBSTACLES .+failures=0'
     Invoke-FlightCheck 'perf_contacts' 'AGL=7 filtered=true'
     Invoke-FlightCheck 'perf_replay' 'REPLAY failures=0'

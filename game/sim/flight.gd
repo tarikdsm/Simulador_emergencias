@@ -5,6 +5,7 @@ extends RefCounted
 const Aero := preload("res://sim/aero.gd")
 const Contacts := preload("res://sim/contact.gd")
 const Structure := preload("res://sim/structure.gd")
+const Fragment := preload("res://sim/fragment.gd")
 const BASE_ELEVATION := 750.0
 const TANK_L := 200.6
 const FIXED_MASS := 1012.23
@@ -81,6 +82,9 @@ var touchdown_kt := 0.0
 var impact := 0.0
 var damage := {}
 var detached := {}
+var fragments := {}
+var prop_angle := 0.
+var _integrating := false
 var dents := {}
 var compression := {}
 var flex: Dictionary[StringName, PackedVector4Array] = {}
@@ -113,6 +117,9 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	events.clear()
 	_pending.clear()
 	failures.clear()
+	fragments.clear()
+	prop_angle = 0.
+	_integrating = false
 	for part in PARTS:
 		damage[part] = 0.0
 		detached[part] = false
@@ -249,6 +256,7 @@ func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -
 		events.push_back(_event(&"damage", part, point, amount, kind))
 	if after >= 1.0 and part != &"fuselage":
 		detached[part] = true
+		if not _integrating: fragments[part] = Fragment.release(self,part,0.)
 		events.push_back(_event(&"detach", part, point, 1.0, kind))
 		if part == &"engine":
 			strike(&"prop", point, 1.0, kind)
@@ -485,7 +493,10 @@ func step(dt: float, controls: Dictionary) -> void:
 	_pending.clear()
 	time_s += dt
 	impact *= exp(-dt * 5.5)
+	_integrating = true
 	_systems(dt, controls)
+	if not detached.prop:
+		prop_angle = fposmod(prop_angle - dt*TAU*rpm/60.,TAU)
 	_controls(dt, controls)
 	_aero.evaluate(self)
 	_overspeed_loads(dt)
@@ -503,6 +514,15 @@ func step(dt: float, controls: Dictionary) -> void:
 	omega += accel * dt
 	_contacts.collide(self, old_position, old_basis, dt)
 	_structure.advance(self, dt)
+	_integrating = false
+	# Wait until the structural impulse has propagated. The visual frame can
+	# be several ticks later, or skipped entirely when seeking a recording.
+	if not events.is_empty():
+		for event in events:
+			if event.type==&"detach" and not fragments.has(event.part):
+				fragments[event.part] = Fragment.release(self,event.part,dt)
+	for part in fragments:
+		Fragment.advance(fragments[part],dt,env)
 	position += velocity * dt
 	var rate := omega.length()
 	if rate > 0.000001:

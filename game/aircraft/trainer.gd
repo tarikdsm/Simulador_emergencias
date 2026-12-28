@@ -13,7 +13,6 @@ const EYE := Vector3(-0.254, 0.572, -0.122)
 var environment
 var parts := {}
 var rest := {}
-var _prop_angle := 0.0
 var _wheel_speed := Vector3.ZERO
 var _horizon := ShaderMaterial.new()
 var _finish := Finish.new()
@@ -127,7 +126,6 @@ func eye() -> Transform3D:
 
 func reset() -> void:
 	_damage.reset(parts)
-	_prop_angle = 0.0
 	_wheel_speed = Vector3.ZERO
 	if _instruments:
 		_instruments.reset()
@@ -191,19 +189,20 @@ func sync(f: Flight, dt: float, cockpit: bool) -> void:
 	_panel(f, dt, cockpit)
 	_crew.sync(f, dt, cockpit)
 	_lights(f)
-	if not f.detached.tail:
-		parts.elevator.rotation.x = deg_to_rad(-23.0 * f.elevator)
-		parts.rudder.basis = Basis(Vector3(0, 1, .132).normalized(), deg_to_rad(22.0 * f.rudder))
+	var axes := Vector4(f.flaps,f.aileron,f.elevator,f.rudder)
+	var tail: Vector4 = f.fragments.tail.controls if f.fragments.has(&"tail") else axes
+	parts.elevator.rotation.x = deg_to_rad(-23.0 * tail.z)
+	parts.rudder.basis = Basis(Vector3(0, 1, .132).normalized(), deg_to_rad(22.0 * tail.w))
 	for s in [-1, 1]:
 		var side := "l" if s < 0 else "r"
-		if f.detached["wing_" + side]:
-			continue
+		var id := "wing_" + side
+		var controls: Vector4 = f.fragments[id].controls if f.fragments.has(id) else axes
 		var flap: Node3D = parts["flap_" + side]
-		flap.basis = Basis(Vector3(1, s*.029, -s*.016).normalized(), deg_to_rad(f.flaps))
-		flap.position = rest[flap.name].origin + Vector3(0, -.026, .08) * (f.flaps/30.)
+		flap.basis = Basis(Vector3(1, s*.029, -s*.016).normalized(), deg_to_rad(controls.x))
+		flap.position = rest[flap.name].origin + Vector3(0, -.026, .08) * (controls.x/30.)
 		var aileron: Node3D = parts["aileron_" + side]
 		aileron.basis = Basis(Vector3(1, s*.029, -s*.042).normalized(),
-			deg_to_rad(-s * f.aileron * (20. if s*f.aileron > 0. else 15.)))
+			deg_to_rad(-s * controls.y * (20. if s*controls.y > 0. else 15.)))
 	for i in 3:
 		var side: String = ["l","r","n"][i]
 		var bogie: Node3D = parts["bogie_" + side]
@@ -215,10 +214,11 @@ func sync(f: Flight, dt: float, cockpit: bool) -> void:
 		# The fixed end stays on its original socket. The other end follows
 		# the axle in all three directions, including lateral collapse.
 		spring.basis = Basis(Vector3.RIGHT, Vector3.UP + travel / rest[bogie.name].origin.y, Vector3.BACK)
+		if i == 2:
+			var rudder: float = f.fragments.gear_n.controls.w if f.fragments.has(&"gear_n") else f.rudder
+			bogie.rotation.y = deg_to_rad(-10. * rudder)
 		if f.detached["gear_" + side]:
 			continue
-		if i == 2:
-			bogie.rotation.y = deg_to_rad(-10. * f.rudder)
 		if f.on_ground and travel.y > -.025:
 			_wheel_speed[i] = f.velocity.dot(-f.basis.z) / (.165 if i == 2 else .203)
 		else:
@@ -229,13 +229,12 @@ func sync(f: Flight, dt: float, cockpit: bool) -> void:
 		parts.blades.visible = true
 		parts.blades.transparency = 0.
 	else:
-		_spin(f, dt, cockpit)
-	_damage.sync(f, dt, parts, rest, environment if environment else f.env)
+		_spin(f, cockpit)
+	_damage.sync(f, parts, rest)
 
 
-func _spin(f: Flight, dt: float, cockpit: bool) -> void:
-	_prop_angle = fposmod(_prop_angle - dt * TAU * f.rpm / 60., TAU)
-	parts.prop.rotation.z = _prop_angle
+func _spin(f: Flight, cockpit: bool) -> void:
+	parts.prop.rotation.z = f.prop_angle
 	var blur := smoothstep(220., 550., f.rpm)
 	parts.blades.visible = blur < 1.
 	parts.blades.transparency = blur

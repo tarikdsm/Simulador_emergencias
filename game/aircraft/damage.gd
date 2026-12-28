@@ -4,7 +4,7 @@ extends RefCounted
 ## As mesmas superfícies acompanham flexão, choque e desprendimento.
 
 const Flight := preload("res://sim/flight.gd")
-const Fragment := preload("res://aircraft/fragment.gd")
+const Fragment := preload("res://sim/fragment.gd")
 const NODES := {
 	&"fuselage": [&"fuselage", &"upholstery"],
 	&"wing_l": [&"wing_l", &"aileron_l", &"flap_l"],
@@ -58,7 +58,7 @@ func _wing(id: StringName, data: PackedVector4Array, parts: Dictionary, rest: Di
 			node.set_instance_shader_parameter(STATIONS[index], data[index])
 
 
-func sync(f: Flight, dt: float, parts: Dictionary, rest: Dictionary, terrain) -> void:
+func sync(f: Flight, parts: Dictionary, rest: Dictionary) -> void:
 	for id in [&"wing_l", &"wing_r"]:
 		if not _fragments.has(id):
 			_wing(id,f.flex[id],parts,rest)
@@ -68,13 +68,14 @@ func sync(f: Flight, dt: float, parts: Dictionary, rest: Dictionary, terrain) ->
 			_amount[id] = severity
 			_centres[id] = f.dents[id]
 			_apply(id, f.dents[id], severity, parts, rest)
-		if f.detached[id] and id != &"fuselage":
+		if f.fragments.has(id):
 			if not _fragments.has(id):
-				_fragments[id] = Fragment.new(id, parts[id], f)
+				parts[id].top_level = true
+				_fragments[id] = true
 				var seam := "break_" + String(id)
 				if parts.has(seam):
 					parts[seam].visible = true
-			_fragments[id].advance(dt, terrain)
+			parts[id].global_transform = Fragment.pose(f.fragments[id])
 
 
 func _apply(id: StringName, centre: Vector3, severity: float, parts: Dictionary, rest: Dictionary) -> void:

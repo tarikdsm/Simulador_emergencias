@@ -149,6 +149,7 @@ func _showcase(dt: float) -> void:
 	var t := _display_clock
 	var f := sortie.f
 	f.time_s = t
+	f.prop_angle = fposmod(-t * TAU * f.rpm / 60., TAU)
 	region.clock = t
 	f.position = _intro_center + Vector3(163.*sin(.086*t),12.*sin(t*.21),236.*sin(t*.05))
 	f.basis = Basis(Vector3.UP, deg_to_rad(-129.+3.*sin(t*.094))) * Basis(Vector3.BACK,deg_to_rad(6.5+3.1*sin(t*.19)))

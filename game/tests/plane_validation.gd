@@ -180,6 +180,8 @@ func _separation() -> void:
 	plane.sync(f, DT, false)
 	var p := plane.parts
 	var surface_original: Material = p.wing_l.get_surface_override_material(0)
+	for id in Flight.Fragment.PIVOTS:
+		_check(plane.rest[id].origin.is_equal_approx(Flight.Fragment.PIVOTS[id]), "Pivô de ruptura "+id)
 	var marks := {
 		&"wing_l":Vector3(-4.1,.88,-.52), &"wing_r":Vector3(5.,.89,.51),
 		&"engine":Vector3(.21,.0,-1.77), &"prop":Vector3(.0,-.92,-2.30),
@@ -203,18 +205,19 @@ func _separation() -> void:
 	plane.position += Vector3(340.,100.,-20.)
 	_near(p.wing_l.global_position.distance_to(before), 0., .001, "Vínculo do destroço")
 	for i in 720:
+		for step in 2: f.step(1./120.,{})
 		plane.sync(f,1./60.,false)
 	for id in plane._damage._fragments:
-		var debris = plane._damage._fragments[id]
+		var debris: Dictionary = f.fragments[id]
 		var pose: Transform3D = p[id].global_transform
 		_check(pose.is_finite(), "Transformação inválida " + id)
 		_near(pose.basis.determinant(),1.,.0001,"Rigidez " + id)
 		var low := INF
-		for probe in debris._probes:
-			var point: Vector3 = pose * (probe + debris._local_centre)
-			low = minf(low, point.y - debris._radius)
+		for probe in debris.probes:
+			var point: Vector3 = pose * (probe + debris.offset)
+			low = minf(low, point.y - debris.radius)
 		_near(low,env.level,.025,"Solo local " + id)
-		_check(debris._velocity.length() < .6, "Repouso " + id)
+		_check(debris.velocity.length() < .6, "Repouso " + id)
 	plane.reset()
 	for id in marks:
 		_check(not p[id].top_level and p[id].transform.is_equal_approx(plane.rest[id]), "Reset " + id)
