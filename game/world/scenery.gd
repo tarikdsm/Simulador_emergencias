@@ -183,10 +183,7 @@ func _airfield() -> void:
 		props.post(137+dx,381,2.31,.16,TEAL,3.92)
 		detail.post(137+dx,381,.16,.56,METAL,5.9)
 		env.obstacles.add_box(Vector3(137+dx,3,381),Vector3(4.52,6,4.52),0,&"tank")
-	for i in range(5):
-		_van(Vector3(142.,0.,271.+i*6.51),-.47,[ORANGE,WHITE,TEAL,METAL,BONE][i])
-	for i in [0,2,3,4,7,8,9]:
-		_van(Vector3(188.,0.,310.+i*3.12),PI*.5,[WHITE,ORANGE,TEAL,RUBBER,METAL,BONE][i%6])
+	preload("res://world/ground_fleet.gd").new().build(self, env)
 	for i in range(4):
 		_lamp(Vector3(148,0,69+i*86))
 	for x in [-89,212]:
@@ -243,22 +240,6 @@ func _lamp(p: Vector3) -> void:
 	detail.part(p+Vector3(-1.24,9.92,0),Vector3(.64,.18,.48), RUBBER)
 	detail.part(p+Vector3(-1.24,9.82,0),Vector3(.55,.04,.39), WHITE,Vector3.ZERO,Props.LIGHT)
 	env.obstacles.add_box(p+Vector3.UP*5.,Vector3(.18,10,.18),0.,&"pole")
-
-
-func _van(p: Vector3, yaw: float, paint: Color) -> void:
-	detail.place(p,yaw)
-	detail.part(Vector3(0,.78,0),Vector3(1.95,.92,4.68),paint)
-	detail.part(Vector3(0,1.54,-.45),Vector3(1.85,.79,3.57), GLASS,Vector3.ZERO,Props.GLASS)
-	detail.part(Vector3(0,1.61,-1.24),Vector3(1.94,1.02,2.18),paint)
-	detail.part(Vector3(0,2.,-.45),Vector3(1.93,.15,3.67),paint)
-	detail.part(Vector3(0,.61,2.38),Vector3(1.94,.29,.18),RUBBER)
-	for side in [-1,1]:
-		for dz in [-1.45,1.44]:
-			detail.part(Vector3(.947*side,.379,dz),Vector3(.74,.216,.74),RUBBER,Vector3(0,0,PI/2),Props.COLUMN)
-			detail.part(Vector3(1.065*side,.379,dz),Vector3(.37,.051,.37),POST,Vector3(0,0,PI/2),Props.COLUMN)
-		detail.part(Vector3(.68*side,.95,2.35),Vector3(.43,.27,.09),WHITE)
-	env.obstacles.add_box(p+Vector3.UP,Vector3(1.93,2.,4.7),yaw,&"van")
-	detail.place(Vector3.ZERO)
 
 
 func _blink(p: Vector3) -> void:
