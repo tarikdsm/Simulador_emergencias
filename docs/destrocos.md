@@ -21,7 +21,17 @@ a = r × n
 j = −(1 + e) vn / (1 + m a · I⁻¹ a)
 ~~~
 
-No solo, a sonda mais penetrada identifica o ponto de apoio e o terreno fornece a normal local. Em uma semiasa lenta, a projeção adicional das velocidades das demais sondas próximas ao piso evita a oscilação de um apoio a outro. A água amortece mais o movimento. As peças podem entrar em repouso depois de 0,37 s com baixas velocidades de translação e rotação. A posição e a orientação permanecem registradas.
+No solo, cada sonda esférica tem uma normal local e uma penetração assinada. Para um centro na altura `y`, piso em `h`, normal unitária `n` e raio `r`, a penetração é `r − (y − h) n.y`. Projetar o próprio raio reduzia o tamanho efetivo da sonda em uma encosta. Na placa de teste com raio de 15 cm e declividade de 120%, isso enterrava o apoio em 5,4 cm.
+
+O maior valor positivo determina a correção de posição e o primeiro impulso. Em aproximações abaixo de 0,5 m/s a restituição no piso é zero. Em baixa velocidade, todas as peças com várias sondas passam por uma projeção adicional dos contatos próximos. Uma segunda passagem nas manobras mais lentas corrige o efeito de um apoio sobre o outro. As normais e penetrações são reutilizadas dentro do subpasso. A água tem amortecimento próprio.
+
+### Equilíbrio em encostas
+
+O [passo de voo](../game/sim/flight.gd) fornece a gravidade e o fator de densidade do ar. Para decidir pelo repouso em solo seco, o simulador estima a reação por unidade de massa que equilibra o peso e o arrasto com a peça parada. A compressão normal precisa ser positiva. O módulo da carga tangencial deve ficar abaixo de 0,53 vezes essa compressão. Em ar parado, o limite corresponde a uma rampa de 53%.
+
+Quando duas sondas tocam planos diferentes, a simulação estima a repartição de carga pela projeção do centro de massa sobre o segmento entre os apoios. Exige que a linha da carga passe a menos de um quarto de raio desse segmento. Em uma cunha entre o solo e um tronco, a correção de posição segue a parede. O teste admite uma reação lateral compressiva se a distância até o obstáculo for de até 3 mm e a carga restante couber no limite de atrito do piso. Os impulsos laterais mantêm atrito e deixam a peça deslizar ao longo do tronco.
+
+O repouso exige 0,37 s em baixa velocidade com apoio. O teste com duas superfícies exige velocidade abaixo de 0,15 m/s e rotação abaixo de 0,20 rad/s. A posição e a orientação ficam registradas. Uma peça que já entrou em repouso não volta a se mover se o vento mudar.
 
 ### Coberturas e pontes
 
@@ -35,13 +45,15 @@ O fragmento usa a sonda mais penetrada para corrigir a altura e aplicar o mesmo 
 $g = ".\.engine\Godot_v4.8-stable_win64_console.exe"
 & $g --headless --path game --script res://tests/fragment_test.gd -- --test
 & $g --headless --path game --script res://tests/plane_validation.gd -- --test
-& $g --headless --fixed-fps 120 --path game --script res://tests/perf_fragment_rest.gd -- --test --slopes
+& $g --headless --fixed-fps 120 --path game --script res://tests/perf_fragment_rest.gd -- --test --slopes --trace
 & $g --headless --fixed-fps 120 --path game --script res://tests/perf_fragments.gd -- --test --paired --endurance
+& $g --headless --path game --script res://tests/crush_review.gd -- --test
+& $g --windowed --path game --audio-driver Dummy --resolution 1280x720 --script res://tests/crush_review.gd -- --test --capture
 ~~~
 
-O [ensaio de impactos e saltos no tempo](../game/tests/fragment_test.gd) separa o motor a 86 m/s contra uma parede de 5 cm e um tronco estreito. Confere a reversão da velocidade normal e a dissipação de energia em impulsos isolados. No pátio, uma asa atinge o poste a 3,38 s. Seis conjuntos se separam ao longo da queda. A hélice e a asa direita colidem com o hangar. O ensaio compara os estados de cada peça passo a passo e salta para nove instantes em ordem irregular. Também verifica o retorno ao voo original.
+O [ensaio de impactos e saltos no tempo](../game/tests/fragment_test.gd) separa o motor a 86 m/s contra uma parede de 5 cm e um tronco estreito. Confere a reversão da velocidade normal e a dissipação de energia em impulsos isolados. No pátio, uma asa atinge o poste. Sete conjuntos se separaram na revisão de 30/12/2026. A hélice e a asa direita colidiram com o hangar. O ensaio compara os estados de cada peça passo a passo e salta para nove instantes em ordem irregular. Também verifica o retorno ao voo original.
 
-As 1.490 verificações dessa trajetória passaram na versão de desenvolvimento do Windows com a transferência de massa ativa. A caixa-preta preservou a trajetória em todas as buscas. A conferência independente da malha está no [teste do modelo](../game/tests/plane_validation.gd).
+As 1.494 verificações dessa trajetória passaram na versão de desenvolvimento do Windows com a transferência de massa ativa. A caixa-preta preservou a trajetória em todas as buscas. A conferência independente da malha está no [teste do modelo](../game/tests/plane_validation.gd).
 
 ### Verificação do apoio
 
@@ -49,11 +61,54 @@ As 1.490 verificações dessa trajetória passaram na versão de desenvolvimento
 
 Antes da correção, cinco peças atravessavam a cobertura até o chão interno e três permaneciam ativas após 20 s. Com o apoio, todas ficaram sobre o topo a 10,36 m e entraram em repouso. As 70 verificações incluem também uma plataforma girada de 10 cm de espessura, um impacto a 86 m/s, sobreposições iniciais, descida pela borda, contato inferior e contato simultâneo com uma parede.
 
-A opção `--slopes` solta cada peça junto a 32 árvores da base, em pontos igualmente espaçados no arquivo de posições. Na revisão de inércia, 187 de 256 trajetórias registraram uma ou mais colisões. Após 40 s, 215 peças tinham entrado em repouso e 41 ainda estavam ativas. Nenhuma ultrapassou cem contatos com obstáculos. Em piso e cobertura plana, todas as peças entraram em repouso.
+### Rampas e encostas em 30/12/2026
+
+**Hipótese e critério.** O repouso deve eliminar a alternância espúria de contatos e preservar o deslizamento quando as forças superam a aderência. A placa de quatro apoios percorre 15 cenários de oito segundos a 120 Hz. O teste exige erro de contato inferior a 0,1 mm, imobilidade dos casos estáveis entre 4 e 8 s e perda de altura dos casos móveis. O maior erro nas rampas sintéticas ficou abaixo de 0,001 mm. Esse número mede a integração perto da origem, em planos conhecidos.
+
+| Condição da placa | Resultado aos 8 s |
+| --- | --- |
+| Rampas de 52% e 54% em ar parado | Repouso e descida a 0,039 m/s, respectivamente |
+| Declividades de 80%, 120% e 300% | Descida a 0,729, 1,482 e 2,691 m/s |
+| Rampa de 80%, parede a jusante ou a montante | Parada após oito contatos ou descida livre, respectivamente |
+| Rampa de 51%, vento de 15 m/s a favor da descida | 0,278 m/s com a densidade de referência e repouso a 10% dela |
+| Rampa de 80%, vento contrário de 25 m/s | Repouso com a densidade de referência e 0,244 m/s com metade dela |
+| Rampa de 45%, vento favorável de 10 m/s | Repouso com g = 9,80665 m/s² e 0,101 m/s com g = 2 m/s² |
+
+A opção `--slopes` solta oito peças junto a cada uma de 32 árvores igualmente espaçadas no arquivo de posições. Entre 35 e 40 s, uma descida precisa perder mais de 10 cm de altura e percorrer em linha reta mais de metade do caminho acumulado. A opção `--trace` mostra os valores por peça. Na série fixa, o teste também exige ao menos uma descida e nenhuma peça acima de cem contatos com obstáculos.
+
+| Versão | Em repouso aos 40 s | Descendo | Fora do critério de descida | Mais de 100 contatos |
+| --- | ---: | ---: | ---: | ---: |
+| Revisão de inércia | 215 | 38 | 3 | 0 |
+| Projeção em todas as peças com teste de rampa | 197 | 59 | 0 | 1 |
+| Normais por sonda e apoio lateral | 198 | 58 | 0 | 0 |
+
+As 379 verificações passaram. Das 256 trajetórias, 189 tocaram algum obstáculo e 60 continuavam ativas aos 20 s. Nos cinco segundos finais, a menor queda das peças ainda móveis foi de 11,3 cm e a menor razão entre deslocamento e percurso foi 0,753. O máximo de contatos foi 54, na perna direita do trem junto à árvore de índice 0.
+
+O trem dianteiro junto à árvore 27 exemplifica uma trava física. O terreno local exigia coeficiente de atrito de aproximadamente 0,56. A reação normal do tronco reduziu a demanda no piso para 0,13. O protótipo sem esse apoio acumulou 868 contatos. Com o ajuste completo, a perna parou aos 6,475 s após seis contatos. O contador de colisões laterais continuou ativo em cada impacto.
+
+Uma busca suplementar usou os índices `(7919 i + 7883) mod N` para i de 0 a 111, onde N é o total de registros de `trees.bin`. Aos 40 s, 706 das 896 peças estavam em repouso e 189 atendiam ao critério de descida. A perna restante perdeu 9,38 cm entre 35 e 40 s, percorreu 19,1 cm sem inverter a descida e parou aos 48,97 s. Duas asas ultrapassaram cem contatos. A asa esquerda da amostra 20 percorreu 2,74 m entre 5 e 10 s enquanto tocava o tronco. A direita da amostra 44 caiu 13,15 m e parou aos 3,23 s. O contador inclui impulsos sucessivos durante uma raspagem. O limite de cem serve para detectar regressões na série fixa.
+
+### Esmagamento da cabine
+
+**Hipótese e critério.** Em uma compressão lateral, o painel rígido, as hastes dos pedais e as botas podiam atravessar a porta ou o piso. O [ensaio de esmagamento](../game/tests/crush_review.gd) aplica sequências espelhadas de um, dois, três e seis choques em cada conjunto. Os valores de trabalho usados na entrada do modelo são 75 kJ no motor, 68 kJ na cabine e 14 kJ na cauda. O integrador limita a energia transferida. Após a convergência, o ensaio acrescenta dano visual de 90% e, no caso de três choques, expõe as junções para inspeção. A montagem é uma prova de deformação controlada.
+
+O [ajuste do painel](../game/aircraft/frame.gd) estima uma base comum a partir de dois apoios laterais, do piso e de uma seção junto ao assento. A transição ocorre entre 18 e 36 mm de compressão. Uma reserva de até 4 cm acomoda o vinco local. Os instrumentos e pedais acompanham a base. O [piloto](../game/aircraft/crew.gd) alcança as novas posições do manche e da manete, com as [botas ligadas aos pedais](../game/aircraft/crew.gdshader). O ajuste preserva a câmera, as dimensões das mãos e a posição do tronco.
+
+O ensaio sem janela passou em 542 verificações. No caso de três choques, os deslocamentos medidos foram 33,2 cm no motor, 22,1 cm na fuselagem e 7,8 cm na cauda. A diferença entre os deslocamentos das duas metades nas junções ficou abaixo de 0,01 mm. O teste também verifica a continuidade da pose na ruptura, a visibilidade das faces internas, as pegas das mãos, os pedais nos batentes e a restauração após reinício.
+
+Com `--capture`, as 616 verificações incluem 25 PNG em `.cache/ciclo03/destrocos/` e 24 comparações de oclusão a 1280 × 720. A câmera lateral observa a região abaixo das janelas com o interior visível e oculto, sem sombras solares. O ensaio conta pixels cuja diferença em algum canal RGB supera 0,15 e exige menos de 0,005% da imagem. Com o painel fixo, de 11.404 a 25.730 pixels ultrapassaram o limiar. Com o ajuste, 21 casos ficaram em zero e os outros três em um pixel. No avião íntegro, as imagens de controle no solo, no ar e na cabine foram idênticas antes e depois. As vistas das junções expostas não mostraram frestas novas no motor ou na cauda.
+
+As 31 [sondas de deformação na GPU](danos-visuais.md) passaram em três execuções no Godot 4.8 Forward+ com uma GeForce RTX 3070 Laptop a 1920 × 1080. A comparação ABBA de 144 quadros por estado manteve 333 chamadas e 334.624 primitivas. A mediana dos três p50 da GPU foi 1,300 ms com a curva zerada e 1,296 ms com a curva ativa. A diferença de 0,004 ms é menor que a dispersão entre execuções.
 
 ### Tempo por passo e memória
 
 O [ensaio de desempenho](../game/tests/perf_fragments.gd) cronometra o avanço da sessão e a gravação de comandos. A meta é manter o percentil 95 abaixo de 1 ms por passo a 120 Hz em voo e no impacto. A opção `--paired` repete as rupturas imobilizando os destroços já separados e compara a assinatura do movimento, dos danos e dos eventos da aeronave em cada passo. A opção `--endurance` preenche a gravação circular e mede a memória aos 60, 120 e 180 s.
+
+Na execução pareada de 30/12/2026 em Godot 4.8 sem janela, os p95 foram 0,102 ms em voo, 0,342 ms no poste, 0,362 ms na encosta e 0,221 ms no rio. A assinatura do avião coincidiu passo a passo. Todas as peças pararam aos 7,70 s no poste, 8,96 s na encosta de desempenho e 4,80 s no rio. Esse percurso na encosta é distinto das 32 quedas de 40 s.
+
+Uma comparação de custo avaliou a reutilização dos planos de contato. A hipótese era evitar repetir consultas de altura a cada projeção. Cada versão recebeu os mesmos 720 estados de uma encosta com oito peças móveis, em quatro passagens por versão na ordem ABBA BAAB. O p50 por passo das oito peças caiu de 472 para 423 µs e o p95 de 821 para 581 µs nessa execução. A bancada mediu apenas o avanço dos destroços entre 6 e 12 s na árvore 0. Os tempos variam com a carga da máquina.
+
+Uma segunda execução com `--paired --endurance` manteve o p95 dos quatro percursos em até 0,414 ms. A gravação de 180 s reteve 481 estados. Com quatro peças separadas, o uso de memória acima do início foi de 16,80 MiB aos 120 e aos 180 s. No avião íntegro, foi de 12,24 MiB nos dois instantes. Houve passos isolados acima do intervalo de 8,33 ms da simulação, com máximos de 10,17 ms com peças e 40,27 ms no avião íntegro. O ensaio não identifica a causa desses picos.
 
 A série histórica abaixo antecede a [transferência de massa e o tensor completo](inercia.md). Na revisão de inércia o teste pareado registrou o fim do movimento aos 7,59 s no poste, 9,96 s na encosta e 4,80 s no rio. A trajetória do corpo principal coincidiu em cada passo entre as execuções com os fragmentos livres e imobilizados após a separação.
 
@@ -71,5 +126,7 @@ Na janela de 0,1 s antes até 0,5 s após a colisão com o poste, o p95 mediano 
 Nas buscas de 29 passos após o poste, o p95 mediano foi 6,92 ms. A gravação longa, com perda das três pernas do trem e da hélice em altitude, manteve 481 estados a cada segundo completo após encher o buffer. O aumento da memória interna do Godot foi de 12,27 MiB aos 120 s e 12,26 MiB aos 180 s. Sem ruptura, permaneceu em 10,08 MiB nas duas leituras. Esses valores excluem os recursos previamente carregados da cena e os vetores usados para cronometrar o teste.
 
 ## Limitações
+
+O equilíbrio em dois apoios usa uma normal média ponderada. O cálculo não resolve simultaneamente todas as forças e torques de um conjunto de contatos. A busca próxima ao solo cobre até onze raios na vertical, com base nas inclinações da malha atual. O perfil aparente da cabine depende de uma transformação aproximada do painel e de um único vinco por conjunto. Os ensaios de oclusão cobrem duas vistas laterais. Outras direções de choque ou deformações extremas ainda podem causar sobreposição de bancos, cabos e chapas. A representação do piloto não modela forças no ocupante.
 
 Os contatos são aproximados. O simulador usa um número pequeno de sondas por conjunto e resolve até um impacto de obstáculo por peça a cada subpasso, além dos apoios. O teto físico é o topo plano da caixa de colisão. Telhas e inclinações da cobertura visual não são representadas. O simulador não calcula força de retorno dos fragmentos sobre o avião, colisão entre destroços, deformação posterior à ruptura ou danos aos edifícios. O contato de um fragmento com a água é mais simples que a amerissagem do avião. A transferência de massa e momento é medida no instante de ruptura, antes das forças externas. Os parâmetros não equivalem a ensaios de materiais.

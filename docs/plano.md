@@ -32,8 +32,27 @@ Construir um voo completo e repetível no Windows, em português, com o DualSens
 | Imagem | [Clima, luz e chuva](clima.md), [assento do piloto](aeronave.md) e [região](regiao.md) | Ampliar as medições para outras placas |
 | Tempo de quadro | [Perfis de CPU e GPU](desempenho.md) em trajetórias repetidas | Distribuição de carga em computadores de entrada |
 
-O [fechamento da alfa 0.2.0](retomada.md) identifica a versão empacotada e registra o que falta testar com o controle físico.
+A [retomada de 0.2.0](retomada-02.md) conserva o histórico daquela versão.
+
+## Revisão da alfa 0.3.0
+
+A avaliação do jogador confirmou a resposta do controle PS5. Preservar o mapeamento, o curso das superfícies e a curva dos analógicos. A prioridade atual é explicar as forças durante a manobra, a queda da velocidade horizontal em alto ângulo de ataque e as causas do fogo.
+
+| Objetivo | Experimento e critério |
+| --- | --- |
+| Manobras e assistência | [Impulso, estol e transferência entre modos](manobras.md). Sem correção direta de velocidade, sem reentrada em estol na bateria de transferência |
+| Vento e carga | [Balança](tunel.md) com seis componentes, dez pontos nas asas e [comparações reproduzíveis](ensaios-03.md). O voo e a bancada usam a mesma aerodinâmica do PT-SDV |
+| Causa do fogo | [Cofre e propulsão](motores.md). Comprovar alimentação, filme, aquecimento, ignição e extinção. Confirmar consumo e continuidade ao rever o voo |
+| Outros veículos | [Montagem de GLB, OBJ e STL](modelos-tunel.md) separada da dinâmica do treinador. Validar escala, orientação, área exposta e sinal do momento |
+| Acidentes | [Repouso e esmagamento](destrocos.md). Distinguir rolamento, oscilação e descida na encosta. Confirmar [ordem e estabilidade dos impactos](contato.md) |
+| Piloto | [Seis sensores e cabine](piloto.md). Separar queda livre, forças inerciais, fumaça, doses, desmaio e recuperação. Preservar o estado e os eventos em cada posição do gravador |
+| Visualização do vento | [Corte e volume](volume.md). Testar fechamento de vazão, paredes e abertura nos dois sentidos. [Reabrir o VTI](volume-vtk.md) e comparar com o corte escolhido |
+| Outros modelos de asa | [Planador com dobradiças e linha sustentadora](asa-finita.md). Conservar a geometria na posição neutra e fechar a integral da carga nas duas asas |
+| Conforto | [HUD e painéis](conforto.md). Reduzir as leituras simultâneas, testar teclado e controle, reter alertas e permitir inspeção detalhada sob demanda |
+| Desempenho | Comparar [túnel, gravador e voo](otimizacao-tunel.md) com percurso, janela e qualidade constantes. Verificar visualmente os cenários, a cabine e o painel de ensaios |
+
+O [registro de retomada](retomada.md) reúne a versão local, os resultados e as limitações.
 
 ## Próximos ciclos
 
-Comparar o [modelo de massa assimétrica](inercia.md) com mais regimes de carga e centragem. Verificar o repouso de destroços em encostas. Comparar deformação local contra ensaios de impacto. Criar um modelo de rotores específico antes de introduzir helicópteros. Avaliar transmissão progressiva de terreno maior a partir dos tempos de quadro medidos.
+Calibrar o [modelo de massa e centragem](inercia.md), as polares e a dinâmica lateral com dados de ensaio. Ampliar a deformação local com curvas de esmagamento medidas. Medir movimento relativo entre piloto, cintos, assento e interior. Comparar a balança e as linhas de corrente com dados experimentais. Para levar outros veículos ao voo, definir juntas, massas, inércias, aerodinâmica e limites específicos. Um helicóptero exige um modelo próprio de rotor e autorrotação. Um paraquedista exige velame flexível, tirantes, corpo e carga acoplados. A extensão do terreno depende das medições de tempo de quadro.

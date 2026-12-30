@@ -33,9 +33,13 @@ O mapa e a ajuda incluem uma dica referente à situação atual. O avião contin
 
 ### Pausa e revisão
 
-**Rever voo** abre a linha do tempo do voo atual. **Salvar voo** permite guardar até dois minutos em um dos seis espaços locais. Para retomar de uma gravação, abra **Voos salvos** no início. Nessa tela há também o exemplo **Pedra no céu**. Durante a revisão, L3 ou I focaliza o impacto, e cada nova pressão troca o lado da asa. Quadrado ou F5 assume os comandos como treino. No voo normal, L3 continua controlando a faixa de instrumentos.
+**Rever voo** abre a linha do tempo do voo atual. **Salvar voo** permite guardar até dois minutos em um dos seis espaços locais. Para retomar de uma gravação, abra **Voos salvos** no início. Na linha **EX**, troque o exemplo com ← / →. Há quatro opções, de **Pedra no céu** até **Impactos sucessivos**. Durante a revisão, L3 ou I focaliza o impacto, e cada nova pressão troca o lado da asa. Quadrado ou F5 assume os comandos como treino. No voo normal, L3 continua controlando a faixa de instrumentos.
 
-![Voos salvos com o exemplo e seis espaços locais](imagens/voos-salvos.png)
+![Voos salvos com o seletor de exemplos e seis espaços locais](imagens/voos-salvos.png)
+
+Em **Dados do voo**, **Enter / L2 + Cruz** marca a referência da [comparação de velocidades](manobras.md). Segure **Shift / L2** com ← / → para examinar um passo por vez. Com dois instantes distintos, **X / L2 + Quadrado** mostra a contribuição das forças para a variação horizontal. Repita para salvar o CSV e de novo para abrir a pasta. Volte com **Enter / L2 + Cruz**. Mover o cursor conserva a referência e fecha o cálculo anterior. Para ver o caminho do avião durante a pilotagem, ative **Configurações → HUD externo → Trajetória**.
+
+![Indicação de trajetória na câmera externa](imagens/trajetoria.png)
 
 Consulte os [comandos da revisão e o formato dos arquivos](cenarios.md) para conferir a compatibilidade de versões.
 

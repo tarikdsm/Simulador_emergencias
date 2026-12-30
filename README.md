@@ -1,6 +1,8 @@
 # Serra do Vento
 
-**Simulador aberto de emergências aéreas em português brasileiro** · Alfa jogável 0.2.0 · Windows x64 · Godot 4.8
+**Simulador aberto de emergências aéreas em português brasileiro** · Alfa jogável 0.3.0 · Windows x64 · Godot 4.8
+
+[Teste de vento](docs/tunel.md) · [Piloto e caixa-preta](docs/piloto.md) · [Manobras](docs/manobras.md) · [Retomada do desenvolvimento](docs/retomada.md)
 
 ![PT-SDV sobre a serra ao entardecer](docs/imagens/serra.png)
 
@@ -45,6 +47,48 @@ Ao soltar os gatilhos, a manete mantém a posição. O trem de pouso é fixo. Pa
 
 ![Instrumentos do PT-SDV vistos do assento do piloto](docs/imagens/cabine.png)
 
+## Teste de vento
+
+Entre em **Teste de vento** pelo menu inicial. A aeronave fica parada sobre uma balança virtual. Gire a câmera e experimente o leme, o profundor, os ailerons e os flaps. Ajuste a direção e a velocidade do vento, a gravidade, a pressão, a temperatura, a densidade, o combustível, a carga e os motores.
+
+Para repetir um ensaio, use **Vento → Salvar ou abrir condição…**. Os [três espaços](docs/condicoes-tunel.md) guardam até a fase da rajada, a posição das válvulas e o estado térmico do motor. Segure **L1** ou **R1** para ver os atalhos disponíveis.
+
+![Treinador na bancada de vento](docs/imagens/tunel.png)
+
+Comece por **Asa perfurada**. Aproxime a câmera, observe o jato pelas duas faces e abra **Sonda 3D**. Depois, em **Avaria**, selecione **Comparar com asa íntegra**. A análise sobrepõe as curvas das duas montagens e exporta os dados em CSV. **Gravar série** acompanha os transientes a 120 Hz.
+
+Para atravessar a asa com um [corte de velocidades](docs/volume.md), pressione **M → B → Z**. No controle, use **R1 + Quadrado → L3 → Create**. O volume tem 25 camadas e pode ser [aberto no ParaView](docs/volume-vtk.md). As forças do PT-SDV vêm do modelo de voo. O campo visual é uma aproximação local de baixa velocidade.
+
+Depois de **Comparar com asa íntegra**, feche a análise e abra o mapa. Pressione **P / touchpad** para ver **Atual − base**. Verde identifica o ar onde antes havia uma parede. **Z / Create** mostra a diferença no avião depois de calcular o volume.
+
+![Ar atravessando o furo da asa](docs/imagens/volume.png)
+
+Em **Motor → Instalação → Um turbojato**, compare a admissão com o escape na **Sonda 3D**. O [mapa do motor](docs/volume.md) mostra densidade local e vazão. Instale dois turbojatos e reduza uma das manetes para ver como o braço de cada motor muda a guinada.
+
+Em **Modelo**, monte o [planador articulado](docs/asa-finita.md), o paraquedas de carga ou um arquivo local. Para comparar as semiasas, selecione **Vetores → Carga nas asas**. Experimente a vista ampla com **Z / R1 + Triângulo**. **I / L1 + Triângulo** exibe as leituras avançadas. A aba **Atmosfera** permite levar o ar e a gravidade para o voo livre.
+
+Em **Pausa → Rever voo**, use **Touchpad ou T** para conferir as velocidades horizontal e vertical e o estado do motor. **Create ou F2** leva a condição selecionada à bancada estática. Quando voltar, a gravação estará no mesmo ponto.
+
+Na bancada aberta pela caixa-preta, use **F3 / L1 + Create** para [rever a sequência](docs/condicoes-tunel.md#rever-uma-sequência-de-voo). Pressione **I / L1** para comparar a velocidade horizontal com a vertical no mergulho. **Esc / Círculo** congela a amostra para novos ensaios. **F3 / Create** volta sem aplicar.
+
+[Guia do túnel](docs/tunel.md) · [Por que o motor pegou fogo?](docs/motores.md) · [Modelos GLB, OBJ e STL](docs/modelos-tunel.md) · [Verificação das manobras](docs/manobras.md)
+
+## Piloto e trajetória
+
+Em **Voos salvos**, selecione **EX** e use ← / →. **Mergulho quase vertical** já abre com dois instantes marcados. O avião passa de 27,6 para 62,7 m/s enquanto a velocidade horizontal cai para 0,028 m/s. Use **X no teclado ou L2 + Quadrado** para ver [quanto cada força contribuiu](docs/manobras.md). Pressione novamente para salvar em CSV. Use **Cruz / Espaço** para ver a saída do mergulho. Confira também **Fumaça na cabine** e **Impactos sucessivos** para investigar o que aconteceu com o piloto.
+
+![Velocidade e inclinação durante o mergulho](docs/imagens/mergulho.png)
+
+Para distinguir a direção do nariz do caminho real do avião, ative **Configurações → HUD externo → Trajetória**. O padrão **Essencial** mantém a tela livre. **L3 / H** oculta ou restaura o HUD. A [organização dos painéis](docs/conforto.md) também vale para a revisão e o túnel.
+
+Na pausa, **P / touchpad** abre o [relatório do piloto](docs/piloto.md). Escolha a cabeça, o pescoço, o tórax, a pelve ou um dos pés. Confira a carga em cada eixo, a temperatura, a pressão da cabine, o oxigênio e a fumaça. Em **Ocorrências**, volte ao instante do impacto, desmaio, recuperação, queimadura ou morte. Na caixa-preta, **P / R2** mostra o gráfico a 120 Hz. O modelo de jogo registra os desfechos sem tirar o comando do jogador.
+
+![Piloto em um ensaio de exposição à fumaça](docs/imagens/piloto.png)
+
+### Explorar os dados sem abrir o jogo
+
+Abra `build/SerraDoVento-Ensaios.html` no navegador ou extraia o pacote separado de ensaios. O [painel offline](docs/painel-ensaios.md) permite percorrer os quatro voos, sete volumes de vento e sete ensaios de bancada. Compare a asa e a hélice, confira o corte do jato direito ou abra CSV e VTI do jogo. Para gerá-lo a partir desta pasta de trabalho, use `python tools/ensaios.py` após importar o projeto.
+
 ## Escolha a emergência
 
 | Modo | O que experimentar |
@@ -52,10 +96,12 @@ Ao soltar os gatilhos, a manete mantém a posição. O trem de pouso é fixo. Pa
 | Voo livre | Sete pontos de partida, seis condições de céu e 18 eventos. Combine combustível, vento, altura, velocidade e falhas manuais, programadas ou aleatórias. |
 | Missões | Quinze desafios. Faça um circuito, enfrente panes, granizo, vento ou colisões, pouse no lago, vença a serra com flaps travados ou interrompa a decolagem na grama. |
 | Cenários | Três adaptações de ocorrências publicadas pela AAIB, pelo ATSB e pelo CENIPA. Crie e salve outros quatro cenários, com até três eventos por voo. |
-| Voos salvos | Reabra o exemplo com o meteorito ou uma das seis gravações locais. Para guardar o trecho mais recente, use **Pausa → Salvar voo**. |
-| Rever voo | Reveja os últimos dois minutos de comandos a 0,25×, 0,5×, 1× ou 2×. Retome um instante anterior como treino, sem alterar o recorde de missão. |
+| Voos salvos | Escolha um dos quatro exemplos ou uma das seis gravações locais. Para guardar o trecho mais recente, use **Pausa → Salvar voo**. |
+| Rever voo | Reveja até dois minutos a 0,25×, 0,5×, 1× ou 2×. Acidentes com risco persistente podem estender a gravação a três minutos após o choque. Retome um instante anterior como treino, sem alterar o recorde de missão. |
 
 A conclusão não abre um painel em pleno voo. Quando quiser, abra a pausa e consulte o relatório com a distância, o toque, os eventos e as avarias.
+
+As gravações desta versão usam `pt-sdv/5`. Conserve a versão anterior para reproduzir arquivos de física mais antiga. Os vídeos de demonstração e os pacotes locais ficam fora do repositório.
 
 ![Linha do tempo do voo com as falhas e o comando para retomar](docs/imagens/gravador.png)
 
@@ -75,17 +121,18 @@ O modelo de seis graus de liberdade avança a 120 Hz. Considera velocidade relat
 
 A região tem 32,768 km de lado, com pista principal de 1.200 m, duas pistas auxiliares, lagos, rios, campos, serra, 187 propriedades e mais de 110 mil árvores. A malha física e o relevo próximo usam as mesmas amostras de altitude. A região se repete nas bordas.
 
-**Limites da alfa.** Há um avião pilotável. A simulação de deformação é parcial, os fragmentos soltos têm contato simplificado e os parâmetros de resistência são estimativas. Os casos históricos usam geografia e cronologia adaptadas. Este jogo é para entretenimento. Não use para treinamento real, investigação ou avaliação de segurança.
+**Limites da alfa.** Há um avião pilotável. Os turbojatos, a canópia de carga e as malhas GLB, OBJ e STL são experimentos da bancada. O escoamento é aproximado e as malhas externas são estáticas. A simulação de deformação é parcial, os fragmentos soltos têm contato simplificado e os parâmetros de resistência são estimativas. Os casos históricos usam geografia e cronologia adaptadas. Este jogo é para entretenimento. Não use para treinamento real, investigação ou avaliação de segurança.
 
 ## Desenvolvimento e testes
 
-O [registro da alfa 0.2.0](docs/retomada.md) reúne o estado da versão, a validação do pacote, as limitações conhecidas e o próximo ponto de trabalho.
+O [registro da alfa 0.3.0](docs/retomada.md) reúne o estado da versão, a validação do pacote, as limitações conhecidas e o próximo ponto de trabalho.
 
 O projeto inclui os modelos e dados de terreno gerados. Python e Blender são opcionais para quem vai recriar os recursos. Os testes locais e a exportação usam o editor portátil.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\test.ps1 -Quick
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\test.ps1 -BothTerrains
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\bench-tunnel.ps1 -Repeat 3
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build.ps1 -Zip
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\check-package.ps1
 ```
@@ -99,7 +146,7 @@ O teste completo pilota as missões com comandos virtuais e compara os estados a
 | Meteorito e fenômenos locais | [Dinâmica da perfuração](docs/perfuracao.md) · [Abertura na malha](docs/asa-perfurada.md) · [Granizo e microexplosão](docs/fenomenos.md) |
 | Som e imagem em voo | [Motor, choques e asa perfurada](docs/som.md) · [Efeitos no vidro e na asa](docs/fenomenos-visuais.md) |
 | Planejamento, arquitetura e decisões | [Plano](docs/plano.md) · [Engine](docs/engine.md) · [Orientações de desenvolvimento](AGENTS.md) |
-| Aerodinâmica e impactos | [Física](docs/fisica.md) · [Hélice](docs/helice.md) · [Resposta a comandos](docs/resposta.md) · [Estrutura](docs/estrutura.md) · [Massa e inércia](docs/inercia.md) · [API da simulação](game/sim/API.md) |
+| Aerodinâmica e impactos | [Física](docs/fisica.md) · [Hélice](docs/helice.md) · [Resposta a comandos](docs/resposta.md) · [Empenagem](docs/empenagem.md) · [Estrutura](docs/estrutura.md) · [Massa e inércia](docs/inercia.md) · [API da simulação](game/sim/API.md) |
 | Pousos e avarias | [Aderência](docs/aderencia.md) · [Amerissagem](docs/amerissagem.md) · [Destroços](docs/destrocos.md) |
 | Construção da aeronave | [Modelo e cabine](docs/aeronave.md) · [Deformação da célula](docs/deformacao.md) · [Efeitos no revestimento](docs/danos-visuais.md) · [Junções e avarias](docs/avarias.md) |
 | Região e desempenho | [Terreno e aeródromo](docs/regiao.md) · [Fazendas](docs/fazendas.md) · [Matas e lavouras](docs/paisagem.md) · [Clima e iluminação](docs/clima.md) · [Desempenho](docs/desempenho.md) · [Ensaios de CPU](docs/otimizacao-estrutura.md) |

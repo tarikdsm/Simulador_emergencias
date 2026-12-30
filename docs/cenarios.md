@@ -79,7 +79,7 @@ Abra **Pausa → Rever voo**. A curva clara mostra a altura sobre o solo. Os mar
 
 Quando a gravação contém a colisão, **Rever impacto** retorna cerca de 0,62 s e acompanha a asa esquerda. Na menor velocidade, a inspeção desacelera de 0,25× até 0,025× na passagem e acelera de volta em seguida. Pressione novamente L3 ou I para repetir a passagem vista de baixo. Os próximos toques alternam entre cima e baixo. O analógico direito permite ajustar a vista. Triângulo ou C devolve a câmera externa normal. A energia é a do movimento relativo no choque. A perda de sustentação e a vazão de ar mudam durante o voo.
 
-O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Depois de uma queda, guarda até oito segundos adicionais para preservar o que a antecedeu. A gravação automática fica na memória e iniciar outro voo substitui esse trecho. Só a opção **Salvar voo** cria um arquivo com a simulação e os comandos no disco.
+O [gravador](../game/play/recorder.gd) mantém cerca de dois minutos de comandos a 120 Hz em um buffer circular. Ele salva o estado do voo a cada quarto de segundo e marca a altura e a velocidade no gráfico uma vez por segundo. Em caso de acidente, grava o minuto seguinte. Ao fim desse minuto, se houver inconsciência, fluxo de calor ou crescimento de dose do piloto, estende a janela até três minutos após o acidente. Mantém o minuto anterior ao choque, se disponível. O gravador distingue o instante da queda da evolução do ocupante. A gravação automática fica na memória e iniciar outro voo substitui esse trecho. Só a opção **Salvar voo** cria um arquivo com a simulação e os comandos no disco.
 
 Ao buscar um instante, o jogo recupera o estado salvo mais próximo no passado e simula até 29 passos. A comparação automatizada verifica estado de voo, sorteio, sistema elétrico e mecânico, danos, flexão das asas, contato com a água e trajetórias dos [destroços](destrocos.md). Partículas, câmera e áudio são reconstruídos para a apresentação e podem diferir entre visualizações. Veja o [teste da gravação](../game/tests/recorder_test.gd) e os [ensaios de pilotagem](jogabilidade.md).
 
@@ -87,16 +87,38 @@ Ao buscar um instante, o jogo recupera o estado salvo mais próximo no passado e
 
 Em **Pausa → Salvar voo**, escolha um dos seis espaços do computador. Um espaço ocupado pede confirmação, com a opção de manter a gravação anterior pré-selecionada. Depois da gravação, Círculo ou Esc volta à pausa. A prévia mostra o nome do voo, duração, ocorrência, resultado e, nos espaços locais, a data e a hora. Depois de uma queda, aguarde a imobilização se quiser incluir a trajetória dos destroços.
 
-No menu inicial, **Voos salvos → Pedra no céu** abre um exemplo protegido contra substituição. Comece a reprodução com a cruz ou Espaço, ou use L3 ou I para rever a colisão de perto. A gravação abre três segundos antes do impacto do meteorito, até cinco segundos antes de outra ocorrência ou no início do trecho disponível. Assuma os comandos com Quadrado ou F5 antes de uma queda. Uma tentativa iniciada pela caixa-preta vale como treino e não altera recordes. Círculo ou Esc fecha a revisão e volta à lista. A retomada preserva o arquivo no disco. Para guardar o novo desfecho, salve outro voo.
+No menu inicial, entre em **Voos salvos**. Na linha **EX**, use o direcional para a esquerda ou direita ou clique nas setas. Os exemplos ficam separados das seis gravações pessoais. O painel informa a condição do piloto no fim do trecho.
 
-O [formato local](../game/play/archive.gd) usa `user://voos/caixa_01.sdv` a `caixa_06.sdv`. No Windows, a pasta fica em `%APPDATA%\Godot\app_userdata\Serra do Vento\voos`. As amostras de comando, os eventos e os estados do modelo são compactados com Zstandard. Não há gravação de microfone, vídeo ou identificação do controle. O jogo verifica limites de tamanho, estrutura e somas de verificação e lê o arquivo temporário antes da substituição. A verificação detecta danos acidentais. Use apenas gravações locais de confiança e da mesma versão do jogo. A versão 0.2.0 usa o modelo `pt-sdv/2` devido aos novos campos de inércia e contato. Voo gravado em `pt-sdv/1` aparece como indisponível. O arquivo original permanece no computador até que o jogador confirme a substituição. Para vê-lo, use a versão 0.1.0 que o gravou.
+![Seleção de um dos quatro exemplos](imagens/exemplos.png)
+
+| Exemplo | Ponto de abertura e o que observar |
+| --- | --- |
+| Pedra no céu | Três segundos antes de o meteorito perfurar a asa. **L3 / I** aproxima a câmera. Repita o comando para ver a face inferior. O voo termina na pista. |
+| Mergulho quase vertical | Compara 7,000 s com 11,242 s, o instante de menor velocidade horizontal. Observe a [inclinação da trajetória](manobras.md) durante a recuperação. |
+| Fumaça na cabine | Um segundo antes da perda de consciência. Avance e abra o [relatório do piloto](piloto.md) para ver a sequência de queimaduras, desmaio e exposição fatal. |
+| Impactos sucessivos | Um segundo antes da perda da asa esquerda numa árvore. Pressione → duas vezes para comparar a ruptura e o trauma posterior. |
+
+Use **Cruz / Espaço** para reproduzir. Assuma os comandos com **Quadrado / F5** antes de uma queda. Uma tentativa iniciada pela caixa-preta vale como treino e não altera recordes. **Círculo / Esc** fecha a revisão e volta à lista. A retomada preserva o arquivo no disco. Para guardar o novo desfecho, salve outro voo.
+
+Na faixa de tempo, as marcas verdes indicam contatos importantes. Quando dois impactos ficam muito próximos, eles podem compartilhar um traço. Avance **um passo por vez** para ler a peça e o que ela atingiu. Em **Impactos sucessivos**, o motor atinge uma árvore aos 98,042 s e a fuselagem atinge uma árvore aos 98,083 s. O [registro do piloto](piloto.md) indica a primeira lesão no choque do motor, o desmaio no da fuselagem e a volta da consciência aos 113,100 s. A legenda apresenta o contato predominante dos últimos 1,5 s. Mensagens como o fim de uma chama podem ocupá-la temporariamente.
+
+O [formato local](../game/play/archive.gd) usa `user://voos/caixa_01.sdv` a `caixa_06.sdv`. No Windows, a pasta fica em `%APPDATA%\Godot\app_userdata\Serra do Vento\voos`. As amostras de comando, os eventos e os estados do modelo são compactados com Zstandard. Não há gravação de microfone, vídeo ou identificação do controle. O jogo verifica limites de tamanho, estrutura e somas de verificação e lê o arquivo temporário antes da substituição. A verificação detecta danos acidentais. Use apenas gravações locais de confiança e da mesma versão do jogo.
+
+A alfa 0.3.0 atual usa o modelo `pt-sdv/5`. A revisão da [empenagem](empenagem.md) altera os estados desde o primeiro ponto de verificação. As gravações da primeira prévia local (`pt-sdv/4`), da 0.2.0 (`pt-sdv/2`) e da 0.1.0 (`pt-sdv/1`) precisam das versões correspondentes. Os arquivos incompatíveis continuam no computador até que o jogador confirme a substituição.
+
+Em **Dados do voo**, o touchpad ou T alterna o gráfico de velocidades. Create ou F2 envia a condição selecionada para o [teste de vento](tunel.md) e pausa o gravador. Voltar do túnel preserva o ponto escolhido. Para investigar uma exposição ou choque, P ou R2 mostra a curva do [piloto](piloto.md) a 120 Hz. Shift ou L2 com o direcional escolhe a amostra e a região. Enter ou L2 com Cruz abre os detalhes do instante.
+
+O [painel de ensaios](painel-ensaios.md) permite examinar os quatro exemplos e abrir as próprias séries exportadas, inclusive as de versões anteriores em CSV compatível.
 
 O [teste de arquivos](../game/tests/archive_validation.gd) compara estados em vários instantes e rejeita gravações truncadas. O [teste do menu](../game/tests/archive_play.gd) verifica substituição, cancelamento, inspeção, treino, volta à lista e restauração do plano de voo. A exportação é testada até o ponto em que o avião do exemplo já parou na pista.
 
-Para recriar o exemplo quando a física mudar, importe o projeto e execute o comando abaixo na raiz.
+Para recriar os exemplos quando a física mudar, importe o projeto e execute os comandos abaixo na raiz. O primeiro gera a missão com pouso. O segundo gera os demais estudos com entradas sintéticas.
 
 ```powershell
 & .\.engine\Godot_v4.8-stable_win64_console.exe --path game --headless --script res://tests/archive_demo.gd -- --test --generate
+& .\.engine\Godot_v4.8-stable_win64_console.exe --path game --headless --script res://tests/archive_studies.gd -- --test --generate
 ```
 
-Sem `--generate`, o ensaio lê o exemplo existente, reproduz o voo inteiro e compara os estados salvos a cada 30 passos.
+Sem `--generate`, os ensaios leem os exemplos existentes, reproduzem cada voo inteiro e comparam os estados salvos a cada 30 passos. Acionar `archive_studies.gd` com `-- --test --out=res://../.cache/estudos` exporta os três registros de sensores sem substituir os exemplos.
+
+Para cruzar as cargas do piloto com as [forças no avião](manobras.md), use `force_interval.gd` com `-- --test --paired --out=res://../.cache/pares`. São dois CSV por demonstração, incluindo o pouso de **Pedra no céu**. A coluna `tick` identifica a mesma amostra nos dois arquivos. Na revisão do jogo, escolha os instantes em **Dados do voo** e use **X / L2 + Quadrado** para calcular o intervalo.

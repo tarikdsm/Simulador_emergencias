@@ -13,7 +13,7 @@ $env:PYTHONPATH = "$PWD\.cache\pythonlibs"
 python tools/dynamics/modes.py --jsbsim
 ```
 
-O comando acima mede a [hélice dinâmica](helice.md). Para reproduzir a versão 88518c7 das tabelas, acrescente `legacy` após `csv`. O teste configura a hélice antes do reinício da aeronave. Guarde o CSV antes da execução seguinte se quiser comparar os dois.
+O comando acima mede a [hélice dinâmica](helice.md). O argumento opcional `legacy` depois de `csv` seleciona o antigo modelo de hélice. As tabelas anteriores a 0.3 usam o estado do código na data da medição. Para repetir a versão 88518c7 inteira é necessário usar aquela revisão. O teste configura a hélice antes do reinício da aeronave. Guarde o CSV antes da execução seguinte se quiser comparar os dois.
 
 Os arquivos ficam em `.cache/dynamics/response.csv` e `.cache/dynamics/reference.csv`. Para comparar uma série já salva, use `python tools/dynamics/modes.py caminho/do/arquivo.csv`. O CSV intercala sinais opostos a cada passo. Registra o estado inicial em `tick=0` e os estados ao fim de cada passo de 1/120 s. O campo `command` guarda a variação normalizada aplicada naquele passo. As velocidades estão em m/s, os ângulos em rad, as taxas em rad/s, a altura em m, a rotação em rpm e a tração em N. Os três últimos campos contêm a posição normalizada dos comandos no PT-SDV e a deflexão em rad no JSBSim.
 
@@ -69,6 +69,20 @@ O novo acoplamento giroscópico aparece no pulso de profundor a 85 KIAS. O pico 
 O maior erro relativo dos incrementos subiu para 6,22% em 65 KIAS. A representação por quatro estados não resolve separadamente o eixo e as oscilações das asas. A rotação reage ao ar sem um pulso próprio de potência, o que limita sua identificação como quinto estado. Os períodos da fugoide por cruzamento direto foram 20,76, 24,92 e 30,00 s. As inclinações da espiral medidas fora da janela de ajuste foram 0,06495, 0,02836 e 0,00973 por segundo.
 
 Em duas execuções, a série da hélice dinâmica teve SHA-256 `8b46c22bd0a297f81c11b9c9abd6b5ca1b2af79fbb1eb073ce491e2c315a6970`. A opção `legacy` reproduziu o CSV da versão 88518c7 byte a byte. A série do JSBSim também se repetiu nas duas execuções locais. A comparação por hash é específica desta ferramenta e plataforma.
+
+## Leme e estabilidade na alfa 0.3.0
+
+**Hipótese.** Diminuir o momento de comando de guinada e rever o efeito diedro reduz o pico excessivo de leme e o crescimento da espiral manual. Repetimos os pares de pulsos sem assistência e os trajetos de pouso e de vento com e sem obstáculos. O critério foi encurtar as diferenças nos três pontos, preservando a resposta no solo e as trajetórias de jogo.
+
+| KIAS | Pico de guinada em °/s, anterior → atual | Referência | Espiral em s, anterior → atual | Referência |
+| --- | --- | ---: | --- | ---: |
+| 65 | 1,1147 → 0,4873 | 0,33 | +10,596 → +11,630 | +16,39 |
+| 85 | 1,4937 → 0,5926 | 0,49 | +24,461 → +28,984 | +44,57 |
+| 105 | 2,5221 → 0,9591 | 0,71 | +72,458 → +115,512 | −70,23 |
+
+A espiral positiva indica o tempo para dobrar a amplitude na aproximação linear. Na coluna negativa, é o tempo de redução à metade. A 105 KIAS, o crescimento ficou mais lento e ainda tem sinal oposto ao da referência. O ajuste de leme usa magnitude 0,020. Um efeito diedro mais intenso, de magnitude 0,076, aumentou de 3,49 para 11,68 m o desvio lateral no cenário de granizo e saiu da tolerância da rota. Ficou 0,060. A correção atua no modelo aerodinâmico. Os cursos e a curva dos analógicos ficaram preservados.
+
+Os cruzamentos deram períodos de 20,75, 24,91 e 30,00 s. Sem cache de classes do editor o CSV teve SHA-256 `14575333a8d478c2e4033eecf65dc1d5a43810a44416f3589ebaf07e851bf837`, idêntico à segunda execução local. Veja também a [matriz de manobras e recuperação](manobras.md). Para ampliar a calibração ainda serão necessários dados independentes de dinâmica laterodirecional.
 
 ## Referências
 
