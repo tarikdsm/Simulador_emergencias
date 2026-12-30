@@ -73,7 +73,7 @@ static func load_piece(f, id: StringName, dry_centre: Vector3, specific_i: float
 		tensor = shift(tensor, fuel, tank-arm)
 		tensor = shift(tensor, water_l, wet-arm)
 	elif id == &"prop":
-		dry_i = Basis.from_scale(Vector3.ONE * Propeller.INERTIA)
+		dry_i = Basis.from_scale(Vector3.ONE * f.rotor.inertia)
 		tensor = dry_i
 	return {"mass":m, "fuel_l":fuel_l, "water_l":water_l, "release_arm":arm,
 			"dry_centre":dry_centre, "dry_tensor":dry_i, "tensor":tensor,
@@ -133,7 +133,7 @@ static func separate(f, id: StringName, p: Dictionary) -> void:
 	var axis: Vector3 = (r - f.cg_local).cross(direction)
 	var dw: Vector3 = f.inv_tensor * axis
 	var q: float = 1. / p.mass + 1. / f.mass + axis.dot(dw)
-	var b: float = -dw.dot(Vector3.FORWARD) * Propeller.INERTIA * f.rpm * TAU / 60.
+	var b: float = -dw.dot(Vector3.FORWARD) * f.rotor.inertia * f.rpm * TAU / 60.
 	var limit := (sqrt(b*b + 2.*q*budget) - b) / q
 	var j := minf(p.mass * relative.length(), limit)
 	p.velocity += f.basis * direction * (j / p.mass)

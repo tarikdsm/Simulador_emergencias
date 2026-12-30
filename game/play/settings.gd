@@ -7,10 +7,21 @@ var quality := 1
 var audio := 72
 var fullscreen := false
 var hud := true
+var trajectory := false
 var start_cockpit := false
 var vsync := true
 var best: Dictionary = {}
 var write_enabled := true
+
+
+func hud_mode() -> int:
+	return 0 if not hud else (2 if trajectory else 1)
+
+
+func set_hud_mode(mode: int) -> void:
+	hud = mode != 0
+	# H e L3 alteram só a visibilidade e recuperam o último modo usado.
+	if hud: trajectory = mode == 2
 
 
 func load_from_disk(p: Pilot) -> void:
@@ -21,6 +32,7 @@ func load_from_disk(p: Pilot) -> void:
 	fullscreen = cfg.get_value("display","fullscreen",fullscreen)
 	vsync = cfg.get_value("display","vsync",vsync)
 	hud = cfg.get_value("display","hud",hud)
+	trajectory = cfg.get_value("display","trajectory",false)
 	start_cockpit = cfg.get_value("display","cockpit",start_cockpit)
 	audio = clampi(cfg.get_value("sound","volume",audio),0,100)
 	p.assisted = cfg.get_value("pilot","assisted",true)
@@ -36,7 +48,7 @@ func load_from_disk(p: Pilot) -> void:
 func save(p: Pilot) -> void:
 	if not write_enabled: return
 	var cfg := ConfigFile.new()
-	for k in ["quality","fullscreen","vsync","hud"]:
+	for k in ["quality","fullscreen","vsync","hud","trajectory"]:
 		cfg.set_value("display",k,get(k))
 	cfg.set_value("display","cockpit",start_cockpit)
 	cfg.set_value("sound","volume",audio)

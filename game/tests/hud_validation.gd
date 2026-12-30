@@ -38,6 +38,8 @@ func _run() -> void:
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_navigation()
 	_displays()
+	_trajectory()
+	_crash_tip()
 	_shortcuts()
 	_isolation()
 	print("HUD    %d verificações    %d falhas" % [_total, _failures])
@@ -104,9 +106,100 @@ func _displays() -> void:
 	_check(texture == _hud._chart._elevation, "Textura recriada ao reabrir a carta")
 
 
+func _trajectory() -> void:
+	_sortie.begin(4)
+	var f := _sortie.f
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.fov = 52.
+	camera.position = Vector3(250.,350.,2500.)
+	f.basis = Basis.IDENTITY
+	f.velocity = Vector3(3.,-4.,-40.)
+	f.cg_local = Vector3.BACK
+	f.omega = Vector3(-1.,1.,0.)
+	var update := func() -> void: _hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"",camera)
+	update.call()
+	_check(_prefs.hud_mode()==1 and not _hud._trajectory,"HUD essencial por padrão")
+	_prefs.set_hud_mode(2)
+	update.call()
+	var mark := _hud._path_mark
+	_check(_hud._trajectory and _hud._motion==Vector2i(402,-30),"Velocidade horizontal e vertical do CG")
+	_check(_hud._nose_mark.distance_to(_hud.size*.5)<.1,"Projeção do nariz")
+	_check(mark.x>_hud._nose_mark.x and mark.y>_hud._nose_mark.y,"Deriva para a direita e descida")
+	_check(camera.project_ray_normal(mark).distance_to(f.cg_velocity().normalized())<1.e-5,"Raio na direção da velocidade")
+	f.wind = Vector3(-19.,5.,33.)
+	camera.position += Vector3(14.,-.5,7.)
+	update.call()
+	_check(_hud._path_mark.distance_to(mark)<.01,"A trajetória independe da posição do olho e da velocidade do ar")
+	for overlay in [&"map",&"help",&"faults",&"systems"]:
+		_hud.refresh(_sortie,_pilot,_prefs,false,overlay,0,"",camera)
+		_check(not _hud._trajectory and not _hud._path_mark.is_finite(),"Painel sem marcadores")
+	_hud.refresh(_sortie,_pilot,_prefs,true,&"",0,"",camera)
+	_check(not _hud._trajectory and not _hud._outside,"Cabine sem marcadores")
+	_prefs.hud = false
+	update.call()
+	_check(not _hud._trajectory and _prefs.trajectory,"Ocultar preserva o modo escolhido")
+	_prefs.hud = true
+	camera.rotation.y = PI
+	update.call()
+	_check(not _hud._path_mark.is_finite() and not _hud._nose_mark.is_finite(),"Símbolos atrás da câmera")
+	camera.rotation.y = 0.
+	f.cg_local = Vector3.ZERO
+	f.velocity = Vector3(40.,0.,-1.)
+	update.call()
+	_check(not _hud._path_mark.is_finite() and _hud._nose_mark.is_finite(),"Trajetória fora da tela")
+	f.velocity = Vector3.DOWN*30.
+	update.call()
+	_check(_hud._trajectory and _hud._motion==Vector2i(0,-300),"Queda vertical mantém a velocidade de descida")
+	f.velocity = Vector3.FORWARD*4.
+	update.call()
+	_check(not _hud._trajectory,"Baixa velocidade")
+	f.velocity = Vector3.FORWARD*45.
+	for condition in ["on_ground","in_water","crashed","impact"]:
+		var before = f.get(condition)
+		f.set(condition,.7 if condition=="impact" else true)
+		update.call()
+		_check(not _hud._trajectory and not _hud._nose_mark.is_finite(),"Suprimir na condição "+condition)
+		f.set(condition,before)
+	_prefs.set_hud_mode(1)
+	camera.free()
+
+
+func _crash_tip() -> void:
+	for pad in [false,true]:
+		_sortie.begin(1)
+		_prefs.hud = true
+		_pilot.prefer_pad = pad
+		_hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"")
+		_check(_hud._toast=="","Sem dica de acidente durante o voo")
+		_sortie.f.crashed = true
+		_hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"Aviso do piloto")
+		_check(_hud._toast=="Aviso do piloto","O aviso do piloto tem prioridade")
+		_hud.refresh(_sortie,_pilot,_prefs,false,&"help",0,"")
+		_check(_hud._toast=="","Uma só dica na ajuda")
+		_hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"")
+		var tip := _hud._toast
+		_check(("Options" in tip and "Touchpad" in tip) if pad else ("Esc" in tip and "use P" in tip),"Rota para o relatório")
+		_check(_hud._text_width(tip,22)<=932.,"Dica na faixa existente")
+		var lines := Hud.REGULAR.get_multiline_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,Hud.HELP_SIZE.x-48.,23)
+		_check(lines.y<=3*Hud.REGULAR.get_height(23),"Dica na área de ajuda")
+		if pad:
+			_prefs.hud = false
+			_hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"")
+			_check(_hud._toast=="","HUD desligada")
+			_prefs.hud = true
+		else: _sortie.elapsed += 5.
+		_hud.refresh(_sortie,_pilot,_prefs,false,&"",0,"")
+		_check(_hud._toast=="","Dica recolhida sem repetição")
+	_pilot.prefer_pad = false
+
+
 func _isolation() -> void:
 	var reference := Sortie.new(Region.new())
 	var overlays := [&"", &"map", &"help", &"systems", &"faults"]
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	_prefs.set_hud_mode(2)
 	_sortie.begin(7)
 	reference.begin(7)
 	_pilot.reset(reference.f)
@@ -115,7 +208,8 @@ func _isolation() -> void:
 		reference.step(DT, command)
 		_sortie.step(DT, _pilot.command)
 		if i % 4 == 0:
-			_hud.refresh(_sortie, _pilot, _prefs, i % 8 == 0, overlays[i % 5], i % 15, "")
+			_hud.refresh(_sortie, _pilot, _prefs, i % 8 == 0, overlays[i % 5], i % 15, "",camera)
+	camera.free()
 	_check(_pilot.command == command, "Os comandos do piloto mudaram")
 	_check(_sortie.f.position == reference.f.position and _sortie.f.basis == reference.f.basis,
 			"Trajetórias divergentes com HUD ativo")
@@ -133,11 +227,13 @@ func _shortcuts() -> void:
 		_sortie.begin(0)
 		_pilot.reset(_sortie.f)
 		_pilot.prefer_pad = gamepad
-		var keys := [KEY_TAB, KEY_TAB, KEY_F1, KEY_F1, KEY_L, KEY_I, KEY_B, KEY_L, KEY_I]
-		var buttons := [JOY_BUTTON_BACK, JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_TOUCHPAD,
+		_prefs.set_hud_mode(2)
+		var keys := [KEY_H, KEY_H, KEY_TAB, KEY_TAB, KEY_F1, KEY_F1, KEY_L, KEY_I, KEY_B, KEY_L, KEY_I]
+		var buttons := [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_LEFT_STICK,
+				JOY_BUTTON_BACK, JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_TOUCHPAD,
 				JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN,
 				JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP]
-		var expected := [&"map", &"", &"help", &"", &"systems", &"systems", &"faults", &"faults", &""]
+		var expected := [&"", &"", &"map", &"", &"help", &"", &"systems", &"systems", &"faults", &"faults", &""]
 		for i in expected.size():
 			if gamepad:
 				var button := InputEventJoypadButton.new()
@@ -151,9 +247,12 @@ func _shortcuts() -> void:
 				controls.handle(key, app)
 			_hud.refresh(_sortie, _pilot, _prefs, false, controls.overlay, controls.fault, controls.toast)
 			_check(_hud._overlay == expected[i], "Sobreposição incorreta no comando %d" % i)
+			if i<2:
+				_check(_prefs.trajectory and _prefs.hud==(i==1),"H e L3 preservam a opção de trajetória")
 		_check(_pilot.command.pump, "A seleção da bomba não respondeu")
 		_check(_sortie.f.failures.has(&"partial"), "O seletor aplicou outra pane")
 		_check(_hud._toast == Sortie.NAMES[&"partial"], "Confirmação da pane incorreta")
 		_sortie.begin(1)
 		controls.act(&"failures", app)
 		_check(controls.overlay == &"" and _sortie.events.is_empty(), "Painel de panes em missão")
+		_prefs.set_hud_mode(1)

@@ -1,8 +1,8 @@
 SERRA DO VENTO
-Simulador de emergências aéreas • Alfa 0.2.0 • Windows x64
+Simulador de emergências aéreas • Alfa 0.3.0 • Windows x64
 
 Extraia a pasta inteira e execute SerraDoVento.exe. Mantenha o arquivo
-SerraDoVento.pck na mesma pasta. O jogo roda offline.
+SerraDoVento.pck e a pasta modelos junto ao EXE. O jogo roda offline.
 
 Na primeira abertura, a preparação gráfica pode levar cerca de 45 segundos.
 Para o primeiro voo, escolha Voo livre e confirme Iniciar voo.
@@ -16,6 +16,8 @@ Triângulo ou C alterna as câmeras. Create ou Tab abre o mapa.
 Use o touchpad ou F1 para pedir ajuda durante o voo. Se o driver não
 reconhecer esse botão, use Ajuda em voo no menu de pausa.
 O relatório com os danos está no menu de pausa. F11 alterna tela cheia.
+L3 ou H esconde o HUD externo. Em Configurações, Trajetória distingue
+o caminho do avião da direção do nariz. O padrão é Essencial.
 
 No voo livre, escolha o pátio para começar com o motor desligado. Mantenha
 o direcional para cima ou J pressionado para dar partida. Para voar à
@@ -29,11 +31,136 @@ pressione para cima para acionar o selecionado. O trem de pouso é fixo.
 Na pausa, selecione Rever voo para voltar até dois minutos e tentar outra
 manobra. Retomar o controle do passado transforma o voo em treino.
 Para guardar essa gravação, abra Salvar voo e escolha um dos seis espaços.
+Em Dados do voo, o touchpad ou T mostra as velocidades horizontal e vertical,
+a inclinação da trajetória e o estado do motor. Create ou F2 abre o túnel
+com o ar, os comandos, o furo e o estado do propulsor daquele instante.
+O suporte fica nivelado, sem giro. Se o motor ou a hélice se soltou,
+a balança mede sem propulsão. As demais avarias da célula ficam de fora.
+Em Fumaça na cabine, experimente Motor → Ensaio de vazamento. Feche
+Combustível e retire a pausa para observar a queima residual. Voltar
+preserva o voo e o instante da gravação.
 
-Em Voos salvos, o exemplo Pedra no céu abre três segundos antes do choque.
+No túnel aberto pela caixa-preta, F3 ou L1 com Create inicia Rever
+sequência. Espaço ou Cruz reproduz e pausa. T ou R1 muda a velocidade.
+Use esquerda e direita para saltar um segundo e cima e baixo para mudar
+um passo. I ou L1 alterna o vento e a trajetória. Esc ou Círculo congela
+a amostra na bancada. F3 ou Create volta sem aplicar. A gravação original
+fica intacta. Os triângulos da régua levam à entrada e à marca.
+
+Na tela Dados do voo, Enter ou L2 com Cruz marca um instante para comparação. Avance ou recue
+para separar quanto da variação horizontal veio da velocidade total e
+quanto veio da inclinação. Shift ou L2 com esquerda ou direita muda um
+passo de 1/120 de segundo. Para investigar as forças entre os instantes,
+use X no teclado ou L2 com Quadrado. Repita para salvar o CSV e mais
+uma vez para abrir a pasta. Enter ou L2 com Cruz volta à comparação.
+Outro toque encerra a comparação.
+
+PILOTO
+
+Na pausa, P ou touchpad abre os sensores do piloto. Mude de aba com
+L1 e R1 ou as setas. Em Sensores ou Ocorrências, escolha uma região ou
+um evento e pressione Cruz ou Enter para rever o instante.
+Na caixa-preta, P ou R2 alterna o gráfico do piloto. Segure Shift ou L2
+e use esquerda e direita para andar uma amostra ou cima e baixo para
+trocar de região. Enter ou L2 com Cruz abre o relatório do instante.
+Quadrado ou X no teclado exporta o trecho em CSV. Triângulo ou O abre
+a pasta. Depois de um acidente, o gravador guarda um minuto adicional
+e acompanha até três minutos após o choque se o risco continuar.
+Os desfechos são estimativas de jogo. Não bloqueiam os comandos.
+
+TESTE DE VENTO
+
+No menu inicial, escolha Teste de vento. F1 ou touchpad abre a ajuda.
+Experimente Asa perfurada, Sonda 3D e Avaria → Comparar com asa íntegra.
+Escolha Carga nas asas nos vetores para ver a distribuição da sustentação.
+As setas mostram a direção e os rótulos mostram o módulo. Os traçados
+são aproximações de escoamento. Arraste para girar, use a roda para zoom
+e dê duplo clique em um valor para digitar com vírgula ou ponto.
+Z ou R1 com Triângulo abre a vista ampla. I ou L1 com Triângulo mostra
+mais detalhes. Ao girar o avião, parte das etiquetas sai de cena.
+Segure L1 ou R1 para ver os atalhos no rodapé.
+
+Em Vento → Salvar ou abrir condição…, escolha um dos três espaços.
+Use esquerda e direita para trocar de espaço e cima e baixo para escolher
+a ação. Confirme com Enter ou Cruz. A condição reabre pausada, com o
+mesmo vento e o estado dos motores. Para comparar, marque uma base antes de
+restaurar outra condição do mesmo modelo. Se usou um arquivo externo,
+monte-o primeiro com os mesmos eixos e escala. A câmera fica livre.
+
+Em Asa perfurada, escolha Sonda 3D e Mapa 2D. Atalho M ou R1 com Quadrado.
+B ou L3 calcula o Volume 3D. Aguarde e use Z ou Create para ver o corte
+no avião. Q e E ou L2 e R2 percorrem as 25 camadas. F ou Quadrado alterna
+o plano. Espaço ou Cruz alterna as linhas. V ou Triângulo muda a leitura.
+Esc ou Círculo volta ao mapa. Enter ou Cruz exporta o corte em CSV e,
+quando o volume calculado está ativo, o arquivo VTI para o ParaView.
+
+Para comparar o ar em cada posição, marque uma base com B ou L1 + Cruz
+na bancada. Em Asa perfurada, Comparar com asa íntegra já marca a base.
+Feche a análise, abra o mapa e use P ou touchpad para ver Atual − base.
+Calcule o volume e use Z ou Create. A cor mostra a diferença. As linhas
+seguem o vento atual. Verde indica ar apenas agora e roxo apenas na base.
+Enter ou Cruz no mapa salva o CSV com as diferenças. P ou touchpad volta
+à medição atual, onde é possível salvar o VTI.
+
+No controle, Create muda a condição. L1 e R1 mudam de aba. Use o direcional
+para ajustar, Cruz para ativar e Círculo para voltar. O analógico direito
+gira a câmera e o esquerdo desloca. R2 e L2 controlam o zoom. Triângulo
+alterna as vistas, R3 recentraliza, Quadrado muda os vetores e L3 o fluxo.
+Options pausa a bancada. L1 com Cruz marca a base. R1 com Cruz abre a análise.
+Na análise, Cruz ou Enter salva o CSV. L1 com Quadrado ou L inicia ou encerra
+a gravação de uma série. Os arquivos ficam na pasta abaixo.
+%APPDATA%\Godot\app_userdata\Serra do Vento\ensaios
+
+Em Atmosfera, configure o ar e a gravidade. Usar no voo livre transfere
+a referência para esta sessão. Restaurar voo livre retoma o padrão.
+As missões não mudam. Em Motor, experimente o ensaio de vazamento a frio
+e a quente. O relatório de voo distingue a ruptura da linha, a ignição
+e o fim da dissipação. No túnel, Fumaça residual indica que a queima
+cessou. Há ainda um ou dois turbojatos experimentais na bancada.
+Em Cruzeiro, escolha Motor → Instalação → Um turbojato. Estabilize a
+rotação e abra Sonda 3D com F2 ou três toques em R1 a partir de Motor.
+Em Posição, alterne a admissão e a saída. Abra o mapa e calcule o volume
+para conferir a vazão em kg/s e a densidade local. O escoamento é
+aproximado, sem ondas de choque.
+
+Para ver a hélice, comece em Cruzeiro e abra Motor. Estabilize a rotação
+e marque a base. Desligue a ignição e aguarde a hélice girar em molinete.
+Use M ou R1 + Quadrado. Se já tiver escolhido outro ponto, selecione
+Hélice na Sonda 3D. No mapa, compare a velocidade vertical dos dois lados.
+
+Em Modelo, monte o planador de ensaio e mova os ailerons em Comandos.
+Confira Carga nas asas. Experimente o paraquedas de carga ou abra um GLB,
+OBJ ou STL local. Também é possível arrastar o arquivo até o túnel.
+O GLB abre em metros, com a frente em −Z e o alto em +Y. Confira a unidade
+e os eixos do OBJ ou STL antes de escolher Montar modelo. Use Escala e
+orientação para ajustar qualquer arquivo. Verifique o tamanho, a massa e
+o centro de gravidade. Malhas comuns usam uma estimativa por painéis.
+GLBs preparados podem informar articulações e dados de asa. O planador
+de exemplo fica em modelos/planador.glb. Só o PT-SDV é pilotável.
+
+Experimente modelos/painel-integro.obj com frente −Z, topo +Y e unidade
+em metros. Ajuste o fluxo vertical para +45° e marque uma base. Monte
+painel-perfurado.obj com os mesmos parâmetros. A montagem fica pausada
+no mesmo vento. Na Sonda 3D ponha X, Y e Z em zero e abra o mapa. Compare
+para ver o ar passar pelo furo de 40 cm. Confira a orientação dos arquivos.
+
+VOOS DE EXEMPLO
+
+Em Voos salvos, selecione a linha EX. Use esquerda ou direita para trocar
+o exemplo. Os quatro exemplos ficam separados das suas seis gravações.
+Mergulho quase vertical abre na menor velocidade horizontal e já compara
+dois instantes. Fumaça na cabine abre um segundo antes do desmaio. Em
+Impactos sucessivos, avance duas vezes com a seta direita e recue seis
+amostras com Shift e a seta esquerda até o desmaio em 98,083 s.
+Recue mais cinco amostras para conferir a primeira lesão no choque do
+motor. Aos 113,100 s o piloto volta a responder.
+As marcas na linha do tempo indicam contatos. Avance amostra por amostra
+para ver o que cada parte atingiu, inclusive nos choques bem próximos.
+
+Pedra no céu abre três segundos antes do choque.
 Use a cruz ou Espaço para assistir. L3 ou I aproxima a câmera do rasgo.
 Repita L3 ou I para observar por baixo da asa. Use Quadrado ou F5 para
-assumir o comando no ponto escolhido. Esta versão usa o modelo pt-sdv/2.
+assumir o comando no ponto escolhido. Esta versão usa o modelo pt-sdv/5.
 Guarde a versão anterior para abrir gravações antigas da caixa-preta.
 
 Na missão 13, Pedra no céu, compense a inclinação depois do impacto e

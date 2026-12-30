@@ -55,6 +55,9 @@ func run() -> void:
 	await create_timer(.05).timeout
 	f.reset(Vector3(0.,140.,0.),80.)
 	f.fail(&"fire")
+	sound.update(f,.1,false,true,true,false)
+	check(not sound.fire.playing, "a leaking line is not a flame")
+	for tick in 120: f.step(1./120.,{})
 	sound.update(f,1.,false,true,true,false)
 	var outside := sound.engine.volume_db
 	check(sound.fire.playing and sound.rain.playing and not sound.roll.playing,"storm fire")

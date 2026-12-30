@@ -13,9 +13,10 @@ const DIM := Color("bdd0d3")
 const GOLD := Color("ffb656")
 const INK := Color("0a1a21")
 const MINT := Color("8bd8c4")
-const HOME := ["Voo livre","Missões","Cenários","Voos salvos","Controles","Configurações","Sair"]
+const HOME := ["Voo livre","Missões","Cenários","Voos salvos","Teste de vento","Controles","Configurações","Sair"]
 const Editor = preload("res://ui/scenario_editor.gd")
 var stone := preload("res://ui/meteor_panel.gd").new()
+var seat := preload("res://ui/occupant_report.gd").new()
 var library := preload("res://ui/library.gd").new()
 const PAUSE := ["Continuar","Mapa de voo","Ajuda em voo","Relatório de voo","Rever voo","Salvar voo","Reiniciar","Configurações","Menu inicial"]
 const OPTIONS := ["Assistência de voo","Ajustar controle","Câmera inicial","HUD externo","Qualidade gráfica",
@@ -96,8 +97,12 @@ func show_page(page: String, index := 0, remember := true) -> void:
 
 
 func back() -> void:
+	if screen in ["archive","store"] and library.busy():
+		library.cancel()
+		return
 	if screen == "home": return
 	if screen == "stone": stone.close()
+	if screen == "occupant": seat.close(self)
 	if screen == "pause": app.resume()
 	elif not history.is_empty():
 		var last: Array = history.pop_back()
@@ -131,6 +136,9 @@ func _enabled(i: int) -> bool:
 
 
 func _nav(x: int,y: int) -> void:
+	if screen=="occupant":
+		seat.nav(self,x,y)
+		return
 	if y:
 		cursor = wrapi(cursor+y,0,_count())
 		while not _enabled(cursor): cursor = wrapi(cursor+y,0,_count())
@@ -140,6 +148,7 @@ func _nav(x: int,y: int) -> void:
 
 
 func _change(d: int) -> void:
+	if screen=="archive" and cursor==0: library.select_demo(self,d)
 	if screen == "stone": stone.change(cursor,d)
 	if screen == "editor": editor.change(self,d)
 	if screen == "free":
@@ -158,7 +167,7 @@ func _change(d: int) -> void:
 			0: pilot.set_assistance(wrapi(pilot.assistance()+d,0,3))
 			1: show_page("calibrate")
 			2: cfg.start_cockpit = not cfg.start_cockpit
-			3: cfg.hud = not cfg.hud
+			3: cfg.set_hud_mode(wrapi(cfg.hud_mode()+d,0,3))
 			4: cfg.quality = wrapi(cfg.quality+d,0,3)
 			5: cfg.fullscreen = not cfg.fullscreen
 			6: cfg.vsync = not cfg.vsync
@@ -186,9 +195,10 @@ func accept() -> void:
 				1: show_page("missions")
 				2: show_page("cases")
 				3: library.open(self,false)
-				4: show_page("controls")
-				5: show_page("options")
-				6: app.quit_game()
+				4: app.open_tunnel()
+				5: show_page("controls")
+				6: show_page("options")
+				7: app.quit_game()
 		"archive", "store", "replace": library.accept(self)
 		"free":
 			if cursor == 9: app.depart(0)
@@ -200,6 +210,8 @@ func accept() -> void:
 			if cursor == Editor.ROWS.size()-1: editor.launch(self)
 			else: _change(1)
 		"options", "calibrate": _change(1)
+		"report": seat.open(self)
+		"occupant": seat.inspect(self)
 		"pause":
 			match cursor:
 				0: app.resume()
@@ -216,6 +228,18 @@ func accept() -> void:
 
 
 func handle(event: InputEvent) -> void:
+	if screen in ["archive","store"] and library.busy():
+		library.handle_busy(self,event)
+		return
+	if screen=="occupant" and seat.handle(self,event): return
+	if screen in ["pause","report"]:
+		if (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_P) or (
+				event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_TOUCHPAD):
+			seat.open(self)
+			return
+		if screen=="report" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and seat.button.has_point(event.position):
+			seat.open(self)
+			return
 	if event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_DPAD_DOWN: _nav(0,1)
@@ -262,12 +286,15 @@ func handle(event: InputEvent) -> void:
 					else: back()
 				elif dx >= 181 and dx < 440 and screen not in ["home","report","credits","controls"]:
 					accept()
+				elif screen in ["pause","report"] and dx>=486. and dx<702.:
+					seat.open(self)
 				elif screen == "free" and dx>651 and dx<882: app.depart(0)
 				elif dx>898. and dx<1250.: stone.open(self)
 			else:
 				for i in hits.size():
 					if _enabled(i) and hits[i].has_point(event.position):
 						cursor = i
+						if screen=="archive" and i==0 and library.navigate_demo(self,event.position.x-left): break
 						var fixed := (screen=="free" and i==9) or (screen=="editor" and i==13) or (screen=="stone" and i>=3)
 						if screen in ["free","options","calibrate","editor","stone"] and not fixed and event.position.x < hits[i].get_center().x:
 							_change(-1)
@@ -281,6 +308,9 @@ func handle(event: InputEvent) -> void:
 
 
 func tick(dt: float) -> void:
+	if screen in ["archive","store"] and library.busy():
+		queue_redraw()
+		return
 	if screen == "flight": return
 	pilot.read_axes()
 	_intro += dt
@@ -341,6 +371,10 @@ func _header() -> void:
 func _footer() -> void:
 	var pad := pilot.prefer_pad
 	var y := 1012.
+	if screen in ["archive","store"] and library.busy():
+		_badge(15,y,"back" if pad else "Esc")
+		_txt("Cancelar",48 if pad else 82,y+8,22,PAPER,SEMI)
+		return
 	if screen != "home":
 		_badge(15,y,"back" if pad else "Esc")
 		_txt("Voltar",48 if pad else 82,y+8,22,PAPER,SEMI)
@@ -360,6 +394,13 @@ func _footer() -> void:
 		if stone.available(self):
 			_badge(917.,y,"Quadrado" if pad else "M")
 			_txt("Ajustar meteorito",1035. if pad else 972.,y+8.,22,GOLD,SEMI)
+	elif screen=="archive" and cursor==0:
+		_arrow(468,y,-1.,PAPER)
+		_arrow(509,y,1.,PAPER)
+		_txt("Trocar exemplo",530,y+8,22,PAPER,SEMI)
+	elif screen in ["report","pause"]:
+		_badge(504.,y,"Touchpad" if pad else "P")
+		_txt("Piloto",615. if pad else 548.,y+8.,22,MINT,SEMI)
 	var info := Input.get_joy_name(pilot.pad) if pilot.pad >=0 else "Teclado e mouse"
 	_txt(info,right-left-450.,y+8,20,PAPER,REG,450,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_circle(Vector2(right+19.,top+y+1.),5.,MINT)
@@ -403,7 +444,7 @@ func _draw() -> void:
 		return
 	draw_texture_rect(shade if screen == "home" else section_shade, Rect2(Vector2.ZERO,size),false)
 	draw_texture_rect(sky_shade,Rect2(0.,0.,size.x,top+214.),false)
-	if screen in ["controls","credits","report","missions","calibrate","cases","editor","stone","archive","store","replace"]:
+	if screen in ["controls","credits","report","occupant","missions","calibrate","cases","editor","stone","archive","store","replace"]:
 		draw_rect(Rect2(Vector2.ZERO,size), Color(INK,.59))
 	var lower := Rect2(0,top+937.,size.x,size.y-top-937.)
 	draw_rect(lower,Color(INK,.72))
@@ -422,11 +463,17 @@ func _draw() -> void:
 		"controls": _reference()
 		"credits": _credits()
 		"report": _report()
+		"occupant":
+			seat.draw(self)
+			return
 		"pause":
 			_heading("Voo pausado","PT-SDV    /    " + s.title().to_upper())
 			for i in PAUSE.size(): _button(i,PAUSE[i],301+i*66,560,66)
 			if not s.final_state.is_empty(): _txt(s.final_state,670,396,54,GOLD,TALL)
-			if cursor==4:
+			if cursor==3 or (not s.final_state.is_empty() and cursor not in [4,5]):
+				_txt("Piloto   ·   "+seat.O.STATUS[s.f.occupant.state],670,494,32,seat.color(s.f.occupant),SEMI)
+				if cursor==3: _txt("Abra o relatório para conferir danos, sensores e ocorrências.",670,555,25,PAPER,SEMI)
+			elif cursor==4:
 				_txt("Veja os últimos dois minutos ou retome de um ponto anterior.",670,643,26,PAPER,SEMI)
 				_txt("Uma retomada vale como treino e não muda seu recorde.",670,682,23,DIM)
 			elif cursor==5:
@@ -441,7 +488,7 @@ func _home() -> void:
 	_txt("SERRA", -4,357,145,PAPER,TALL)
 	_txt("DO VENTO", -4,470,145,PAPER,TALL)
 	for i in HOME.size():
-		_button(i,HOME[i],513+56*i,465,56,"",30)
+		_button(i,HOME[i],506+52*i,465,52,"",29)
 
 
 func _missions() -> void:
@@ -488,6 +535,22 @@ func _free_flight() -> void:
 			_on(s.random_failures),""]
 	for i in CONFIG.size():
 		_button(i,CONFIG[i],294+i*59+(13 if i==9 else 0),775,59,things[i],26)
+	if not s.free_air.is_empty():
+		var air := s.free_air
+		var start := s.free_preview()
+		var box := Rect2(left+829,top+314,687,370 if start_air else 330)
+		draw_rect(box,Color(INK,.89))
+		draw_rect(Rect2(box.position,Vector2(4.,box.size.y)),GOLD)
+		_txt("ATMOSFERA DO TESTE DE VENTO",860,356,22,GOLD,SEMI)
+		_txt(("%.1f hPa    ·    %.1f °C    ·    %.2f m/s²" % [air.p * .01,air.t - 273.15,air.g]).replace(".",","),860,401,29,PAPER,SEMI)
+		_txt("Referência a %d m de altitude" % roundi(air.h),860,434,22,DIM)
+		_txt("NA PARTIDA    /    %d m" % roundi(start.h),860,487,22,MINT,SEMI)
+		_txt(("%.1f hPa    ·    %.1f °C    ·    %.3f kg/m³" % [start.p * .01,start.t - 273.15,start.rho]).replace(".",","),860,528,27,PAPER,SEMI)
+		if start_air:
+			_txt(("Velocidade real no ar    %.1f m/s    ·    Mach %.3f" % [start.tas,start.mach]).replace(".",","),860,568,24,PAPER,SEMI)
+		if start.outside:
+			_txt("Condições fora da faixa do modelo de baixa velocidade.",860,box.end.y-top-59,22,GOLD,SEMI)
+		_txt("Para restaurar o padrão, abra Atmosfera no teste de vento.",860,box.end.y-top-25,22,DIM)
 
 
 func _on(value: bool) -> String:
@@ -497,7 +560,7 @@ func _on(value: bool) -> String:
 func _options() -> void:
 	_heading("Configurações","PREFERÊNCIAS")
 	var values := [["Desligada","Só leme","Manche e leme"][pilot.assistance()],"","Cabine" if cfg.start_cockpit else "Externa",
-			_on(cfg.hud),["Desempenho","Equilibrada","Alta"][cfg.quality],_on(cfg.fullscreen),_on(cfg.vsync),str(cfg.audio)+"%","",""]
+			["Oculto","Essencial","Trajetória"][cfg.hud_mode()],["Desempenho","Equilibrada","Alta"][cfg.quality],_on(cfg.fullscreen),_on(cfg.vsync),str(cfg.audio)+"%","",""]
 	for i in OPTIONS.size():
 		_button(i,OPTIONS[i],300+i*59,745,59,values[i],27)
 	if cursor==0:
@@ -508,6 +571,14 @@ func _options() -> void:
 			"O manche ajuda a estabilizar a atitude e o leme coordena as curvas. Você decide a trajetória, a potência e o pouso."
 		][pilot.assistance()]
 		draw_multiline_string(REG,Vector2(left+860.,top+414.),choice,HORIZONTAL_ALIGNMENT_LEFT,652.,28,5,PAPER)
+	elif cursor==3:
+		_txt("TRAJETÓRIA",860,357,21,GOLD,SEMI)
+		const Hud = preload("res://ui/hud.gd")
+		Hud.draw_marker(self,Vector2(left+884.,top+409.),true)
+		Hud.draw_marker(self,Vector2(left+884.,top+461.),false)
+		_txt("Direção do movimento em relação ao solo",932,417,27,PAPER,SEMI)
+		_txt("Direção do nariz do avião",932,469,27,PAPER,SEMI)
+		_txt("H ou L3 oculta e recupera o último modo.",860,535,23,DIM)
 
 
 func _calibrate() -> void:
@@ -542,7 +613,7 @@ func _reference() -> void:
 
 
 func _credits() -> void:
-	_heading("Créditos","SERRA DO VENTO    /    0.1")
+	_heading("Créditos","SERRA DO VENTO    /    "+str(ProjectSettings.get_setting("application/config/version")))
 	var lines := ["Simulador aberto de emergências aéreas. Código original sob GPLv3.",
 			"Motor Godot 4.8, sob licença MIT. Modelo e relevo gerados para este jogo.",
 			"Panoramas e materiais de terreno de Poly Haven, sob CC0.",
@@ -556,15 +627,18 @@ func _credits() -> void:
 func _report() -> void:
 	var f := s.f
 	_heading(s.final_state if not s.final_state.is_empty() else "Voo em andamento","RELATÓRIO    /    " + s.title().to_upper())
+	seat.summary(self)
 	_txt(s.detail,0,311,26,DIM)
 	var labels := ["Tempo","Distância","Altura máxima","Combustível","Maior razão no toque","Velocidade no toque"]
-	var values := ["%02d:%02d" % [int(s.elapsed/60.),int(s.elapsed)%60],"%.1f km" % (s.distance_m*.001),"%d m" % int(s.maximum_agl),
+	var seconds := floori(s.elapsed+.00001)
+	var values := ["%02d:%02d" % [floori(seconds/60.),seconds%60],"%.1f km" % (s.distance_m*.001),"%d m" % int(s.maximum_agl),
 			"%.1f litros" % f.fuel_l,"%d pés/min" % int(f.worst_fpm) if f.touchdowns else "—","%d nós" % int(f.touchdown_kt) if f.touchdowns else "—"]
 	for i in labels.size():
 		_txt(labels[i],0,396+i*63,25,DIM)
 		_txt(str(values[i]).replace(".",","),385,396+i*63,29,PAPER,SEMI)
 		_rule(0,415+i*63,640,Color(PAPER,.2))
 	_txt("DANOS À ESTRUTURA",794,385,21,GOLD,SEMI)
+	_txt(("Escape  %d °C     ·     Perda na linha  %.1f L/h" % [roundi(f.exhaust_k-273.15),3600.*f.line_flow_lps]).replace(".",","),794,902,24,GOLD if f.line_source!=&"" else DIM)
 	var parts := ["Asa esquerda","Asa direita","Cauda","Motor","Hélice","Fuselagem","Trem esquerdo","Trem direito","Trem dianteiro"]
 	for i in f.PARTS.size():
 		var id: StringName = f.PARTS[i]
@@ -579,5 +653,6 @@ func _report() -> void:
 		var label: String = ev.what
 		if s.meteor.collision_s>=0. and is_equal_approx(ev.t,s.meteor.collision_s):
 			label += ("    %.1f kJ    %.1f N·s" % [s.meteor.energy_j*.001,s.meteor.impulse_ns]).replace(".",",")
-		_txt("%02d:%02d     %s" % [int(ev.t/60),int(ev.t)%60,label],0,798+line*36,24,GOLD)
+		var stamp := roundi(ev.t*100.)
+		_txt("%02d:%02d,%02d    %s" % [floori(stamp/6000.),floori(stamp/100.)%60,stamp%100,label],0,798+line*36,23,GOLD)
 		line += 1

@@ -3,6 +3,12 @@ extends Camera3D
 const Trainer = preload("res://aircraft/trainer.gd")
 const Flight = preload("res://sim/flight.gd")
 const Region = preload("res://world/region.gd")
+const MAX_TURN := 2.0
+const MAX_TILT := 1.34
+const MAX_BANK := .70
+const RETURN_DELAY := 1.35
+const RETURN_RAMP := .18
+const RETURN_RATE := deg_to_rad(240.)
 
 var cockpit := false
 var look := Vector2.ZERO
@@ -41,9 +47,11 @@ func reset(inside: bool) -> void:
 func orbit(stick: Vector2, mouse_motion: Vector2, speed: float, dt: float) -> void:
 	if stick.length_squared() < .00001 and mouse_motion == Vector2.ZERO:
 		_last_input += dt
-		if _last_input > 1.35 and not cockpit:
-			look.x = lerp_angle(look.x,0.,1.-exp(-5.75*dt))
-			look.y = lerpf(look.y,0.,1.-exp(-5.75*dt))
+		if not cockpit and look != Vector2.ZERO and _last_input > RETURN_DELAY:
+			# O azimute já está em [−π, π). Voltar pelo arco mais curto.
+			var ramp := smoothstep(RETURN_DELAY, RETURN_DELAY + RETURN_RAMP, _last_input)
+			var step := minf(RETURN_RATE * dt, look.length() * (1. - exp(-5.75 * dt)))
+			look = look.move_toward(Vector2.ZERO, ramp * step)
 		return
 	_last_input = 0.
 	var delta := (stick*dt*2.56 + mouse_motion*.003) * speed
@@ -65,17 +73,8 @@ func follow(f: Flight, a: Trainer, region: Region, dt: float) -> void:
 		var wobble := Vector3(amp*.37*sin(t*66.),amp*sin(t*49.),0.)
 		global_transform = body * Transform3D(turn * _eye.basis, _eye.origin + wobble)
 	else:
-		var track := atan2(body.basis.z.x,body.basis.z.z)
-		var pitch := clampf(-asin(clampf(body.basis.z.y,-1.,1.)),-.97,.97)
-		var bank := atan2(-body.basis.x.y, body.basis.y.y)
-		if f.crashed:
-			track = _heading if not _cut else track
-			pitch = -.12
-			bank = 0.
 		var cut := _cut or _last_target.distance_squared_to(body.origin) > 10000.
-		_heading = lerp_angle(_heading,track,1.0 if cut else 1.-exp(-7.1*dt))
-		_elevation = lerpf(_elevation,pitch*.68,1.0 if cut else 1.-exp(-4.6*dt))
-		_bank = lerp_angle(_bank,bank*.22,1.0 if cut else 1.-exp(-5.1*dt))
+		_follow_attitude(body.basis,f,dt,cut)
 		_crash_blend = move_toward(_crash_blend,float(f.crashed),1. if cut else dt*3.6)
 		var spread := smoothstep(0.,1.,_crash_blend)
 		var anchor := body.origin + Vector3.UP * lerpf(1.84,.72,spread)
@@ -86,11 +85,42 @@ func follow(f: Flight, a: Trainer, region: Region, dt: float) -> void:
 		position = _line_of_sight(region,anchor,camera_position,dt,cut)
 		# A wall immediately behind the anchor can force a vertical view.
 		var up := -Vector3(arm.z.x,0.,arm.z.z).normalized() if position.direction_to(anchor).abs().y>.9999 else Vector3.UP
-		look_at(anchor,up)
-		rotate_object_local(Vector3.BACK, -_bank)
+		# Reconstruir a orientação unitária. Conservar a escala anterior
+		# em cada look_at acumulava erro em voos longos e trocas de câmera.
+		basis = Basis.looking_at(anchor-position,up)*Basis(Vector3.BACK,-_bank)
 		position += basis.y * amp * 4.7 * sin(t*53.)
 	_last_target = body.origin
 	_cut = false
+
+
+func _follow_attitude(body: Basis, f: Flight, dt: float, cut: bool) -> void:
+	# Na vertical a proa horizontal é indeterminada. Reduzir o ganho
+	# antes de atravessá-la evita reagir a uma troca de 180° nos ângulos.
+	var horizontal := Vector2(body.z.x,body.z.z)
+	var gain := smoothstep(.10,.45,horizontal.length())
+	var track := atan2(body.z.x,body.z.z)
+	if cut and gain<.01:
+		var velocity := Vector2(f.velocity.x,f.velocity.z)
+		track = atan2(-velocity.x,-velocity.y) if velocity.length()>1. else 0.
+	var pitch := clampf(-asin(clampf(body.z.y,-1.,1.)),-.97,.97)
+	var bank := atan2(-body.x.y,body.y.y)
+	# As duas representações de dorso, +π e −π, devem pedir o mesmo
+	# horizonte. Nas curvas usuais a inclinação da câmera fica inalterada.
+	bank = gain*lerpf(bank,sin(bank),smoothstep(.61,1.5,absf(bank)))
+	if f.crashed:
+		track = track if cut else _heading
+		pitch = -.12
+		bank = 0.
+	if cut:
+		_heading = track
+		_elevation = pitch*.68
+		_bank = bank*.22
+		return
+	var turn := angle_difference(_heading,track)
+	if absf(turn)>PI-.0001: turn = PI
+	_heading += clampf(turn*(1.-exp(-7.1*gain*dt)),-MAX_TURN*dt,MAX_TURN*dt)
+	_elevation += clampf((pitch*.68-_elevation)*(1.-exp(-4.6*dt)),-MAX_TILT*dt,MAX_TILT*dt)
+	_bank += clampf((bank*.22-_bank)*(1.-exp(-5.1*dt)),-MAX_BANK*dt,MAX_BANK*dt)
 
 
 ## Slide the desired eye along an obstacle instead of jumping through it

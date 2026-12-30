@@ -58,6 +58,17 @@ func _run() -> void:
 func _camera_and_hud() -> void:
 	_step(2, true)
 	_check(app.hud._outside and not app.camera.cockpit, "instrumentos externos iniciais")
+	_pause_choice(app.menu.PAUSE.find("Configurações"))
+	for i in app.menu.OPTIONS.find("HUD externo"): pad.tap(JOY_BUTTON_DPAD_DOWN)
+	_check(app.cfg.hud_mode()==1, "modo essencial inicial")
+	for mode in [2,0,1]:
+		pad.tap(JOY_BUTTON_DPAD_RIGHT)
+		_check(app.cfg.hud_mode()==mode, "seleção do HUD pelo direcional")
+	pad.tap(JOY_BUTTON_DPAD_RIGHT)
+	pad.tap(JOY_BUTTON_B)
+	pad.tap(JOY_BUTTON_B)
+	_step(2, true)
+	_check(app.cfg.trajectory and app.hud._outside and not app.hud._trajectory, "trajetória aguarda a saída do solo")
 	pad.tap(JOY_BUTTON_LEFT_STICK)
 	_step(2, true)
 	_check(not app.hud._outside and not app.cfg.hud, "L3 oculta os instrumentos externos")
@@ -167,9 +178,18 @@ func _missions() -> void:
 		_check(not app.hud._outside and app.hud._overlay == &"help" and not s.tip().is_empty(),
 				"ajuda com HUD desligado em %d" % id)
 		var scheduled := fault != &"" and s.scheduled <= s.elapsed and id != Sortie.ABORT
-		_check(s.first_event == scheduled and s.events.size() == int(scheduled) and s.final_state.is_empty(),
+		var event_count := 2 if fault == &"fire" and scheduled else int(scheduled)
+		if fault == &"fire":
+			_check(s.f.line_source == &"mission" and s.f.fire > 0., "avaria e ignição na missão 6")
+		_check(s.first_event == scheduled and s.events.size() == event_count and s.final_state.is_empty(),
 				"primeiros seis segundos de %d" % id)
 		pad.tap(JOY_BUTTON_TOUCHPAD)
+		if id == 4:
+			pad.tap(JOY_BUTTON_LEFT_STICK)
+			_step(2, true)
+			_check(app.hud._trajectory and app.hud._path_mark.is_finite() and app.hud._nose_mark.is_finite(),
+					"L3 restaura trajetória em voo com a câmera externa")
+			pad.tap(JOY_BUTTON_LEFT_STICK)
 		if id == Sortie.ABORT: _abort_and_replay()
 
 

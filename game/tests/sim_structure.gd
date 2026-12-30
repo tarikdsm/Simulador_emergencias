@@ -266,7 +266,8 @@ func _contact_work() -> void:
 	f.velocity = Vector3.FORWARD * 10.0
 	f.load_g = 0.0
 	var before := 0.5 * f.mass * f.velocity.length_squared()
-	f._contacts._impact(f, &"wing_l", f.position + TIP, Vector3.BACK, &"tree", 0.0, Vector3.ZERO)
+	var hit := Flight.Contacts.Contact.new(f, &"wing_l", f.position + TIP, Vector3.BACK, &"tree", Vector3.ZERO)
+	f._contacts._impact(f, hit)
 	var skin: float = f.damage.wing_l
 	var span := f._structure.left
 	var removed := before - 0.5 * (f.mass * f.velocity.length_squared() + f.omega.dot(f.omega * f.inertia))

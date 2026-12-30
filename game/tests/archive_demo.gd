@@ -73,6 +73,8 @@ func _verify(env,files: Files) -> void:
 	check(s.f.perforation.w==0.,"before impact")
 	rec.seek(hit)
 	check(s.f.perforation.w>.249,"at impact")
+	check(rec.context_at(643)=="Asa esquerda  ·  meteorito" and rec.context_at(11994)=="Trem direito  ·  pavimento",
+		"contato na asa e toque do trem direito")
 	rec.seek(0)
 	for i in rec.end:
 		rec._step()

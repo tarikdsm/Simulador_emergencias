@@ -195,7 +195,6 @@ func _panel(f: Flight, dt: float, cockpit: bool) -> void:
 func sync(f: Flight, dt: float, cockpit: bool, lag := 0., tempo := 1., crossing = null) -> void:
 	_finish.sync(f,cockpit)
 	_panel(f, dt, cockpit)
-	_crew.sync(f, dt, cockpit)
 	_lights(f)
 	var axes := Vector4(f.flaps,f.aileron,f.elevator,f.rudder)
 	var tail: Vector4 = f.fragments.tail.controls if f.fragments.has(&"tail") else axes
@@ -239,6 +238,7 @@ func sync(f: Flight, dt: float, cockpit: bool, lag := 0., tempo := 1., crossing 
 	else:
 		_spin(f, cockpit, lag, tempo)
 	_damage.sync(f, parts, rest, crossing)
+	_crew.sync(f, dt, cockpit, parts.panel.transform)
 
 
 func _spin(f: Flight, cockpit: bool, lag: float, tempo: float) -> void:

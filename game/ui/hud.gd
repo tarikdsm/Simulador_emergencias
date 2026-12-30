@@ -12,6 +12,7 @@ const MEDIUM := preload("res://art/fonts/Barlow-SemiBold.ttf")
 const NUM := preload("res://art/fonts/BarlowCondensed-SemiBold.ttf")
 const IVORY := Color("f5f3eb")
 const ACCENT := Color("ffb656")
+const MINT := Color("8bd8c4")
 const INK := Color("0a1a21")
 const PALE := Color("c1d3d3")
 const LINE := Color(IVORY, .2)
@@ -19,6 +20,8 @@ const MARGIN := Vector2(48, 44)
 const MAP_SIZE := Vector2(648, 960)
 const HELP_SIZE := Vector2(552, 976)
 const STRIP_SIZE := Vector2(464, 92)
+const MOTION_HEIGHT := 36.
+const MIN_MOTION_MS := 5.
 
 var _chart := Chart.new()
 var _sortie: Sortie
@@ -26,11 +29,16 @@ var _pilot: Pilot
 var _overlay: StringName
 var _fault_index := 0
 var _toast := ""
+var _crash_tip_end := -1.
 var _outside := false
 var _cockpit := false
 var _readings := Vector4i.ZERO
 var _lever := 0
 var _flaps := 0
+var _trajectory := false
+var _motion := Vector2i.ZERO
+var _path_mark := Vector2.INF
+var _nose_mark := Vector2.INF
 
 
 func _init() -> void:
@@ -54,8 +62,16 @@ func set_elevation(texture: Texture2D) -> void:
 
 
 func refresh(sortie: Sortie, pilot: Pilot, settings: Settings, cockpit: bool,
-		overlay: StringName, fault_index: int, toast: String) -> void:
+		overlay: StringName, fault_index: int, toast: String, camera: Camera3D = null) -> void:
 	var outside := settings.hud and not cockpit
+	if not sortie.f.crashed:
+		_crash_tip_end = -1.
+	elif not settings.hud:
+		_crash_tip_end = 0.
+	else:
+		if _crash_tip_end<0.: _crash_tip_end = sortie.elapsed+5.
+		if sortie.elapsed<_crash_tip_end and toast.is_empty() and overlay.is_empty():
+			toast = _crash_hint(pilot.prefer_pad)
 	var dirty := outside != _outside or _toast != toast or _overlay != overlay
 	_sortie = sortie
 	_pilot = pilot
@@ -74,6 +90,8 @@ func refresh(sortie: Sortie, pilot: Pilot, settings: Settings, cockpit: bool,
 		_readings = values
 		_lever = lever
 		_flaps = flaps
+	if _trajectory or (outside and settings.trajectory):
+		dirty = _update_motion(camera if outside and settings.trajectory and overlay.is_empty() else null) or dirty
 	_chart.visible = overlay == &"map"
 	if _chart.visible:
 		_chart.sync(sortie.f)
@@ -81,11 +99,59 @@ func refresh(sortie: Sortie, pilot: Pilot, settings: Settings, cockpit: bool,
 		queue_redraw()
 
 
+func _project(camera: Camera3D, direction: Vector3) -> Vector2:
+	# Um raio a partir do olho evita paralaxe e não prevê ponto de impacto.
+	var point := camera.global_position + direction * 1024.
+	if camera.is_position_behind(point): return Vector2.INF
+	var at := camera.unproject_position(point)
+	if not Rect2(Vector2.ZERO,size).grow(-28.).has_point(at): return Vector2.INF
+	if at.x < MARGIN.x+STRIP_SIZE.x+28. and at.y > size.y-MARGIN.y-STRIP_SIZE.y-MOTION_HEIGHT-28.:
+		return Vector2.INF
+	if not _toast.is_empty() and at.y < MARGIN.y+81.: return Vector2.INF
+	return at
+
+
+func _update_motion(camera: Camera3D) -> bool:
+	var f := _sortie.f
+	var velocity := f.cg_velocity()
+	var active := camera != null and not f.on_ground and not f.in_water and not f.crashed and f.impact < .02 \
+			and velocity.length_squared() >= MIN_MOTION_MS*MIN_MOTION_MS
+	var changed := active != _trajectory
+	_trajectory = active
+	if not active:
+		_path_mark = Vector2.INF
+		_nose_mark = Vector2.INF
+		return changed
+	var path := _project(camera,velocity.normalized())
+	var nose := _project(camera,-f.basis.z)
+	var motion := Vector2i(roundi(Vector2(velocity.x,velocity.z).length()*10.),roundi(velocity.y*10.))
+	changed = changed or path != _path_mark or nose != _nose_mark or motion != _motion
+	_path_mark = path
+	_nose_mark = nose
+	_motion = motion
+	return changed
+
+
+static func draw_marker(canvas: CanvasItem, at: Vector2, path: bool) -> void:
+	for outline in [true,false]:
+		var width := 5.5 if outline else 2.5
+		var color := Color(INK,.85) if outline else (MINT if path else ACCENT)
+		if path:
+			canvas.draw_circle(at,10.,color,false,width,true)
+			canvas.draw_line(at+Vector2(-23,0),at+Vector2(-10,0),color,width,true)
+			canvas.draw_line(at+Vector2(10,0),at+Vector2(23,0),color,width,true)
+			canvas.draw_line(at+Vector2(0,-17),at+Vector2(0,-10),color,width,true)
+		else:
+			canvas.draw_polyline(PackedVector2Array([at+Vector2(-6,2.5),at+Vector2(0,-2.5),at+Vector2(6,2.5)]),color,width,true)
+
+
 func _draw() -> void:
 	if not _sortie:
 		return
 	if _outside:
-		draw_set_transform(Vector2(MARGIN.x, size.y - MARGIN.y - STRIP_SIZE.y))
+		if _path_mark.is_finite(): draw_marker(self,_path_mark,true)
+		if _nose_mark.is_finite(): draw_marker(self,_nose_mark,false)
+		draw_set_transform(Vector2(MARGIN.x, size.y - MARGIN.y - STRIP_SIZE.y - (MOTION_HEIGHT if _trajectory else 0.)))
 		_instruments()
 	match _overlay:
 		&"map":
@@ -152,7 +218,7 @@ func _value(x: float, width: float, value: int, unit: String) -> void:
 
 
 func _instruments() -> void:
-	_plate(STRIP_SIZE, .81)
+	_plate(STRIP_SIZE + Vector2(0,MOTION_HEIGHT) if _trajectory else STRIP_SIZE, .81)
 	_text(18, 30, "IAS", 18, PALE)
 	_text(123, 30, "AGL", 18, PALE)
 	_text(253, 30, "POTÊNCIA", 18, PALE)
@@ -176,6 +242,13 @@ func _instruments() -> void:
 			pivot + Vector2(-13, -1), pivot + Vector2(-12, 1), pivot]), PALE, 1.6, true)
 	draw_line(pivot, pivot + Vector2.RIGHT.rotated(deg_to_rad(_flaps)) * 11., ACCENT, 2.5, true)
 	_right(446, 70, "%d°" % _flaps, 23, IVORY, NUM)
+	if _trajectory:
+		draw_line(Vector2(18,92),Vector2(446,92),LINE)
+		_text(18,117,"Horizontal",19,PALE)
+		_right(220,117,("%.1f m/s" % (_motion.x*.1)).replace(".",","),22,MINT)
+		_text(252,117,"Vertical",19,PALE)
+		var vertical := ("%+.1f m/s" % (_motion.y*.1)).replace(".",",") if _motion.y else "0,0 m/s"
+		_right(446,117,vertical,22,MINT)
 
 
 func _selector(dims: Vector2) -> void:
@@ -239,10 +312,16 @@ func _page(dims: Vector2, title: String, close_key: String) -> void:
 	_right(dims.x - 24, 49, "Fechar", 20, PALE, REGULAR)
 
 
+func _crash_hint(pad: bool) -> String:
+	return "Acidente   ·   Pause com %s. Escolha Rever voo ou use %s para ver o piloto." % [
+		"Options" if pad else "Esc","Touchpad" if pad else "P"]
+
+
 func _situation(y: float, width: float) -> void:
 	var title: String = _sortie.title()
 	_text(24, y, title, 26, ACCENT)
-	draw_multiline_string(REGULAR, Vector2(24, y + 34.), _sortie.tip(),
+	var tip := _crash_hint(_pilot.prefer_pad) if _sortie.f.crashed else _sortie.tip()
+	draw_multiline_string(REGULAR, Vector2(24, y + 34.), tip,
 			HORIZONTAL_ALIGNMENT_LEFT, width - 48., 23, 3, IVORY)
 
 

@@ -3,6 +3,10 @@ extends RefCounted
 ## A convenção pública de eixos, estados e comandos está em API.md.
 
 const Aero := preload("res://sim/aero.gd")
+const StepForces := preload("res://sim/step_forces.gd")
+const Air := preload("res://sim/atmosphere.gd")
+const EngineBay := preload("res://sim/engine_bay.gd")
+const Occupant := preload("res://sim/occupant.gd")
 const Propeller := preload("res://sim/propeller.gd")
 const Contacts := preload("res://sim/contact.gd")
 const Structure := preload("res://sim/structure.gd")
@@ -22,6 +26,7 @@ const FAILURES := [&"engine", &"partial", &"pump", &"fuel_leak", &"fire",
 		&"alternator", &"pitot", &"flaps", &"elevator", &"aileron", &"brake_l", &"brake_r"]
 
 var env
+var meter: StepForces
 var position := Vector3.ZERO
 var basis := Basis.IDENTITY
 var velocity := Vector3.ZERO
@@ -29,6 +34,11 @@ var omega := Vector3.ZERO
 var wind := Vector3.ZERO
 var air_local := Vector3.ZERO
 var rho := Aero.RHO0
+var gravity := Air.G
+var air_profile := {}
+var occupant := Occupant.new()
+var payload_kg := 0.0
+var payload_arm := Vector3.ZERO
 var mass := 1156.66
 var inertia := Vector3(2180.0, 3060.0, 1540.0)
 var cg_local := Vector3.ZERO
@@ -80,9 +90,15 @@ var engine_running := true
 var power := 0.0
 var rpm := 0.0
 var dynamic_propulsion := true
+var rotor := Propeller.Mount.new()
 var battery := 1.0
 var volts := 28.0
 var fire := 0.0
+var line_source: StringName = &""
+var line_flow_lps := 0.0
+var film_kg := 0.0
+var ignition_s := 0.0
+var exhaust_k := Air.T0
 var failures := {}
 
 var on_ground := true
@@ -111,6 +127,7 @@ var perforation_s := -1.0
 var hole_flow_m3s := 0.0
 var hole_lift_n := 0.0
 var hole_drag_n := 0.0
+var hole_delta_pa := 0.0
 var hole_water_l := 0.0
 var hail_asymmetry := 0.0
 var _hole_skin := 0.0
@@ -140,6 +157,42 @@ func _init(environment) -> void:
 	reset(Vector3.ZERO)
 
 
+## Condições de partida. Persistem entre reinícios do mesmo ensaio.
+func configure_air(profile: Dictionary) -> bool:
+	if not Air.valid(profile): return false
+	air_profile = profile.duplicate()
+	gravity = air_profile.get("g", Air.G)
+	return true
+
+
+func density_at(h: float) -> float:
+	return Air.density(h, air_profile)
+
+
+func air_temperature() -> float:
+	return Air.temperature(elevation + position.y, air_profile)
+
+
+func set_payload(kg: float, arm: Vector3) -> bool:
+	if not is_finite(kg) or not arm.is_finite() or kg < 0.0 or kg > 150.0: return false
+	# Aplicar os limites no mesmo tipo de precisão das componentes.
+	var limits := Vector3(.6,.6,1.7)
+	if arm.abs()!=arm.abs().min(limits): return false
+	payload_kg = kg
+	payload_arm = arm
+	return true
+
+
+func _intact_payload() -> void:
+	_dry_mass = FIXED_MASS
+	_dry_first = Vector3.ZERO
+	_dry_tensor = Basis.from_scale(Balance.DRY_I)
+	if payload_kg > 0.0:
+		_dry_mass += payload_kg
+		_dry_first += payload_kg * payload_arm
+		_dry_tensor = Balance.shift(_dry_tensor,payload_kg,payload_arm)
+
+
 func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.0,
 		flap_deg := 0, initial_fuel_l := TANK_L) -> void:
 	time_s = 0.0
@@ -147,9 +200,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_pending.clear()
 	failures.clear()
 	fragments.clear()
-	_dry_mass = FIXED_MASS
-	_dry_first = Vector3.ZERO
-	_dry_tensor = Basis.from_scale(Balance.DRY_I)
+	_intact_payload()
 	ballast_arm = Vector3.ZERO
 	prop_angle = 0.
 	_integrating = false
@@ -172,6 +223,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	hole_flow_m3s = 0.0
 	hole_lift_n = 0.0
 	hole_drag_n = 0.0
+	hole_delta_pa = 0.0
 	hole_water_l = 0.0
 	hail_asymmetry = 0.0
 	_hole_skin = 0.0
@@ -226,11 +278,11 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	assist_kt = 74.0
 	throttle = 0.0
 	if not on_ground:
-		rho = Aero.density(elevation + position.y)
-		var speed := Aero.calibrated(speed_kt, flaps) * Aero.KT * sqrt(Aero.RHO0 / rho)
+		rho = density_at(elevation + position.y)
+		var speed := Aero.true_speed(speed_kt,flaps,rho)
 		var qs := 0.5 * rho * speed * speed * Aero.S
 		var gamma := asin(clampf(-descent_fpm * Aero.FT / (60.0 * speed), -0.98, 0.98))
-		var weight := mass * Aero.G
+		var weight := mass * gravity
 		var a := Aero.trim_alpha(qs, weight * cos(gamma), flaps)
 		velocity = -basis.z * speed * cos(gamma) + Vector3.UP * speed * sin(gamma) + wind
 		var cl := weight * cos(gamma) / qs
@@ -247,7 +299,7 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 				a = Aero.trim_alpha(qs, lift, flaps)
 				drag = Aero.section_drag(lift / qs, flaps, 1.0) * qs - balance * sin(a)
 				required = (drag + weight * sin(gamma)) / cos(a)
-			throttle = Propeller.throttle_for(speed * cos(a), rho, required)
+			throttle = Propeller.throttle_for(speed * cos(a), rho, required,rotor)
 		else:
 			throttle = clampf(required / maxf(1.0, Aero.max_thrust(speed, rho)), 0.0, 1.0)
 		basis *= Basis(Vector3.RIGHT, a + gamma)
@@ -260,7 +312,9 @@ func reset(spawn: Vector3, speed_kt := 0.0, course_deg := 0.0, descent_fpm := 0.
 	_read_state()
 	fuel_flow_lph = _burn_rate()
 	rpm = _rpm_target(false)
+	EngineBay.reset(self)
 	_aero.evaluate(self)
+	occupant.reset(self)
 
 
 ## Deslocamento da célula em metros locais. O ponto de consulta é dado
@@ -278,15 +332,18 @@ func meteor_hit(centre: Vector3, relative_local: Vector3, rock_mass: float, rock
 	return Perforation.hit(self, centre, relative_local, rock_mass, rock_radius)
 
 
-func fail(id: StringName) -> void:
+func fail(id: StringName, source := &"manual") -> void:
 	if id not in FAILURES or failures.has(id):
+		return
+	if id == &"fire":
+		var before := events.size()
+		EngineBay.rupture(self,source)
+		if events.size() > before: _pending.append(events.pop_back())
 		return
 	failures[id] = true
 	match id:
 		&"engine":
 			engine_running = false
-		&"fire":
-			fire = 0.42
 		&"pitot":
 			_heat_s = 0.0
 			_pitot_pa = _pressure() + 0.5 * rho * air_local.length_squared()
@@ -327,11 +384,16 @@ func strike(part: StringName, point: Vector3, amount: float, kind: StringName) -
 		dents[part] = basis.transposed() * (point - position)
 	if amount >= 0.01 or int(before * 10.0) < int(after * 10.0):
 		events.push_back(_event(&"damage", part, point, amount, kind))
+	if part == &"engine" and before < 0.48 and after >= 0.48 and after < 1.0 \
+			and kind in [&"tree",&"hangar",&"pole",&"fence",&"grass",&"paved",&"dirt",&"wall"]:
+		EngineBay.rupture(self,&"impact")
 	if after >= 1.0 and part != &"fuselage":
 		detached[part] = true
 		if not _integrating:
 			_frame.release(part)
+			if meter: meter.begin_release(self)
 			Balance.separate(self, part, Fragment.release(self,part,0.))
+			if meter: meter.end_release(self,PARTS.find(part),true)
 		events.push_back(_event(&"detach", part, point, 1.0, kind))
 		if part == &"engine":
 			strike(&"prop", point, 1.0, kind)
@@ -354,7 +416,7 @@ func record_touchdown(point: Vector3, kind: StringName, part: StringName) -> voi
 func _mass_properties() -> void:
 	var fuel_mass := fuel_l * Balance.FUEL_KG_L
 	# A peça ainda participa do choque até sua soltura ao fim do passo.
-	offset_mass = not fragments.is_empty() or hole_water_l > 0.0
+	offset_mass = payload_kg > 0.0 or not fragments.is_empty() or hole_water_l > 0.0
 	if offset_mass:
 		Balance.update(self, fuel_mass)
 		return
@@ -407,7 +469,7 @@ func exchange_water(litres: float, arm: Vector3) -> void:
 ## position e velocity acompanham O, que pode girar em torno de C.
 func _kick(force: Vector3, moment: Vector3, dt: float) -> void:
 	var dw := inv_tensor * (moment - cg_local.cross(force)) * dt
-	velocity += (basis * force / mass + Vector3.DOWN * Aero.G) * dt - basis * dw.cross(cg_local)
+	velocity += (basis * force / mass + Vector3.DOWN * gravity) * dt - basis * dw.cross(cg_local)
 	omega += dw
 
 
@@ -426,12 +488,12 @@ func _drift(dt: float) -> void:
 
 
 func _pressure() -> float:
-	return 101325.0 * pow(1.0 - 0.0065 * clampf(elevation + position.y, -500.0, 11000.0) / 288.15, 5.25588)
+	return Air.pressure(elevation + position.y,air_profile)
 
 
 func _read_state() -> void:
 	wind = env.wind(position)
-	rho = Aero.density(elevation + position.y)
+	rho = density_at(elevation + position.y)
 	surface = env.surface(position.x, position.z)
 	agl_m = position.y - env.ground(position.x, position.z)
 	alt_ft = (position.y + elevation) / Aero.FT
@@ -458,9 +520,9 @@ func _read_state() -> void:
 func _rpm_target(start: bool) -> float:
 	if detached[&"prop"] or detached[&"engine"] or in_water:
 		return 0.0
-	var u := maxf(0.0, -air_local.z)
 	if dynamic_propulsion:
-		return Propeller.equilibrium(u, rho, power, engine_running, start)
+		return Propeller.equilibrium(-air_local.z, rho, power, engine_running, start,rotor)
+	var u := maxf(0.0, -air_local.z)
 	var windmill := clampf(32.0 * u - 170.0, 0.0, 2900.0)
 	if not engine_running:
 		return maxf(260.0 if start else 0.0, windmill)
@@ -469,10 +531,24 @@ func _rpm_target(start: bool) -> float:
 
 
 func _burn_rate() -> float:
-	return 4.0 + 45.0 * power * (rho / Aero.RHO0) if engine_running else 0.0
+	return Propeller.fuel_rate(power,rho)*rotor.ratio if engine_running else 0.0
 
 
-func _systems(dt: float, c: Dictionary) -> void:
+func _advance_shaft(start: bool, dt: float) -> void:
+	if dynamic_propulsion:
+		rpm = Propeller.advance(self, start, dt)
+		if rpm <= 0.01 and engine_running:
+			engine_running = false
+			power = 0.
+	else:
+		rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
+
+
+func partial_ratio() -> float:
+	return 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
+
+
+func _systems(dt: float, c: Dictionary) -> float:
 	throttle = clampf(c.get("throttle", throttle), 0.0, 1.0)
 	mixture = clampf(c.get("mixture", mixture), 0.0, 1.0)
 	fuel = c.get("fuel", fuel)
@@ -495,14 +571,14 @@ func _systems(dt: float, c: Dictionary) -> void:
 			failures.erase(&"pitot")
 	var delivery: bool = (not failures.has(&"pump") or (pump and volts > 0.0)) and c.get("supply",true)
 	var feeding := fuel and fuel_l > 0.0 and mixture > 0.075 and delivery
-	if fire > 0.0:
-		fire = clampf(fire + dt * (0.055 if feeding else -0.19), 0.0, 1.0)
-		strike(&"engine", position - basis.z * 1.65, fire * dt * 0.023, &"fire")
-		if fire <= 0.0:
-			failures.erase(&"fire")
+	var burned_kg := EngineBay.advance(self, feeding, dt)
+	# A linha já recebeu sua parte do tanque. Só o restante após os
+	# vazamentos pode alimentar os cilindros, inclusive no último passo.
+	var leak := 1.25 if failures.has(&"fuel_leak") else 0.0
+	var available := maxf(0.0, fuel_l - dt * (leak + line_flow_lps))
 	var capable: bool = not (failures.has(&"engine") or in_water or damage[&"prop"] >= 0.64 or damage[&"engine"] >= 0.64)
 	_starter_s = _starter_s + dt if start else 0.0
-	if not feeding or not ignition or not capable:
+	if not feeding or not ignition or not capable or available <= 0.0:
 		engine_running = false
 		_start_air_s = 0.0
 	elif rpm > 500.0 or _starter_s > 0.76:
@@ -519,23 +595,29 @@ func _systems(dt: float, c: Dictionary) -> void:
 			opening = maxf(opening,0.12*smoothstep(0.0,0.63,_start_air_s))
 			_start_air_s = maxf(0.0,_start_air_s-dt)
 		requested = minf(opening,c.get("power_limit",1.0)) * smoothstep(0.075, 0.73, mixture)
-		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * fire)
+		var active := burned_kg / (dt * EngineBay.FULL_BURN_KG_S)
+		requested *= (1.0 - damage[&"engine"]) * (1.0 - damage[&"prop"]) * (1.0 - 0.42 * active)
 		if failures.has(&"partial"):
-			requested *= 0.38 + 0.045 * sin(11.1 * time_s) + 0.033 * sin(23.0 * time_s)
+			requested *= partial_ratio()
 	var response := 10.0 if dynamic_propulsion else 3.8
 	_power_rate = clampf(response * (requested - power), -0.4, 0.4) if engine_running else 0.0
 	power = lerpf(power, requested, 1.0 - exp(-dt * (response if engine_running else 7.0)))
+	fuel_flow_lph = _burn_rate()
+	var powered_dt := dt
+	if fuel_flow_lph * dt > 3600.0 * available:
+		powered_dt = 3600.0 * available / fuel_flow_lph
+		fuel_flow_lph = 3600.0 * available / dt
 	# Uma ruptura por fogo neste passo ainda precisa entregar a rotação
 	# do eixo ao fragmento antes de zerar a leitura do tacômetro.
 	if not detached.prop or fragments.has(&"prop"):
-		if dynamic_propulsion:
-			rpm = Propeller.advance(self, start, dt)
-		else:
-			rpm = lerpf(rpm, _rpm_target(start), 1.0 - exp(-dt * 3.7))
-	fuel_flow_lph = _burn_rate()
-	var leak: float = 1.25 if failures.has(&"fuel_leak") else 0.0
-	fuel_l = maxf(0.0, fuel_l - dt * (fuel_flow_lph / 3600.0 + leak))
+		_advance_shaft(start, powered_dt)
+		if powered_dt < dt:
+			engine_running = false
+			_advance_shaft(start, dt - powered_dt)
+	fuel_l = 0.0 if powered_dt < dt else maxf(0.0, fuel_l - dt * (fuel_flow_lph / 3600.0 + leak + line_flow_lps))
+	EngineBay.heat(self, dt, burned_kg)
 	_mass_properties()
+	return burned_kg
 
 
 func _assisted_pitch(input: float, dt: float) -> float:
@@ -554,11 +636,11 @@ func _assisted_pitch(input: float, dt: float) -> float:
 		target = lerpf(68.0 - flaps * 0.205, target, power / 0.09)
 	elif flaps > 0.0:
 		target = minf(target, 76.0 - 0.41 * flaps)
-	var stall_speed := sqrt(2.0 * mass * Aero.G / (Aero.RHO0 * Aero.S * Aero.max_cl(flaps))) / Aero.KT
+	var stall_speed := sqrt(2.0 * mass * gravity / (Aero.RHO0 * Aero.S * Aero.max_cl(flaps))) / Aero.KT
 	var bank_factor := maxf(0.53, cos(deg_to_rad(bank_deg)))
 	var v := maxf(Aero.calibrated(target, flaps), stall_speed * 1.13 / sqrt(bank_factor))
 	var qs := 0.5 * Aero.RHO0 * Aero.S * (v * Aero.KT) ** 2
-	var weight := mass * Aero.G
+	var weight := mass * gravity
 	var cl := weight / (qs * bank_factor)
 	var target_a := Aero.trim_alpha(qs, weight / bank_factor, flaps)
 	var drag := qs * Aero.section_drag(cl, flaps, 1.0)
@@ -566,6 +648,13 @@ func _assisted_pitch(input: float, dt: float) -> float:
 	var gamma := clampf((expected - drag) / weight, -0.29, 0.21)
 	var feedback := clampf((cas_kt - v) * 0.009, -0.22, 0.20)
 	var target_pitch := target_a + gamma + feedback + input * deg_to_rad(12.4)
+	# Em baixa energia não insistir em uma trajetória inalcançável: limitar
+	# gradualmente a incidência pedida ao profundor, sem impor atitude, força
+	# ou velocidade. Deixar o arredondamento e a rotação sob o comando usual.
+	if _aero.peak_alpha > -0.065 and agl_m > 8.0 and _aero.alpha > 0.0:
+		var margin := smoothstep(-0.065, -0.012, _aero.peak_alpha) * smoothstep(8.0, 24.0, agl_m)
+		var limit := deg_to_rad(pitch_deg) - _aero.peak_alpha - deg_to_rad(1.6)
+		target_pitch = lerpf(target_pitch, minf(target_pitch,limit), margin)
 	if _departing:
 		# Acelerar para Vy sem apontar o nariz para a pista ao aliviar
 		# o manche. A rotação no solo ainda depende do comando do piloto.
@@ -575,7 +664,83 @@ func _assisted_pitch(input: float, dt: float) -> float:
 	var error := target_pitch - deg_to_rad(pitch_deg)
 	var feed := Aero.trim_elevator(clampf(_aero.alpha, -0.25, 0.26), flaps)
 	feed *= qs / (qs + maxf(0.0, _aero.thrust) * 1.55)
-	return feed + 3.35 * error - 1.38 * omega.x
+	var request := 3.35 * error
+	if agl_m > 8. and wind.y > velocity.y:
+		var sink := (wind.y - velocity.y) / maxf(12., air_local.length())
+		var recovery := smoothstep(.08, .24, sink) * smoothstep(8., 24., agl_m)
+		if recovery > 0.:
+			# Ao ligar a assistência em mergulho, a atitude desejada pode
+			# estar muito distante. Estimar a taxa de recuperação possível
+			# pela força normal disponível. Só limitar o pedido ao profundor.
+			var pressure_area := .5 * rho * Aero.S * (air_local.y * air_local.y + air_local.z * air_local.z)
+			var normal := minf(3.55 * Aero.G, pressure_area * Aero.wing_cl(deg_to_rad(11.), flaps) / mass)
+			var axial := maxf(12., -air_local.z)
+			var rate := clampf((normal - gravity * basis.y.y) / axial, -.12, .56)
+			var damping := Aero.PITCH_DAMPING * Aero.CHORD / (2. * axial * Aero.ELEVATOR_CM)
+			request = lerpf(request, minf(request, (1.38 + damping) * rate), recovery)
+	elif agl_m > 8. and velocity.y > wind.y and air_local.z < -4.:
+		# A assistência pode pedir uma picada excessiva ao assumir uma
+		# subida íngreme. Estimar a taxa pela margem de incidência negativa.
+		var climb := (velocity.y - wind.y) / maxf(12., air_local.length())
+		var recovery := smoothstep(.12, .35, climb) * smoothstep(8., 24., agl_m)
+		recovery *= smoothstep(4., 12., -air_local.z)
+		if recovery > 0.:
+			var pressure_area := .5 * rho * Aero.S * (air_local.y * air_local.y + air_local.z * air_local.z)
+			# Perto da vertical, reservar velocidade para passar o topo.
+			# Ainda distinguir cabrar e picar se o erro de atitude for grande.
+			var horizontal := cas_kt * sqrt(maxf(0., 1. - climb * climb))
+			var reserve := smoothstep(.60, 1.10, horizontal / maxf(1., stall_speed))
+			var authority := (6. if input > 0. else 3.) * input
+			var limit := deg_to_rad(-11. + lerpf(-2. + input, authority, reserve))
+			var normal := maxf(-1.25 * Aero.G, pressure_area * Aero.wing_cl(limit, flaps) / mass)
+			var axial := maxf(12., -air_local.z)
+			var rate := clampf((normal - gravity * basis.y.y) / axial, -.70, .12)
+			var damping := Aero.PITCH_DAMPING * Aero.CHORD / (2. * axial * Aero.ELEVATOR_CM)
+			var lower := (1.38 + damping) * rate + 3.35 * (limit - _aero.alpha)
+			request = lerpf(request, maxf(request, lower), recovery)
+	# Próximo da inversão, picar para baixar o nariz pode comandar a
+	# rotação contrária à da trajetória. Usar a direção local do vento
+	# relativo até a recuperação convencional voltar a ter autoridade.
+	if agl_m > 8. and basis.y.y < .50 and air_local.z < 0.:
+		var axial := -air_local.z
+		var down := -air_local.y
+		var side := air_local.x
+		var speed := air_local.length()
+		var sink := (wind.y - velocity.y) / maxf(12., speed)
+		var speed_sq := axial * axial + down * down
+		var projection := (axial * basis.y.y - down * basis.z.y) / maxf(4., sqrt(speed_sq))
+		var recovery := 1. - smoothstep(.04, .10, projection)
+		var apex := 0.
+		if sink < -.80 and basis.y.y > 0. and projection > .04:
+			# Ao voltar do dorso em subida quase vertical, aliviar a referência
+			# de incidência se a componente horizontal da velocidade no ar for
+			# pequena. Abaixo de 12 m/s, a estimativa de subida já perde peso.
+			var reserve := cas_kt * sqrt(maxf(0., 1. - sink * sink)) / maxf(1., stall_speed)
+			var steep := smoothstep(.80, .97, -sink) * (1. - smoothstep(.08, .13, reserve))
+			apex = steep * smoothstep(0., .04, basis.y.y) * smoothstep(.04, .05, projection)
+			recovery = maxf(recovery, apex * smoothstep(.04, .12, -_aero.alpha))
+		recovery *= smoothstep(8., 24., agl_m)
+		recovery *= 1. - smoothstep(.30, .50, basis.y.y)
+		recovery *= smoothstep(0., 4., axial)
+		# Com muita derrapagem o plano longitudinal deixa de representar o escoamento.
+		recovery *= 1. - smoothstep(.25, .50, absf(side) / maxf(4., speed))
+		recovery *= 1. - smoothstep(0., .20, sink) * smoothstep(-.40, -.10, basis.y.y)
+		if recovery > 0.:
+			# α = atan2(down, axial). As componentes laterais importam na
+			# derrapagem. A estimativa despreza a variação temporal do vento.
+			var normal := _aero.force.y / mass - gravity * basis.y.y - omega.z * side
+			var aft := _aero.force.z / mass - gravity * basis.z.y + omega.y * side
+			var rate := clampf((axial * normal - down * aft) / maxf(25., speed_sq), -.70, .65)
+			var damping := Aero.PITCH_DAMPING * Aero.CHORD / (2. * maxf(4., speed) * Aero.ELEVATOR_CM)
+			var margin := minf(deg_to_rad(6.), Aero.trim_alpha(.5 * rho * Aero.S * speed_sq, .7 * weight, flaps))
+			var limit := lerpf(margin, deg_to_rad(-11.), maxf(0., -input)) + deg_to_rad(3.) * maxf(0., input)
+			if apex > 0.:
+				# Preservar a autoridade de cabrar na passagem por incidência nula.
+				var pull := maxf(0., input) * smoothstep(-.04, .04, _aero.alpha)
+				limit = lerpf(limit, deg_to_rad(-13. + input), apex * (1. - pull))
+			var lower := (1.38 + damping) * rate + 3.35 * (limit - _aero.alpha)
+			request = lerpf(request, maxf(request, lower), recovery)
+	return feed + request - 1.38 * omega.x
 
 
 func _controls(dt: float, c: Dictionary) -> void:
@@ -593,7 +758,7 @@ func _controls(dt: float, c: Dictionary) -> void:
 	if (assisted or c.get("auto_rudder",false)) and not crashed:
 		if assisted: e = _assisted_pitch(pitch, dt)
 		var speed := maxf(8.0, -air_local.z)
-		var level_bias := clampf(-_aero.force.x / (mass * Aero.G), -0.02, 0.02)
+		var level_bias := clampf(-_aero.force.x / (mass * gravity), -0.02, 0.02)
 		var bank_error := deg_to_rad(38.0 * roll - bank_deg) + level_bias
 		var trim_gain := 1.0
 		if assisted and (perforation.w > 0.0 or hail_asymmetry > 0.0) and not detached[&"wing_l"]:
@@ -606,7 +771,7 @@ func _controls(dt: float, c: Dictionary) -> void:
 			trim_gain = 1.0 - 0.98 * severity
 		var desired_rate := clampf(bank_error * 1.53, -0.70, 0.70)
 		a = (1.35 * desired_rate + 0.35 * omega.z) / maxf(0.29, speed * 0.015)
-		var slipstream := maxf(0.0, _aero.thrust) * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))
+		var slipstream := _aero.wake_thrust * (1.0 - 0.91 * smoothstep(25.0, 62.0, speed))
 		var qs := 0.5 * rho * Aero.S * speed * speed
 		var prop_roll := _aero.roll_torque if dynamic_propulsion else slipstream * 0.059
 		a += prop_roll / (Aero.SEMI_ARM * qs * Aero.LIFT_SLOPE * Aero.AILERON_ALPHA)
@@ -618,10 +783,12 @@ func _controls(dt: float, c: Dictionary) -> void:
 		if not assisted:
 			a = roll
 			_lateral_trim = 0.
-		var target_yaw := Aero.G * sin(deg_to_rad(bank_deg)) / speed
-		r += clampf(1.4 * _aero.beta + 1.5 * (target_yaw + omega.y), -0.65, 0.65)
-		r += slipstream * (0.044 + 0.46 * clampf(_aero.alpha, 0.0, 0.24)) / (Aero.TAIL_ARM * 0.063 * (qs + maxf(0.0, _aero.thrust) * 2.45))
-		r += 0.11 * (a - _lateral_trim)
+		var target_yaw := gravity * sin(deg_to_rad(bank_deg)) / speed
+		var powered := _aero.wake_thrust
+		var authority := Aero.rudder_load(qs, powered)
+		var feedback := 1.4 * _aero.beta + 1.5 * (target_yaw + omega.y) + 0.11 * (a - _lateral_trim)
+		r += clampf(feedback * (qs + 2.45 * powered) * 0.063 / authority, -0.85, 0.85)
+		r += slipstream * (0.044 + 0.46 * clampf(_aero.alpha, 0.0, 0.24)*smoothstep(0.,5.,-air_local.z)) / (Aero.TAIL_ARM * authority)
 		if on_ground:
 			if absf(yaw) < 0.05 and absf(roll) < 0.1:
 				_nose_trim = clampf(_nose_trim + omega.y * dt * 0.86, -0.28, 0.28)
@@ -663,9 +830,10 @@ func step(dt: float, controls: Dictionary) -> void:
 	time_s += dt
 	impact *= exp(-dt * 5.5)
 	_integrating = true
+	if meter: meter.entry = cg_velocity()
 	if perforation.w > 0.0:
 		_contacts._hydro.exchange(self, dt)
-	_systems(dt, controls)
+	var burned := _systems(dt, controls)
 	if not detached.prop:
 		prop_angle = fposmod(prop_angle - dt*TAU*rpm/60.,TAU)
 	_controls(dt, controls)
@@ -673,21 +841,25 @@ func step(dt: float, controls: Dictionary) -> void:
 	_overspeed_loads(dt)
 	var old_basis := basis
 	var old_position := position
-	var weight := mass * Aero.G
+	# O acelerômetro e as cargas admissíveis usam o g padrão, mesmo em outro campo.
+	var standard_weight := mass * Aero.G
 	var local_force := _aero.force
 	var local_moment := _aero.moment
 	_contacts.support(self, dt)
 	local_force += _contacts.force
 	local_moment += _contacts.moment
-	load_g = local_force.y / weight
+	load_g = local_force.y / standard_weight
+	if meter: meter.read(self)
 	var initial_spin := omega
 	if offset_mass:
 		_kick(local_force, local_moment, dt)
 	else:
-		velocity += (basis * local_force / mass + Vector3.DOWN * Aero.G) * dt
+		velocity += (basis * local_force / mass + Vector3.DOWN * gravity) * dt
 		var accel := (local_moment - omega.cross(omega * inertia)) / inertia
 		omega += accel * dt
+	if meter: meter.before_contact = cg_velocity()
 	_contacts.collide(self, old_position, old_basis, dt)
+	if meter: meter.after_contact = cg_velocity()
 	_structure.advance(self, dt)
 	_frame.advance(self, dt)
 	_integrating = false
@@ -701,9 +873,12 @@ func step(dt: float, controls: Dictionary) -> void:
 				# de contato. O passo de Cayley a resolverá em cada novo corpo.
 				if not offset_mass:
 					omega += initial_spin.cross(initial_spin * inertia) / inertia * dt
+				if meter: meter.begin_release(self)
 				Balance.separate(self, event.part, Fragment.release(self,event.part,dt))
+				if meter: meter.end_release(self,PARTS.find(event.part))
+	if meter: meter.before_drift = cg_velocity()
 	for part in fragments:
-		Fragment.advance(fragments[part],dt,env,soil,part)
+		Fragment.advance(fragments[part],dt,env,soil,part,gravity,rho / Aero.density(elevation + position.y) if not air_profile.is_empty() else 1.0)
 	if offset_mass:
 		_drift(dt)
 	else:
@@ -716,3 +891,4 @@ func step(dt: float, controls: Dictionary) -> void:
 	var aerodynamic := not on_ground and cas_kt > 18.0
 	stall_warning = aerodynamic and _aero.peak_alpha >= deg_to_rad(-4.1)
 	stalled = aerodynamic and _aero.peak_alpha >= deg_to_rad(-0.9 if stalled else 0.0)
+	occupant.advance(self,dt,burned)

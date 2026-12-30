@@ -164,9 +164,16 @@ func update(camera: View, f: Flight, env: Region,dt: float,flying: bool,front: b
 		_drops.set_shader_parameter(&"cockpit", camera.cockpit)
 		_drops.set_shader_parameter(&"airflow", f.wind - f.velocity)
 		_drops.set_shader_parameter(&"drift", env.wind_offset + Vector3(5.7, 0., 2.6))
+	combustion(f,dt,front)
+
+
+func combustion(f: Flight,dt: float,front: bool) -> void:
 	var source := f.position+f.basis*Vector3(.02,.373,-1.67)
-	var burning: bool = not front and f.fire > .01 and not f.detached[&"engine"] and not f.in_water
-	var smoky: bool = not front and (burning or (f.damage[&"engine"]>.51 and not f.detached[&"engine"])) and not f.in_water
+	var active := Flight.EngineBay.active_fraction(f)
+	var burning := not front and active>0.
+	var smoky: bool = not front and not f.detached.engine and not f.in_water and (f.fire>0. or f.damage.engine>.51)
+	if flames.emitting and not burning:
+		flames.restart(true)
 	flames.emitting = burning
 	smoke.emitting = smoky
 	if smoky:
@@ -175,14 +182,14 @@ func update(camera: View, f: Flight, env: Region,dt: float,flying: bool,front: b
 		smoke.global_transform = Transform3D(f.basis,source+f.basis.z*span)
 		smoke.process_material.emission_box_extents = Vector3(.34,.23,span)
 		smoke.process_material.direction = f.basis.transposed() * Vector3.UP
-		smoke.amount_ratio = .22 + f.fire*.78
+		smoke.amount_ratio = (.22 + f.fire*.78) if burning or f.damage.engine>.51 else f.fire
 		smoke.process_material.gravity = Vector3.UP*1.6 + f.wind*.6
 	if burning:
 		flames.global_transform = Transform3D(f.basis,source-f.basis.z*.04)
 		var local_up := f.basis.transposed()*Vector3.UP
 		flames.process_material.direction = (local_up + Vector3.BACK*clampf(f.tas_kt*.026,0.,2.)).normalized()
 		flames.process_material.gravity = local_up*5.75
-		flames.amount_ratio = .19 + .81*f.fire
+		flames.amount_ratio = .19 + .81*active
 		firelight.global_position = source + Vector3.UP*.54
-		firelight.light_energy = f.fire*(3.8+.68*sin(47.*elapsed)+.91*cos(27.*elapsed))
+		firelight.light_energy = active*(3.8+.68*sin(47.*elapsed)+.91*cos(27.*elapsed))
 	else: firelight.light_energy = 0.

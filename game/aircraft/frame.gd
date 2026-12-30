@@ -4,6 +4,7 @@ extends RefCounted
 ## continua no pivô original, mesmo quando a peça se solta. O shader aplica
 ## a curva antes da transformação de mundo do avião ou do fragmento.
 
+const Airframe := preload("res://sim/airframe.gd")
 const GROUPS := {
 	&"engine": [&"engine", &"break_back_engine", &"break_prop", &"break_gear_n"],
 	&"fuselage": [&"fuselage", &"Windows", &"panel", &"upholstery", &"break_engine", &"break_tail",
@@ -33,6 +34,9 @@ func reset(parts: Dictionary) -> void:
 
 
 func _clear(id: StringName, parts: Dictionary) -> void:
+	if id == &"fuselage":
+		parts.panel.transform = Transform3D.IDENTITY
+		parts.panel.set_instance_shader_parameter(&"lining", LINING.panel)
 	for key in GROUPS[id]:
 		var node: MeshInstance3D = parts[key]
 		node.set_instance_shader_parameter(&"mount", Vector4.ZERO)
@@ -40,6 +44,41 @@ func _clear(id: StringName, parts: Dictionary) -> void:
 		node.extra_cull_margin = 0.
 		for i in _curves[id].size():
 			node.set_instance_shader_parameter(SAMPLES[i], Vector4.ZERO)
+
+
+# O painel, os instrumentos e os pedais compartilham um pivô no CG do
+# treinador. Estimar a sua base pelos dois apoios laterais e pelo piso
+# evita que a chapa comprimida os atravesse. A câmera continua independente.
+static func _fit_panel(curve: PackedVector4Array, panel: MeshInstance3D) -> void:
+	const TOP := Vector3(0., .19, -.89)
+	const FOOT := Vector3(0., -.65, 0.)
+	var a := TOP + Vector3.LEFT * .5
+	var b := TOP + Vector3.RIGHT * .5
+	var left := Airframe.offset(curve, &"fuselage", a)
+	var right := Airframe.offset(curve, &"fuselage", b)
+	var lift := maxf(Airframe.offset(curve, &"fuselage", a + FOOT).y - left.y,
+			Airframe.offset(curve, &"fuselage", b + FOOT).y - right.y)
+	var compression := maxf(lift, left.x - right.x)
+	var blend := smoothstep(.018, .036, compression)
+	# Ao aplicar a transformação conjunta, retirar a dobra adicional da
+	# borda do painel. A malha ocupa |x| <= .564 m e |z| <= 1.111 m.
+	panel.set_instance_shader_parameter(&"lining", LINING.panel.lerp(Vector2(.57, 1.12), blend))
+	if blend == 0.:
+		panel.transform = Transform3D.IDENTITY
+		return
+	# Reserva de até 4 cm no lado esmagado para o vinco local da chapa.
+	var crease := maxf(compression, maxf(left.x, -right.x))
+	left.x += .04 * smoothstep(.018, .057, left.x)
+	right.x -= .04 * smoothstep(.018, .057, -right.x)
+	lift += .04 * smoothstep(.018, .057, crease)
+	var centre := ((left + right) * .5).limit_length(.22)
+	var dx := (right - left).limit_length(.36)
+	var dz := (Airframe.offset(curve, &"fuselage", TOP + Vector3.BACK) - centre).limit_length(.23)
+	var dy := clampf(lift / FOOT.y, -.30, 0.)
+	# Limitar as três colunas impede que a base se inverta nos batentes.
+	var basis := Basis(Vector3.RIGHT + dx * blend, Vector3.UP * (1. + dy * blend),
+			Vector3.BACK + dz * blend)
+	panel.transform = Transform3D(basis, TOP + centre * blend - basis * TOP)
 
 
 static func margin(id: StringName, curve: PackedVector4Array) -> float:
@@ -64,6 +103,8 @@ func _upload(id: StringName, curve: PackedVector4Array, parts: Dictionary, rest:
 	_curves[id] = curve.duplicate()
 	var padding := margin(id,curve)
 	if padding > 0.:
+		if id == &"fuselage":
+			_fit_panel(curve, parts.panel)
 		for key in GROUPS[id]:
 			var node: MeshInstance3D = parts[key]
 			if not _active.get(id, false):

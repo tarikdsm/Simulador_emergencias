@@ -16,6 +16,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	for arg in args:
+		if arg.begins_with("--out="): folder = ProjectSettings.globalize_path(arg.trim_prefix("--out="))
 	if "--test" not in args or DisplayServer.get_name() == "headless":
 		printerr("Requer renderização e -- --test [--perf].")
 		quit(2)
@@ -64,6 +66,12 @@ func _run() -> void:
 	if "--perf" in args:
 		await _measure("window")
 		_motion_cost()
+	if "--descanso" in args:
+		var f = app.sortie.f
+		f.occupant._pass_out(f.time_s,f.occupant.Cause.LOAD)
+		f.time_s += .65
+		app.plane.sync(f,.65,false)
+		await _save("relaxed")
 	quit()
 
 

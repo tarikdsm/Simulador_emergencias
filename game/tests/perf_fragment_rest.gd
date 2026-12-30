@@ -16,6 +16,13 @@ var failures := 0
 var checks := 0
 
 
+class Ramp extends Env:
+	var grade := 0.
+
+	func ground(x: float, _z: float) -> float:
+		return -grade * x
+
+
 func _initialize() -> void:
 	if DisplayServer.get_name() != "headless" or "--test" not in OS.get_cmdline_user_args():
 		printerr("Use --headless --script res://tests/perf_fragment_rest.gd -- --test")
@@ -37,6 +44,8 @@ func _run() -> void:
 	_check(result.paved.active == 0, "still moving on pavement")
 	_check(result.roof.active == 0, "still moving on roof")
 	_edges()
+	_shared_contact()
+	result.ramps = _ramps()
 	result.checks = checks
 	result.failures = failures
 	print("AUDIT_SUPPORT ", JSON.stringify(result))
@@ -150,13 +159,96 @@ func _edges() -> void:
 	_check(p.position.y >= 8.2499, "side contact lost horizontal support")
 
 
+func _shared_contact() -> void:
+	# Um pé na rampa, outro em terreno plano. Só repartir a carga quando
+	# a linha de ação cruza o segmento e ambos os pés estão apoiados.
+	var p := _sphere(Vector3.ZERO, Vector3.ZERO)
+	p.basis = Basis.IDENTITY
+	var slope := Vector3(.8, 1., 0.).normalized()
+	var arm: Vector3 = Vector3(-.5, -.2, 0.) + slope * p.radius
+	p.probes = PackedVector3Array([arm, Vector3(.5, 0., 0.)])
+	var planes := PackedVector4Array([Vector4(slope.x, slope.y, 0., 0.), Vector4(0., 1., 0., 0.)])
+	var g := Vector3.UP * 9.80665
+	_check(Fragment._shared_grip(p, g, slope, arm, planes, Vector3.ZERO), "split support rejected")
+	planes[1] = Vector4(0., 1., 0., -.005)
+	_check(not Fragment._shared_grip(p, g, slope, arm, planes, Vector3.ZERO), "floating support")
+	planes[1] = planes[0]
+	_check(not Fragment._shared_grip(p, g, slope, arm, planes, Vector3.ZERO), "parallel steep supports")
+	planes[1] = Vector4(0., 1., 0., 0.)
+	p.probes[1] = Vector3(-.25, 0., 0.)
+	_check(not Fragment._shared_grip(p, g, slope, arm, planes, Vector3.ZERO), "outside support span")
+
+
+func _ramp(grade: float, stop: bool, air := 0., gravity := 9.80665, density := 1.,
+		wall_x := 0.) -> Dictionary:
+	var env := Ramp.new()
+	env.kind = &"grass"
+	env.grade = grade
+	env.air = Vector3.RIGHT * air
+	if wall_x != 0.:
+		env.obstacles = Grid.new()
+		env.obstacles.add_box(Vector3(wall_x, -.3, 0.), Vector3(.25, 4., 3.), 0., &"wall")
+	# Placa de quatro pés paralela ao plano. A normal analítica serve
+	# também para medir a penetração das esferas em cada passo.
+	var normal := Vector3(grade, 1., 0.).normalized()
+	var p := _sphere(Vector3.UP * maxf(.45, .15 / normal.y + .1), Vector3.ZERO)
+	p.probes = PackedVector3Array([Vector3(-.38,0.,-.3), Vector3(.38,0.,-.3),
+			Vector3(.38,0.,.3), Vector3(-.38,0.,.3)])
+	p.radius = .15
+	p.reach = .65
+	p.basis = Basis(Vector3.BACK, -atan(grade))
+	var minimum := INF
+	var after_four: Vector3
+	for tick in 8 * HZ:
+		Fragment.advance(p, DT, env, {}, &"", gravity, density)
+		for probe in p.probes:
+			var q: Vector3 = p.position + p.basis * probe
+			minimum = minf(minimum, q.dot(normal) - p.radius)
+		if tick + 1 == 4 * HZ:
+			after_four = p.position
+	var label := "grade %.2f wind %.1f g %.2f ratio %.2f wall %.2f" % [grade,air,gravity,density,wall_x]
+	_check(p.sleeping == stop, "wrong rest state " + label)
+	_check(minimum > -.0001 and minimum < .0001, "probe clearance " + label)
+	if stop:
+		_check(after_four == p.position and p.velocity.is_zero_approx(), "late drift " + label)
+	else:
+		var descent: Vector3 = p.position - after_four
+		_check(descent.y < -.03 and descent.x * grade > 0., "lost downhill motion " + label)
+	if wall_x != 0.:
+		_check((p.impacts > 0) == stop and p.impacts <= 100, "side support " + label)
+	return {"speed": p.velocity.length(), "gap_m": minimum, "sleep": p.sleeping, "impacts": p.impacts}
+
+
+func _ramps() -> Dictionary:
+	return {
+		"level": _ramp(0., true),
+		"shallow": _ramp(-.25, true),
+		"below": _ramp(.52, true),
+		"above": _ramp(.54, false),
+		"steep": _ramp(-.8, false),
+		"steeper": _ramp(1.2, false),
+		"cliff": _ramp(3., false),
+		"blocked": _ramp(.8, true, 0., 9.80665, 1., .8),
+		"upstream": _ramp(.8, false, 0., 9.80665, 1., -.8),
+		"tailwind": _ramp(.51, false, 15.),
+		"thin_air": _ramp(.51, true, 15., 9.80665, .1),
+		"headwind": _ramp(.8, true, -25.),
+		"weak_headwind": _ramp(.8, false, -25., 9.80665, .5),
+		"gravity": _ramp(.45, true, 10.),
+		"low_gravity": _ramp(.45, false, 10., 2.),
+	}
+
+
 func _slopes() -> Dictionary:
 	var env := app.region
 	var f := app.sortie.f
 	var trees := FileAccess.get_file_as_bytes("res://art/terrain/trees.bin").to_vector4_array()
 	var counts := {"trees": 0, "pieces": 0, "moving_20s": 0, "moving_40s": 0,
-		"hits": 0, "repeated": 0}
-	var worst := []
+		"hits": 0, "repeated": 0, "descending": 0, "oscillating": 0, "max_impacts": 0}
+	var examples := []
+	var min_drop := INF
+	var min_ratio := 1.
+	var trace := "--trace" in OS.get_cmdline_user_args()
 	var rest := PackedFloat64Array()
 	# Thirty-two evenly spaced trees, including dense and remote sectors.
 	for index in 32:
@@ -169,20 +261,41 @@ func _slopes() -> Dictionary:
 			counts.pieces += 1
 			var p := Fragment.release(f, id, DT)
 			var age := 0
+			var previous: Vector3 = p.position
+			var travel := 0.0
 			while not p.sleeping and age < 40 * HZ:
 				env.clock = age * DT
+				var start: Vector3 = p.position
 				Fragment.advance(p, DT, env)
 				age += 1
+				if age == 35 * HZ: previous = p.position
+				if age > 35 * HZ: travel += start.distance_to(p.position)
 			if p.impacts > 0: counts.hits += 1
 			if p.impacts > 100: counts.repeated += 1
+			if p.impacts > counts.max_impacts:
+				counts.max_impacts = p.impacts
+				counts.most_hit = [index, id, p.last_kind]
 			if age >= 20 * HZ: counts.moving_20s += 1
 			if not p.sleeping:
 				counts.moving_40s += 1
-				if worst.size() < 5:
-					worst.append([index, id, p.impacts, p.last_kind, p.velocity.length(), p.spin.length()])
+				var drop: float = previous.y - p.position.y
+				var ratio := previous.distance_to(p.position) / maxf(.000001, travel)
+				var down := drop > .10 and ratio > .5
+				min_drop = minf(min_drop, drop)
+				min_ratio = minf(min_ratio, ratio)
+				counts["descending" if down else "oscillating"] += 1
+				if trace:
+					print("SLOPE ", index, " ", id, " dy=", drop, " d=", travel, " ratio=", ratio,
+							" v=", p.velocity.length(), " w=", p.spin.length(), " down=", down)
+				if examples.size() < 5:
+					examples.append([index, id, p.impacts, p.last_kind, p.velocity.length(), p.spin.length()])
 			else:
 				rest.append(age * DT)
-			if not Fragment.pose(p).is_finite(): failures += 1
-	counts.examples = worst
+			_check(Fragment.pose(p).is_finite(), "invalid slope pose at tree %d, %s" % [index, id])
+	_check(counts.moving_40s > 0 and counts.descending == counts.moving_40s, "stationary or oscillating slope")
+	_check(counts.repeated == 0, "more than 100 impacts in slope sample")
+	counts.min_drop_m = min_drop if counts.moving_40s > 0 else 0.
+	counts.min_ratio = min_ratio
+	counts.examples = examples
 	counts.rest_s = Samples.stats(rest)
 	return counts

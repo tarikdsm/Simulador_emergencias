@@ -7,6 +7,13 @@ extends RefCounted
 const Soil := preload("res://sim/soil.gd")
 const Structure = preload("res://sim/structure.gd")
 const Balance = preload("res://sim/mass_balance.gd")
+const GROUND_GRIP := 0.53
+const SIDE_GRIP := 0.55
+const CONTACT_SKIN := 0.002
+# As maiores diferenças de cota por metro da região são 6,40 em x e 8,35
+# em z. Mesmo combinadas, uma esfera tangente fica a menos de 11 raios
+# verticais do terreno. Evitar consultas à normal durante a queda livre.
+const HEIGHT_LIMIT := 11.
 const PIVOTS := {
 	&"wing_l":Vector3(-2.910,.853,.084), &"wing_r":Vector3(2.910,.853,.084),
 	&"gear_l":Vector3(-.401,-.287,.219), &"gear_r":Vector3(.401,-.287,.219),
@@ -172,7 +179,8 @@ static func _on_top(hit: Dictionary, a: Vector3, b: Vector3, radius: float) -> b
 	return absf(p.x) <= top.z and absf(p.z) <= top.w
 
 
-static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"") -> void:
+static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"",
+		gravity := 9.80665, density_ratio := 1.0) -> void:
 	if piece.sleeping or h<=0.: return
 	# A spinning prop can sweep over half a turn in one game tick.
 	# At .60 rad the deviation of the blade-tip arc from its chord is
@@ -180,7 +188,7 @@ static func advance(piece: Dictionary, h: float, terrain, soil := {}, part := &"
 	var angle := .12 if piece.anisotropic else .60
 	var count := clampi(ceili(piece.spin.length() * h / angle), 1, 16)
 	for i in count:
-		_advance(piece,h/count,terrain,soil,part)
+		_advance(piece,h/count,terrain,soil,part,gravity,density_ratio)
 		if piece.sleeping: break
 
 
@@ -197,25 +205,81 @@ static func _turn(piece: Dictionary, rotation: Basis, spin: Vector3, h: float) -
 	return end
 
 
-## A long wing can rest on several probes at once. Resolving only the
-## deepest contact excites a perpetual rocking motion around the spar.
-## At low speeds, project the remaining closing speeds over one tick.
-static func _supports(piece: Dictionary, normal: Vector3, terrain, top: Dictionary, h: float) -> void:
+static func _terrain_normal(terrain, point: Vector3, kind: StringName) -> Vector3:
+	if kind == &"paved" or kind == &"water": return Vector3.UP
+	var x: float = terrain.ground(point.x+.5,point.z)-terrain.ground(point.x-.5,point.z)
+	var z: float = terrain.ground(point.x,point.z+.5)-terrain.ground(point.x,point.z-.5)
+	return Vector3(-x,1.,-z).normalized()
+
+
+## A asa e as pernas do trem podem alternar o apoio entre várias sondas.
+## No regime lento uma projeção sem restituição elimina a oscilação residual.
+static func _supports(piece: Dictionary, contacts: PackedVector4Array, correction: Vector3, h: float) -> void:
 	var probes: PackedVector3Array = piece.probes
-	var centre: Vector3 = piece.position
-	var skin: float = piece.radius
+	for i in contacts.size():
+		var row := contacts[i]
+		if row.y <= 0.: continue
+		var n := Vector3(row.x, row.y, row.z)
+		var r: Vector3 = piece.basis * probes[i]
+		var allowed := maxf(0., (correction.dot(n) - row.w - CONTACT_SKIN) / h)
+		if (piece.velocity + piece.spin.cross(r)).dot(n) < -allowed:
+			_impulse(piece,r-n*piece.radius,n,0.,GROUND_GRIP,allowed)
+
+
+static func _can_hold(load: Vector3, normal: Vector3) -> bool:
+	var compression := load.dot(normal)
+	return compression > 0. and load.slide(normal).length_squared() <= (GROUND_GRIP * compression) ** 2
+
+
+## A peça pode estar encostada em um tronco ou muro. Procurar uma reação
+## compressiva que deixe o esforço restante dentro do cone de atrito do piso.
+## A normal do obstáculo só pode empurrar. No equilíbrio, ignoramos o
+## atrito da parede. No deslizamento, os impulsos ainda o consideram.
+static func _braced(piece: Dictionary, load: Vector3, normal: Vector3, terrain,
+		contacts: PackedVector4Array, correction: Vector3, h: float) -> bool:
+	var probes: PackedVector3Array = piece.probes
+	var range_m: float = piece.radius + CONTACT_SKIN + .001
 	for sample in probes:
-		var r: Vector3 = piece.basis * sample
-		var point := centre + r
-		var clearance: float = point.y - skin - terrain.ground(point.x, point.z)
-		if not top.is_empty() and _on_top(top, point, point, skin):
-			clearance = minf(clearance,point.y - skin - top.position.y)
-		var allowed := maxf(0., (clearance * normal.y - .002) / h)
-		if (piece.velocity + piece.spin.cross(r)).dot(normal) < -allowed:
-			_impulse(piece,r-normal*skin,normal,0.,.53,allowed)
+		var offset: Vector3 = piece.basis * sample
+		var q: Vector3 = piece.position + offset
+		var hit: Dictionary = terrain.sweep(q,q,range_m)
+		if hit.is_empty() or hit.has("top"): continue
+		var wall: Vector3 = hit.normal
+		var tangent := wall.slide(normal)
+		if tangent.length_squared() < .01: continue
+		var reaction := load.dot(tangent) / tangent.length_squared()
+		if reaction > 0. and _can_hold(load - wall * reaction,normal):
+			var arm: Vector3 = offset - wall * piece.radius
+			for i in 2:
+				_impulse(piece,arm,wall,0.,SIDE_GRIP)
+				_supports(piece,contacts,correction,h)
+			return true
+	return false
 
 
-static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, part: StringName) -> void:
+## Uma peça pode cruzar o limite entre duas faces do terreno. Dividir
+## a reação entre dois apoios próximos à linha da carga, em vez de
+## depender exclusivamente da inclinação da sonda mais penetrada.
+static func _shared_grip(piece: Dictionary, load: Vector3, normal: Vector3, lever: Vector3,
+		contacts: PackedVector4Array, correction: Vector3) -> bool:
+	if contacts.size() < 2 or load.is_zero_approx(): return false
+	var axis := load.normalized()
+	var radius: float = piece.radius
+	var a := (lever - normal * radius).slide(axis)
+	for i in contacts.size():
+		var row := contacts[i]
+		var n := Vector3(row.x,row.y,row.z)
+		if row.y <= 0. or n.dot(normal) > .99999 or correction.dot(n) - row.w > CONTACT_SKIN: continue
+		var arm: Vector3 = piece.basis * piece.probes[i] - n * radius
+		var span := arm.slide(axis) - a
+		var share := -a.dot(span) / maxf(.000001, span.length_squared())
+		if share <= 0. or share >= 1. or (a + span * share).length() > radius * .25: continue
+		if _can_hold(load, normal.lerp(n,share).normalized()): return true
+	return false
+
+
+static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, part: StringName,
+		gravity: float, density_ratio: float) -> void:
 	var center: Vector3 = piece.position
 	var rotation: Basis = piece.basis
 	var probes: PackedVector3Array = piece.probes
@@ -223,9 +287,9 @@ static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, par
 	var v: Vector3 = piece.velocity
 	var w: Vector3 = piece.spin
 	var air: Vector3 = terrain.wind(center)
-	v.y -= 9.80665*h
+	v.y -= gravity*h
 	var slip := v-air
-	v = air + slip/(1.+piece.drag*slip.length()*h)
+	v = air + slip/(1.+piece.drag*density_ratio*slip.length()*h)
 	w *= exp(-.265*h)
 	var dest := center+v*h
 	var end := _turn(piece,rotation,w,h)
@@ -234,8 +298,10 @@ static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, par
 	var lever := Vector3.ZERO
 	var support: StringName = &""
 	var side_impact := false
+	var side_normal := Vector3.ZERO
 	var top := {}
-	if terrain.may_hit(center,dest,piece.reach):
+	var nearby: bool = terrain.may_hit(center,dest,piece.reach)
+	if nearby:
 		var contact := {}
 		var contact_probe := Vector3.ZERO
 		var earliest := 2.
@@ -262,17 +328,18 @@ static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, par
 		if not contact.is_empty():
 			side_impact = true
 			var n: Vector3 = contact.normal
+			side_normal = n
 			var at := center.lerp(dest,earliest)
 			end = _turn(piece,rotation,w,h*earliest)
 			piece.basis = end
-			_impulse(piece,contact.position-at,n,.14,.55)
+			_impulse(piece,contact.position-at,n,.14,SIDE_GRIP)
 			# Continue both translation and rotation after the bounce. Keeping
 			# one frozen at t=0 can trap a spinning wing at the foot of a wall.
 			var remaining := h*(1.-earliest)
 			dest = at + piece.velocity*remaining
 			end = _turn(piece,end,piece.spin,remaining)
 			var gap := n.dot(dest + end*contact_probe - contact.position) - radius
-			dest += n * clampf(.002-gap,0.,.10)
+			dest += n * clampf(CONTACT_SKIN-gap,0.,.10)
 			piece.impacts += 1
 			piece.last_kind = contact.kind
 		if not top.is_empty():
@@ -285,25 +352,45 @@ static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, par
 			if depth > 0.: support = top.kind
 	piece.basis = end
 	piece.position = dest
-	for sample in probes:
-		var r := end*sample
+	var normal := Vector3.UP
+	var kind := &"paved"
+	# Reutilizar a normal XYZ e a penetração assinada W nas iterações
+	# de apoio. Uma linha nula indica uma sonda longe do terreno.
+	var contacts := PackedVector4Array()
+	# Projetar a distância do centro ao plano, preservando o raio real
+	# da sonda. As pontas de uma asa podem apoiar-se em planos diferentes.
+	for i in probes.size():
+		var r := end*probes[i]
 		var p := dest+r
-		var penetration: float = terrain.ground(p.x,p.z)+radius-p.y
+		var height: float = p.y - terrain.ground(p.x,p.z)
+		var far := height > HEIGHT_LIMIT * radius
+		if far and top.is_empty(): continue
+		var ground_kind: StringName = &"paved" if far else terrain.surface(p.x,p.z)
+		var n := _terrain_normal(terrain,p,ground_kind)
+		var penetration := radius - height * n.y
 		if penetration>depth:
 			depth = penetration
 			lever = r
 			support = &""
-	if depth<=0.:
-		piece.rest_time = maxf(0.,piece.rest_time-h)
+			normal = n
+			kind = ground_kind
+		if not top.is_empty() and _on_top(top, p, p, radius) and top.position.y + radius - p.y > penetration:
+			penetration = top.position.y + radius - p.y
+			n = Vector3.UP
+		if contacts.is_empty(): contacts.resize(probes.size())
+		contacts[i] = Vector4(n.x, n.y, n.z, penetration)
+	if depth <= 0.:
+		piece.rest_time = maxf(0., piece.rest_time - h)
 		return
-	var point := dest+lever
-	var kind: StringName = &"paved" if support != &"" else terrain.surface(point.x,point.z)
-	var normal := Vector3.UP
-	if kind != &"paved" and kind != &"water":
-		var x: float = terrain.ground(point.x+.5,point.z)-terrain.ground(point.x-.5,point.z)
-		var z: float = terrain.ground(point.x,point.z+.5)-terrain.ground(point.x,point.z-.5)
-		normal = Vector3(-x,1.,-z).normalized()
-	piece.position += normal*(depth*normal.y)
+	# Em uma cunha, sair do solo pela normal pode recolocar a peça
+	# dentro da parede. Corrigir ao longo da parede sem atravessá-la.
+	var push := normal
+	if side_impact and normal.dot(side_normal) < 0.:
+		var along := normal.slide(side_normal)
+		if along.length_squared() > .1:
+			push = along / along.length_squared()
+	var correction := push * depth
+	piece.position += correction
 	var wet := kind==&"water"
 	piece.wet = wet
 	if part!=&"":
@@ -322,14 +409,33 @@ static func _advance(piece: Dictionary, h: float, terrain, soil: Dictionary, par
 		if piece.last_kind != support or (v + w.cross(lever)).y < -.5:
 			piece.impacts += 1
 		piece.last_kind = support
-	_impulse(piece,lever-normal*radius,normal,0. if wet else .12,.31 if wet else .53)
-	if not wet and piece.anisotropic and piece.velocity.length_squared()<4. and piece.spin.length_squared()<4.:
-		_supports(piece,normal,terrain,top,h)
+	# Impedir que a restituição alimente o balanço de um apoio a outro
+	# perto do repouso. Uma segunda passagem acopla as duas extremidades.
+	var slow: bool = (piece.velocity + piece.spin.cross(lever)).dot(normal) > -.5
+	_impulse(piece,lever-normal*radius,normal,0. if wet or slow else .12,.31 if wet else GROUND_GRIP)
+	if not wet and probes.size()>1 and piece.velocity.length_squared()<4. and piece.spin.length_squared()<4.:
+		_supports(piece,contacts,correction,h)
+		if slow and piece.velocity.length_squared()<.5 and piece.spin.length_squared()<.4:
+			_supports(piece,contacts,correction,h)
 	var drag := exp((-6.2 if wet else -2.8)*h)
 	var slide: Vector3 = piece.velocity.slide(normal)
 	piece.velocity -= (1.-drag)*slide
 	piece.spin *= exp((-7.5 if wet else -4.6)*h)
-	if piece.velocity.length_squared()<.13 and piece.spin.length_squared()<.13:
+	# Velocidade pequena é insuficiente em rampa. Conferir a carga estática
+	# por unidade de massa no campo de gravidade e de vento vigente.
+	if piece.velocity.length_squared() >= .36 or piece.spin.length_squared() >= 2.:
+		piece.rest_time = 0.
+		return
+	var load: Vector3 = Vector3.UP * gravity - air * (piece.drag * density_ratio * air.length())
+	var stable := wet or _can_hold(load,normal)
+	if stable:
+		stable = piece.velocity.length_squared() < .13 and piece.spin.length_squared() < .13
+	else:
+		var blocked: bool = nearby and piece.impacts > 0 and \
+				_braced(piece,load,normal,terrain,contacts,correction,h)
+		if piece.velocity.length_squared() < .0225 and piece.spin.length_squared() < .04:
+			stable = blocked or _shared_grip(piece,load,normal,lever,contacts,correction)
+	if stable:
 		piece.rest_time += h
 		if piece.rest_time>=.37:
 			piece.sleeping = true

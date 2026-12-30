@@ -161,7 +161,7 @@ func _wheel(f, i: int, dt: float, wet: bool) -> void:
 	if f.dynamic_propulsion and absf(longitudinal) < 0.18:
 		# A marcha lenta gera tração. Enquanto o pneu está em repouso,
 		# a resistência inicial pode equilibrá-la até o limite de aderência.
-		var drive: float = f._aero.thrust * (-f.basis.z).dot(front) / (f.mass * 9.80665)
+		var drive: float = f._aero.thrust * (-f.basis.z).dot(front) / (f.mass * f.gravity)
 		braking = clampf(braking + drive * (1.0 - smoothstep(0.0, 0.18, absf(longitudinal))),
 				-brake_limit, brake_limit)
 	var scrub := sliding * tanh(lateral / maxf(0.51, absf(longitudinal) * 0.15))
@@ -255,48 +255,100 @@ static func _severity(part: StringName, energy: float) -> float:
 	return maxf(0.0, energy - 1600.0) / 117000.0
 
 
-func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap: float,
-		node_speed: Vector3) -> void:
-	var r: Vector3 = f.basis.transposed() * (p - f.position)
+## Um candidato só existe no passo corrente. As posições e velocidades são
+## globais. O braço permanece no referencial local da aeronave até o avanço.
+class Contact:
+	var part: StringName
+	var point: Vector3
+	var arm: Vector3
+	var normal: Vector3
+	var kind: StringName
+	var node_speed: Vector3
+	var gap: float
+	var terrain: bool
+
+	func _init(f, id: StringName, p: Vector3, n: Vector3, material: StringName,
+			local_motion: Vector3, clearance := 0.0, on_terrain := false) -> void:
+		part = id
+		point = p
+		arm = f.basis.transposed() * (p - f.position)
+		normal = n
+		kind = material
+		node_speed = local_motion
+		gap = clearance
+		terrain = on_terrain
+
+
+## No caso simétrico, duas reações de mesma intensidade equivalem a uma
+## resultante no ponto médio. Distribuir o trabalho sem escolher um lado.
+static func _opposite(f, hit: Contact, remaining: Array[Contact]) -> Contact:
+	if not hit.terrain or (hit.part != &"wing_l" and hit.part != &"wing_r"):
+		return null
+	if absf(f.basis.x.dot(hit.normal)) > 1.e-5 or absf(f.cg_local.x) > 1.e-5 or \
+			absf(f.omega.z) > 1.e-5 or absf(f.omega.y) > 1.e-5 or \
+			f.damage.wing_l != f.damage.wing_r:
+		return null
+	var other := &"wing_r" if hit.part == &"wing_l" else &"wing_l"
+	var mirror := hit.arm
+	mirror.x = -mirror.x
+	for i in remaining.size():
+		var peer := remaining[i]
+		if peer.part == other and peer.terrain and peer.kind == hit.kind and \
+				peer.normal.distance_squared_to(hit.normal) < 1.e-10 and \
+				peer.node_speed.distance_squared_to(hit.node_speed) < 1.e-8 and \
+				absf(peer.gap - hit.gap) < 1.e-5 and peer.arm.distance_squared_to(mirror) < 1.e-8:
+			return remaining.pop_at(i)
+	return null
+
+
+func _impact(f, hit: Contact, pair: Contact = null) -> void:
+	var part := hit.part
+	var n := hit.normal
+	var kind := hit.kind
+	var count := 1 if pair == null else 2
+	var r := hit.arm if pair == null else (hit.arm + pair.arm) * 0.5
 	var v: Vector3 = f.velocity + f.basis * f.omega.cross(r)
 	var closing := -v.dot(n)
-	var combined := closing - node_speed.dot(n)
+	var combined := closing - hit.node_speed.dot(n)
 	if combined <= 0.0:
 		return
+	var local_normal: Vector3 = f.basis.transposed() * n
 	if closing <= 0.0:
 		# Só a deformação local fechou a folga. Dissipar o movimento dos
 		# nós sem transferir energia espúria para o corpo inteiro.
 		if f.flex.has(part):
-			f._structure.impact(part, r, f.basis.transposed() * n, 0.0, INF)
+			f._structure.impact(part, hit.arm, local_normal, 0.0, INF)
+			if pair != null:
+				f._structure.impact(pair.part, pair.arm, local_normal, 0.0, INF)
 		else:
-			f._frame.impact(part, r, f.basis.transposed() * n, 0.0, INF)
+			f._frame.impact(part, r, local_normal, 0.0, INF)
 		return
 	var me := _effective_mass(f, r, n)
+	var j := minf(closing, combined) * 1.027 * me
 	var energy := 0.5 * me * closing * closing
-	var j := maxf(0.0, minf(closing, combined) * 1.027 - gap) * me
 	if f.flex.has(part):
-		# Só o trabalho realmente removido do corpo está disponível. Uma
-		# parcela fica reservada para os nós flexíveis da peça.
-		energy = 0.65 * j * (closing - 0.5 * j / me)
+		# Reservar a parcela dos nós flexíveis antes de repartir o trabalho.
+		energy = 0.65 * j * (closing - 0.5 * j / me) / count
 	elif f._frame.active:
 		energy = j * (closing - 0.5 * j / me)
 	var loss := _severity(part, energy)
-	if kind==Soil.EARTH or kind==Soil.GRASS:
-		Soil.deposit(f.soil,part,r,kind,energy/6200.)
 	if part == &"prop" and f.rpm > 320.0:
 		loss = maxf(loss, 0.80)
-	f.strike(part, p, loss, kind)
+	for i in count:
+		var target := hit if i == 0 else pair
+		if kind == Soil.EARTH or kind == Soil.GRASS:
+			Soil.deposit(f.soil, target.part, target.arm, kind, energy / 6200.0)
+		f.strike(target.part, target.point, loss, kind)
 	f.impact = maxf(f.impact, clampf(closing / 6.0, 0.0, 1.0))
-	var fraction := 1.0
 	if f.detached[part]:
-		fraction = 0.34 if part == &"engine" else 0.24
-	# A folga até o obstáculo é descontada para permitir a aproximação
-	# dentro do próprio passo sem atravessar superfícies finas.
-	j *= fraction
+		j *= 0.34 if part == &"engine" else 0.24
+	var work := j * (closing - 0.5 * j / me)
 	if f.flex.has(part):
-		f._structure.impact(part, r, f.basis.transposed() * n, j * (closing - 0.5 * j / me), j)
+		for i in count:
+			var target := hit if i == 0 else pair
+			f._structure.impact(target.part, target.arm, local_normal, work / count, j / count)
 	else:
-		f._frame.impact(part, r, f.basis.transposed() * n, j * (closing - 0.5 * j / me), j)
+		f._frame.impact(part, r, local_normal, work, j)
 	_apply(f, r, n * j)
 	var slide: Vector3 = (f.velocity + f.basis * f.omega.cross(r)).slide(n)
 	var speed := slide.length()
@@ -309,14 +361,67 @@ func _impact(f, part: StringName, p: Vector3, n: Vector3, kind: StringName, gap:
 		if not f.detached[part]:
 			var scrape := friction * (speed - 0.5 * friction / tangent_mass)
 			scrape_j += scrape
-			if kind==Soil.EARTH or kind==Soil.GRASS:
-				Soil.deposit(f.soil,part,r,kind,scrape/14500.)
-			f.strike(part, p, minf(0.08, friction * speed / 330000.0), kind)
+			for i in count:
+				var target := hit if i == 0 else pair
+				if kind == Soil.EARTH or kind == Soil.GRASS:
+					Soil.deposit(f.soil, target.part, target.arm, kind, scrape / count / 14500.0)
+				f.strike(target.part, target.point, minf(0.08, friction * speed / count / 330000.0), kind)
+
+
+## Cada impulso muda a velocidade das demais sondas. Recalcular o instante
+## em que cada uma alcança seu plano tangente. Em caso de empate, atender
+## primeiro a maior penetração e usar a posição para um desempate estável.
+func _resolve(f, hits: Array[Contact], rotation: Basis, dt: float) -> void:
+	var clock := 0.0
+	var drift := Vector3.ZERO
+	var spin := Vector3.ZERO
+	while not hits.is_empty():
+		var next := dt
+		var depth := -INF
+		var index := -1
+		for i in hits.size():
+			var hit := hits[i]
+			if f.detached[hit.part]:
+				continue
+			var gap := hit.gap + hit.normal.dot(drift + rotation * spin.cross(hit.arm))
+			var speed := -hit.normal.dot(f.velocity + rotation * f.omega.cross(hit.arm) + hit.node_speed)
+			if speed <= 0.0 and (clock > 0.0 or gap > 0.0):
+				continue
+			var t := maxf(clock, gap / speed) if speed > 0.0 else 0.0
+			if t >= dt:
+				continue
+			if t < next or (t == next and (-gap > depth or (-gap == depth and hit.point < hits[index].point))):
+				next = t
+				depth = -gap
+				index = i
+		if index < 0:
+			break
+		var hit: Contact = hits.pop_at(index)
+		clock = next
+		var v: Vector3 = f.velocity
+		var w: Vector3 = f.omega
+		if hit.terrain:
+			_touch(f, hit.point, hit.kind, hit.part)
+		_impact(f, hit, _opposite(f, hit, hits))
+		drift += (v - f.velocity) * clock
+		spin += (w - f.omega) * clock
+	# Flight integra a velocidade final pelo passo inteiro. Repor somente a
+	# diferença anterior ao choque, inclusive a rotação de primeira ordem.
+	f.position += drift
+	if spin.length_squared() > 1.e-12:
+		f.basis = rotation * Basis(spin.normalized(), spin.length())
+		if f.offset_mass:
+			# A correção da atitude não pode acelerar o centro de massa.
+			var cg: Vector3 = f.cg_local
+			f.position += rotation * (spin.cross(cg) + cg) - f.basis * cg
+			var arm_velocity: Vector3 = f.omega.cross(cg)
+			f.velocity += rotation * arm_velocity - f.basis * arm_velocity
 
 
 func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 	var nearest := 1.01
 	var closest := {}
+	var closest_probe := Vector3.INF
 	var closest_speed := Vector3.ZERO
 	var part: StringName = &""
 	var near_terrain: bool = f.agl_m < 8.5
@@ -337,6 +442,7 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 	var flex: Dictionary = f.flex
 	var current: Dictionary = f.frame_flex
 	var detached: Dictionary = f.detached
+	var hits: Array[Contact] = []
 	for shape in SHELL:
 		var id: StringName = shape[0]
 		var height: float = shape[3]
@@ -386,18 +492,28 @@ func collide(f, origin: Vector3, rotation: Basis, dt: float) -> void:
 				if kind != &"water":
 					var n := _normal(f, final, kind)
 					var point := center - n * height
-					_touch(f, point, kind, id)
-					_impact(f, id, point, n, kind, maxf(0.0, (point.y - terrain) / dt), local_speed)
+					var gap: float = (center.y - height - f.env.ground(center.x, center.z)) * n.y
+					hits.append(Contact.new(f, id, point, n, kind, local_speed, gap, true))
 		if not near_obstacle:
 			continue
 		var hit: Dictionary = f.env.sweep(p, end, shape[2])
-		if not hit.is_empty() and hit.get("t", 0.0) < nearest and v.dot(hit.normal) < -0.001:
+		if not hit.is_empty() and v.dot(hit.normal) < -0.001 and (hit.get("t", 0.0) < nearest or
+				(hit.get("t", 0.0) == nearest and p < closest_probe)):
 			nearest = hit.get("t", 0.0)
 			closest = hit
+			closest_probe = p
 			closest_speed = node_speed
 			part = id
 	if not closest.is_empty():
-		_impact(f, part, closest.position, closest.normal, closest.kind, 0.0, closest_speed)
+		var obstacle := Contact.new(f, part, closest.position, closest.normal, closest.kind, closest_speed)
+		if hits.is_empty():
+			_impact(f, obstacle)
+		else:
+			var v: Vector3 = f.velocity + rotation * f.omega.cross(obstacle.arm) + closest_speed
+			obstacle.gap = -dt * nearest * v.dot(obstacle.normal)
+			hits.append(obstacle)
+	if not hits.is_empty():
+		_resolve(f, hits, rotation, dt)
 	f.on_ground = _on
 	if _on and (f.basis.y.y < 0.32 or (f.detached[&"gear_l"] and f.detached[&"gear_r"])):
 		f.mark_crash(&"fuselage", f.position, f.surface)

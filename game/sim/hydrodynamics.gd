@@ -70,7 +70,7 @@ func exchange(f, dt: float) -> void:
 	var old: float = f.hole_water_l
 	var head := depth - height * old / Perforation.BAY_L
 	var area := PI * cut.w * cut.w * (sqrt(wet) if head > 0.0 else 1.0)
-	var flow := 0.61 * area * sqrt(2.0 * G * absf(head))
+	var flow := 0.61 * area * sqrt(2.0 * f.gravity * absf(head))
 	f.exchange_water(move_toward(old, wet * Perforation.BAY_L, dt * 1000.0 * flow), water_arm)
 
 
@@ -83,7 +83,7 @@ func _water_at(f, r: Vector3, draft: float) -> bool:
 
 func _pressure(f, slot: int, r: Vector3, fraction: float, volume: float, area: float,
 		horizontal: float, vertical: float, slam: float, slope := 0.0, plane := 0.0) -> void:
-	var displaced := _up * (RHO * G * volume * fraction)
+	var displaced: Vector3 = _up * (RHO * f.gravity * volume * fraction)
 	_float_force += displaced
 	_float_moment += r.cross(displaced)
 	var v: Vector3 = _speed + f.omega.cross(r)
@@ -171,7 +171,7 @@ func _transfer(f, dt: float, scale: float) -> void:
 			continue
 		var load := _loads[i] * scale
 		if i < LEFT_WING:
-			f._structure.legs[i].force += load + _up * (RHO * G * _volume[i])
+			f._structure.legs[i].force += load + _up * (RHO * f.gravity * _volume[i])
 			continue
 		var arm := _arms[i]
 		var power := maxf(0.0, -load.dot(_speed + f.omega.cross(arm)))

@@ -2,6 +2,7 @@
 extends SceneTree
 ## Voa cada missão com um controle virtual e reproduz as entradas sem realimentação.
 ## Opções após "--": populated para obstáculos e 1 a 9 ou report-0/1 para telemetria.
+## margens-8 repete o pouso com a asa avariada em 30 combinações de comando e tempo.
 const Sortie := preload("res://play/sortie.gd")
 const Pilot := preload("res://play/pilot.gd")
 const Commands := preload("res://play/commands.gd")
@@ -13,7 +14,7 @@ const SYSTEM_PRESSES := {"4": 1, "6": 2, "7": 3}
 const ROUTES := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "report-0", "report-1"]
 const EXPECTED := {
 	"1": [], "2": [[5., &"empty"]], "3": [[5., &"engine"]], "4": [[5., &"pump"]],
-	"5": [], "6": [[5., &"fire"]], "7": [[5., &"pitot"]], "8": [[5., &"bird"]], "9": [[5., &"brake_l"]],
+	"5": [], "7": [[5., &"pitot"]], "8": [[5., &"bird"]], "9": [[5., &"brake_l"]],
 	"report-0": [[9., &"power_5"]],
 	"report-1": [[6., &"rough"], [14., &"dry_line"], [36., &"return_flow"], [58., &"empty"]]
 }
@@ -72,6 +73,8 @@ var max_dev := 0.0
 var phase := 0
 var route := ""
 var omit_input := false
+var bird_flare_m := 7.5
+var bird_pitch := .48
 var grass := false
 var tape: Array[Array] = []
 var path := PackedVector3Array()
@@ -100,6 +103,10 @@ func _init() -> void:
 		forest.free()
 		scenery.free()
 		opts.remove_at(opts.find("populated"))
+	if opts.has("margens-8"):
+		_bird_landings()
+		quit(1 if failures else 0)
+		return
 	tracing = not opts.is_empty()
 	var n := 0
 	for opt in opts:
@@ -239,6 +246,14 @@ func _trace() -> void:
 
 
 func _check_events() -> void:
+	if route == "6":
+		_check(sortie.events.size() == 3, "ruptura, ignição e extinção")
+		if sortie.events.size() != 3: return
+		var e := sortie.events
+		_check(e[0].what == Sortie.NAMES[&"fire"] + " · Missão" and absf(e[0].t - 5.) < DT * 2., "linha de combustível")
+		_check(e[1].what.contains("Ignição") and e[1].t > e[0].t and e[1].t < 9., "ignição antes do corte")
+		_check(e[2].what == "Chamas extintas" and e[2].t > 9. and e[2].t < 14., "extinção após o corte")
+		return
 	var expected: Array = EXPECTED[route]
 	_check(sortie.events.size() == expected.size(), "quantidade de ocorrências")
 	for i in mini(expected.size(), sortie.events.size()):
@@ -271,10 +286,26 @@ func _replay() -> bool:
 	return true
 
 
-func _alternative() -> bool:
+func _bird_landings() -> void:
+	route = "8"
+	var sink := 0.
+	var drift := 0.
+	for height in [7.3,7.4,7.5,7.6,7.7]:
+		bird_flare_m = height
+		for pitch in [.46,.48,.50]:
+			bird_pitch = pitch
+			for delayed in [false,true]:
+				var ok := _alternative(delayed)
+				_check(ok and max_dev<2., "arredondamento %.1f m, %.2f, atraso %s" % [height,pitch,delayed])
+				sink = maxf(sink,f.worst_fpm)
+				drift = maxf(drift,max_dev)
+	print("BIRD_LANDING cases=30 sink=%.3f drift=%.3f failures=%d" % [sink,drift,failures])
+
+
+func _alternative(delayed := true) -> bool:
 	# Na 3 e na 6, mirar na mesma faixa de grama. Nas demais, omitir uma ação.
 	grass = route in ["3", "6"]
-	omit_input = not grass
+	omit_input = delayed and not grass
 	_reset()
 	var on_grass := true
 	for i in range(180 * 120):
@@ -387,7 +418,7 @@ func _control() -> void:
 			if f.time_s > 65.0: flaps = 10 if f.ias_kt > 82.0 else 30
 	var height := 8.0
 	if flaps == 30: height = 10.0
-	if route == "8": height = 7.0
+	if route == "8": height = bird_flare_m
 	if route == "report-0" and omit_input: height = 6.0
 	if route in ["1", "7", "9"]: height = 5.5
 	if (route != "1" or stage == 4) and f.agl_m < height and z < 1500.0:
@@ -399,7 +430,7 @@ func _control() -> void:
 		if route == "8":
 			power = 0.10
 			roll = 0.85
-			pitch = 0.48
+			pitch = bird_pitch
 	if route == "5" and f.agl_m <= 3.0:
 		if f.heading_deg > 185.0 and f.heading_deg < 355.0: pad.shoulder = 1
 	if touched:
@@ -407,6 +438,12 @@ func _control() -> void:
 		roll = 0.0
 		power = 0.0
 		pad.braking = true
+		if route == "8" and f.gs_kt > 10.:
+			# A asa avariada mantém o desvio após o toque. O piloto de
+			# ensaio dá toques nos botões de leme enquanto desacelera.
+			var heading := wrapf(f.heading_deg,-180.,180.)
+			var target := clampf(-x*.8,-5.,5.)
+			if absf(target-heading)>1.5: pad.shoulder = signi(roundi(target-heading))
 		if route == "9" and not omit_input:
 			pad.braking = phase % 10 < 7
 			pad.shoulder = -1 if wrapf(f.heading_deg, -180.0, 180.0) + x * 0.3 > 1.0 else 0

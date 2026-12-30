@@ -319,6 +319,9 @@ func _rotor() -> void:
 	var f := Flight.new(Env.new())
 	f.reset(Vector3.UP*8.,72.)
 	f.rpm = 2700.
+	f.fail(&"fire")
+	f.film_kg = Flight.EngineBay.MIN_FILM_KG
+	f.ignition_s = Flight.EngineBay.IGNITION_S
 	f.fire = .99
 	f.damage.engine = .99999
 	f.step(DT,{})

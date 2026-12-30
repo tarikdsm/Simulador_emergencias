@@ -100,6 +100,7 @@ static func aerodynamic(f, lift_coefficient: float, wing_area: float) -> Vector3
 	var cp := lift_coefficient * local_area / (Structure.SPACING * chord)
 	var q: float = 0.5 * f.rho * (flow.z * flow.z + flow.y * flow.y)
 	var pressure := q * cp
+	f.hole_delta_pa = pressure
 	var jet := 0.62 * sqrt(2.0 * absf(pressure) / f.rho)
 	var wake := smoothstep(0.25, 1.05, absf(cp))
 	f.hole_flow_m3s = open * area * jet

@@ -4,6 +4,7 @@ extends SceneTree
 
 const Trainer := preload("res://aircraft/trainer.gd")
 const Crew := preload("res://aircraft/crew.gd")
+const Occupant := preload("res://sim/occupant.gd")
 const Flight := preload("res://sim/flight.gd")
 const Bench := preload("res://tests/sim_env.gd")
 const DT := 1. / 60.
@@ -74,6 +75,37 @@ func _check_views(c: Crew) -> void:
 	_check(c.find_children("*","CollisionObject3D",true,false).is_empty(), "Colisor do piloto")
 	_check(not plane.parts.has(&"portrait"), "Mistura com o GLB da aeronave")
 
+
+func _check_slump(c: Crew, pants: Array) -> void:
+	var o := f.occupant
+	f.time_s = 50.
+	o._pass_out(50.,Occupant.Cause.LOAD)
+	_check(Crew._slump(o,50.)==0. and is_equal_approx(Crew._slump(o,50.26),.5),"Transição de consciência")
+	for a in range(-10,11):
+		for e in [-1.,0.,1.]:
+			f.time_s += 1.
+			f.aileron = .1*a
+			f.elevator = e
+			plane.sync(f,1.,false)
+			var body := Transform3D(c._torso.basis,c._torso.position-c._torso.basis*c._hip)
+			_arm(c._left, plane.parts.yoke_l.transform * Vector3(-.152,.039,.008),body)
+			_arm(c._right, plane.parts.throttle.transform * Vector3(0.,0.,.042),body)
+			_check(c._head.rotation.x<-.36 and body*c._neck==c._head.position,"Cabeça apoiada sem soltar a articulação")
+			if a<=0: _clearance(c,pants)
+	o._response(f.time_s,8.)
+	_check(Crew._slump(o,f.time_s)==1. and Crew._slump(o,f.time_s+1.2)==0.,"Recuperação gradual")
+	f.time_s += 3.
+	o._die(f.time_s,Occupant.Cause.IMPACT)
+	_check(Crew._slump(o,f.time_s)==0.,"Novo impacto depois da recuperação")
+	f.time_s += 1.
+	plane.sync(f,1.,false)
+	var end := c._head.transform
+	f.time_s += 4.
+	f.bank_deg = -65.
+	plane.sync(f,1.,false)
+	_check(c._head.transform.is_equal_approx(end),"Sem olhar ou respiração após a morte")
+
+
 func _run() -> void:
 	root.add_child(plane)
 	plane.environment = env
@@ -116,6 +148,7 @@ func _run() -> void:
 					head_room = maxf(head_room,ws.y)
 				if aileron <= 0:
 					_clearance(c,pants)
+	_check_slump(c,pants)
 	_check(head_room < .698,"Altura máxima do headset")
 	_check(reach < 1.087,"Estiramento dos braços")
 	_check(gap >= 0.,"Interseção do antebraço com a coxa")

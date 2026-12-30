@@ -34,6 +34,7 @@ func attach(s: Sortie) -> void:
 			_add_model(axis)
 	for leg in frame.legs:
 		_add_model(leg)
+	_add_model(s.f.occupant)
 
 
 func _add(obj: Object,keys: Array) -> void:
@@ -46,7 +47,8 @@ func _add_model(obj: Object) -> void:
 	var fields := []
 	for entry in obj.get_script().get_script_property_list():
 		if not (entry.usage & PROPERTY_USAGE_SCRIPT_VARIABLE): continue
-		if typeof(obj.get(entry.name)) == TYPE_OBJECT: continue
+		# Um instrumento opcional também é uma referência quando está nulo.
+		if entry.type==TYPE_OBJECT or typeof(obj.get(entry.name))==TYPE_OBJECT: continue
 		fields.append(StringName(entry.name))
 	_add(obj,fields)
 

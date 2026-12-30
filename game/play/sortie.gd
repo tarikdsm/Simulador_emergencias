@@ -14,6 +14,9 @@ const MICROBURST := 15
 const ABORT_SPEED := 44.
 const LAKE_FPM := 500.
 const LOCATIONS := ["Pista 36", "Lago da Pedra", "Final da 36", "Passo da Serra", "Pista de terra", "Pista de grama", "Pátio • motor desligado"]
+const FREE_XZ := [Vector2(0,561),Vector2(-1510,-3260),Vector2(0,4400),Vector2(2890,-2550),
+	Vector2(-3650,1955),Vector2(2120,57),Vector2(111,150)]
+const FREE_COURSE_DEG := [0.,155.,0.,233.,0.,0.,270.]
 const WEATHER := ["Céu aberto", "Vento cruzado", "Tempestade", "Fim de tarde", "Neblina matinal", "Noite de lua"]
 const MISSION := [
 	["Voo livre", "Escolha o ponto de partida e o tempo. Você decide se haverá alguma falha.", "LIVRE"],
@@ -22,7 +25,7 @@ const MISSION := [
 	["Silêncio no vale", "O motor vai parar na aproximação. Planeje a descida e pouse sem tração na pista 36.", "INICIAL"],
 	["Bomba de combustível", "A bomba mecânica vai falhar no vale. Recupere o motor e volte à pista.", "INTERMEDIÁRIO"],
 	["Chuva na final", "Uma frente de chuva cobre o vale. Compense o vento lateral e faça um pouso na pista 36.", "AVANÇADO"],
-	["Fumaça no capô", "Há um incêndio no motor. Corte a alimentação do fogo e escolha onde pousar.", "AVANÇADO"],
+	["Fumaça no capô", "Uma linha de combustível vai romper sobre o escape quente. Isole o vazamento e escolha onde pousar.", "AVANÇADO"],
 	["Indicação congelada", "O tubo de pitot fica obstruído. Recupere a indicação de velocidade e pouse na pista 36.", "INTERMEDIÁRIO"],
 	["Asa avariada", "Um choque com uma ave compromete a asa esquerda. Controle a assimetria e procure terreno plano.", "AVANÇADO"],
 	["Freio assimétrico", "Uma falha hidráulica deixa a roda esquerda sem freio. Pare na pista mantendo o controle direcional.", "AVANÇADO"],
@@ -38,7 +41,7 @@ const FAULTS := [&"engine",&"partial",&"pump",&"fuel_leak",&"empty",&"fire",&"al
 		&"hail",&"microburst"]
 const NAMES := {
 	&"engine":"Motor inoperante", &"partial":"Potência parcial", &"pump":"Bomba mecânica",
-	&"fuel_leak":"Vazamento de combustível", &"empty":"Pane seca", &"fire":"Fogo no motor",
+	&"fuel_leak":"Vazamento no tanque", &"empty":"Pane seca", &"fire":"Ruptura da linha do motor",
 	&"alternator":"Alternador", &"pitot":"Pitot obstruído", &"flaps":"Flaps presos",
 	&"elevator":"Profundor travado", &"aileron":"Aileron danificado", &"brake_l":"Freio esquerdo",
 	&"brake_r":"Freio direito", &"bird":"Choque com ave", &"storm":"Tempestade", &"meteor":"Meteorito",
@@ -78,6 +81,7 @@ var custom_failure := -1
 var custom_speed := 88.0
 var custom_height := 450.0
 var wind_offset := 0.0
+var free_air := {}
 
 
 func _init(region: Region) -> void:
@@ -107,25 +111,20 @@ func begin(id: int) -> void:
 	env.seed_phase = 0.0
 	env.select_sky(sky if mission == 0 else {5:2, DIRT:4, ABORT:3}.get(mission,0))
 	env.wind_offset = Vector3(wind_offset if mission == 0 else 0.0,0,0)
+	f.configure_air(free_air if mission == 0 else {})
 	scheduled = 5.0
 	match id:
 		CASE: cases.start(f,env)
 		0:
 			scheduled = custom_delay if custom_failure >= 0 else rng.randf_range(27.,74.)
-			match origin:
-				1: _above(-1510, -3260,custom_height,custom_speed,155.0)
-				2: _above(0,4400,custom_height,custom_speed,0.0)
-				3: _above(2890,-2550,custom_height,custom_speed,233.0)
-				4: f.reset(Vector3(-3650,0,1955),0.,0.,0.,0,remaining_l)
-				5: f.reset(Vector3(2120,0,57),0.,0.,0.,0,remaining_l)
-				6:
-					f.reset(Vector3(111,0,150),0.,270.,0.,0,remaining_l)
-					f.engine_running = false
-					f.power = 0.
-					f.rpm = 0.
-					f.fuel_flow_lph = 0.
-					f.volts = 24.6
-				_: f.reset(Vector3(0,0,561),0.,0.,0.,0,remaining_l)
+			f.reset(free_position(),custom_speed if origin in [1,2,3] else 0.,
+				FREE_COURSE_DEG[clampi(origin,0,FREE_COURSE_DEG.size()-1)],0.,0,remaining_l)
+			if origin==6:
+				f.engine_running = false
+				f.power = 0.
+				f.rpm = 0.
+				f.fuel_flow_lph = 0.
+				f.volts = 24.6
 		1: f.reset(Vector3(0,0,561))
 		2: f.reset(Vector3(0,env.ground(0,4400)+400,4400),70.,0.,0.,0.,.03135)
 		3: f.reset(Vector3(0,env.ground(0,4400)+400,4400),70.)
@@ -145,11 +144,26 @@ func begin(id: int) -> void:
 	maximum_agl = f.agl_m
 
 
-func _above(x: float,z: float, height: float, kt: float, dir: float) -> void:
-	f.reset(Vector3(x, env.ground(x,z)+height,z),kt,dir,0.,0,remaining_l)
+func free_position() -> Vector3:
+	var xz: Vector2 = FREE_XZ[clampi(origin,0,FREE_XZ.size()-1)]
+	var height := custom_height if origin in [1,2,3] else Flight.Contacts.REST_HEIGHT
+	return Vector3(xz.x,env.ground(xz.x,xz.y)+height,xz.y)
 
 
-func trigger(fault: StringName) -> void:
+## Usar as condições no ponto de partida, que pode ficar a quilômetros
+## da altitude da referência transferida do túnel. Não mover a simulação.
+func free_preview() -> Dictionary:
+	var h := f.elevation+free_position().y
+	var p := Flight.Air.pressure(h,free_air)
+	var t := Flight.Air.temperature(h,free_air)
+	var rho := Flight.Air.density(h,free_air)
+	var speed := Flight.Aero.true_speed(custom_speed,0.,rho) if origin in [1,2,3] else 0.
+	var mach := speed/Flight.Air.sound_speed(t)
+	return {"h":h,"p":p,"t":t,"rho":rho,"tas":speed,"mach":mach,
+		"outside":p<12000. or p>180000. or t<180. or t>370. or mach>.3}
+
+
+func trigger(fault: StringName, source := &"manual") -> void:
 	if not fault in FAULTS: return
 	if fault==&"meteor":
 		var preset: Dictionary = cases.active.get("meteor",{}) if mission==CASE else free_stone if mission==0 else {}
@@ -163,6 +177,10 @@ func trigger(fault: StringName) -> void:
 		return
 	first_event = true
 	match fault:
+		&"fire":
+			if f.line_source != &"" or f.detached.engine: return
+			f.fail(fault,&"scenario" if mission == CASE else source)
+			return # A ruptura, a ignição e a extinção são eventos separados da física.
 		&"bird":
 			f.impact_external(&"wing_l",f.position + f.basis * Vector3(-4.68,.92,-.39),.31,&"bird")
 		&"empty": f.fuel_l = 0.
@@ -184,15 +202,16 @@ func step(dt: float, command: Dictionary) -> void:
 		elif mission == 2 and f.fuel_l <= 0. and not first_event:
 			trigger(&"empty")
 		elif not first_event and elapsed >= scheduled and fault != &"" and mission != 2:
-			trigger(fault)
+			trigger(fault,&"mission")
 	elif not f.crashed:
 		if custom_failure >= 0 and not planned_fired and air_time >= scheduled:
-			trigger(FAULTS[custom_failure])
+			trigger(FAULTS[custom_failure],&"scheduled")
 			planned_fired = true
 			scheduled += rng.randf_range(60.,165.)
 		elif random_failures and air_time >= scheduled and (custom_failure < 0 or planned_fired):
 			var available: Array = []
 			for fault in FAULTS:
+				if fault == &"fire" and (f.line_source != &"" or f.detached.engine): continue
 				if fault == &"meteor" and (meteor.phase!=Meteor.READY or f.detached.wing_l): continue
 				if fault in [&"hail",&"microburst"] and not env.hazards.can_trigger(fault): continue
 				if fault in [&"empty",&"fuel_leak",&"fire"] and f.fuel_l<=0.: continue
@@ -200,7 +219,7 @@ func step(dt: float, command: Dictionary) -> void:
 				if not f.failures.has(fault) and not (fault == &"storm" and env.weather == 2):
 					available.append(fault)
 			if not available.is_empty():
-				trigger(available[rng.randi_range(0,available.size()-1)])
+				trigger(available[rng.randi_range(0,available.size()-1)],&"random")
 			scheduled += rng.randf_range(65.,160.)
 	if env.hazards.hail_started_s>=0. or env.hazards.microburst_started_s>=0.:
 		env.hazards.step(f,dt)
@@ -213,6 +232,15 @@ func step(dt: float, command: Dictionary) -> void:
 			elif meteor.collision_s>=0.: detail_text = "Impacto na asa esquerda"
 			events.append({"t":f.time_s,"what":detail_text})
 	f.step(dt, command)
+	for ev in f.events:
+		if ev.type == &"failure" and ev.part == &"fuel_line":
+			var origin_text: String = {&"mission":"Missão", &"manual":"Manual", &"scheduled":"Programada",
+				&"random":"Sorteada", &"impact":"Impacto", &"scenario":"Cenário"}.get(ev.kind,"Avaria")
+			events.append({"t":ev.at_s, "what":NAMES[&"fire"] + " · " + origin_text})
+		elif ev.type == &"ignition":
+			events.append({"t":ev.at_s, "what":"Combustível no escape a %d °C · Ignição" % roundi(f.exhaust_k - 273.15)})
+		elif ev.type == &"extinction":
+			events.append({"t":ev.at_s, "what":"Chamas extintas"})
 	elapsed = f.time_s
 	maximum_agl = maxf(maximum_agl, f.agl_m)
 	if f.agl_m > 4. and not f.on_ground:
@@ -308,9 +336,9 @@ func _evaluate() -> void:
 	elif mission == 4 and not f.engine_running:
 		ok = false
 		detail = "A alimentação do motor não foi recuperada."
-	elif mission == 6 and f.fire > 0.:
+	elif mission == 6 and (f.fire > 0. or f.line_flow_lps > 0.):
 		ok = false
-		detail = "O motor ainda está em chamas."
+		detail = "O motor ainda está em chamas." if f.fire > 0.0 else "A linha ainda perde combustível."
 	elif mission == 7 and f.failures.has(&"pitot"):
 		ok = false
 		detail = "O indicador de velocidade continua travado."
@@ -358,7 +386,11 @@ func _taxi_tip() -> String:
 
 func tip() -> String:
 	if f.crashed: return "Abra o menu para ver os danos ou repetir o voo."
-	if f.fire > 0.: return "Selecione Combustível e feche a válvula. Prepare um pouso sem motor."
+	if Flight.EngineBay.active_fraction(f)>0.:
+		if not f.fuel: return "Combustível fechado. Ainda há chama no cofre. Prepare o pouso."
+		return "Vazamento no escape quente. Corte o combustível e prepare o pouso."
+	if f.fire>0. and not f.fuel: return "Sem nova queima. A fumaça se dissipa. Prepare o pouso."
+	if f.line_flow_lps > 0.: return "Linha rompida no motor. Isole o vazamento de combustível."
 	if not final_state.is_empty(): return final_state + ". " + detail
 	if f.in_water: return "Aguarde a parada na água. Consulte o relatório de voo no menu de pausa."
 	if f.stall_warning or f.stalled: return "Alivie o manche para baixar o nariz e recuperar velocidade."
@@ -386,7 +418,7 @@ func tip() -> String:
 	if first_event and mission == 4:
 		if f.engine_running: return "Pressão recuperada. Mantenha a bomba auxiliar ligada e volte à pista."
 		return "Verifique combustível, mistura e ignição. Com a bomba ligada, segure Partida."
-	if first_event and mission == 6: return "Chamas apagadas. Mantenha o combustível fechado e escolha um local para pousar."
+	if first_event and mission == 6: return "Sem chamas. Mantenha o combustível fechado e escolha um local para pousar."
 	if first_event and mission == 7: return "Velocímetro disponível. Continue a aproximação e pare na pista."
 	if not f.engine_running: return "Para planar, procure manter 68 nós. Use flaps quando o pouso estiver garantido."
 	if mission == CASE: return cases.goal

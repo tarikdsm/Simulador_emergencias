@@ -27,6 +27,16 @@ da asa são recursos originais do projeto. Os geradores dos modelos ficam
 em tools/aircraft. A descrição das fontes de terreno e textura está
 nos documentos da região e da aeronave.
 
+O paraquedas de carga, a grade, o mapa, os vetores, os traçados do
+túnel e o diagrama de sensores são recursos originais gerados pelo jogo.
+O planador de ensaio em modelos/planador.glb é uma geometria original
+do projeto gerada por tools/aircraft/planador.py sob a GNU GPL versão 3.
+Os dois painéis em modelos/painel-integro.obj e painel-perfurado.obj
+são originais do projeto, gerados por tools/aircraft/paineis.py, sob a
+mesma licença GNU GPL versão 3.
+Os arquivos de terceiros escolhidos no painel Modelo permanecem locais
+e não fazem parte da distribuição.
+
 Os efeitos de áudio foram gerados com Sound da OpenAI e editados para o jogo.
 Incluem escape, hélice, marcha lenta, partida, vento, chuva, colisão, ruptura
 de peças, esmagamento e atrito de chapa, fogo, toque dos pneus, rolagem
@@ -35,6 +45,7 @@ rasgo, choque estrutural, vibração, assobio de borda e granizo. A buzina de
 estol e o atuador dos flaps são sintetizados pelo jogo. Sem música.
 As localidades e a pintura do avião são fictícias.
 
-O voo de exemplo em flights/pedra.sdv é gerado por tests/archive_demo.gd
-com comandos sintéticos do piloto de teste e a física do próprio jogo.
-Ele é distribuído com o projeto sob a GNU GPL versão 3.
+Os quatro voos em flights/ são gerados com comandos sintéticos e a física
+do próprio jogo. tests/archive_demo.gd produz pedra.sdv. O gerador em
+tests/archive_studies.gd produz mergulho.sdv, fumaca.sdv e queda.sdv.
+Os quatro exemplos são distribuídos sob a GNU GPL versão 3.

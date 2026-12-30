@@ -5,7 +5,6 @@ extends RefCounted
 
 const Flight := preload("res://sim/flight.gd")
 const Structure := preload("res://sim/structure.gd")
-const Aero := preload("res://sim/aero.gd")
 const DENSITY := 3450.
 const DRAG := .68
 const MASS := 5.
@@ -86,13 +85,13 @@ func launch(f: Flight, kg := MASS, offset := Vector3.ZERO) -> bool:
 	if turn>.0001: aim *= Basis(f.omega/turn,turn*LEAD)
 	var predicted := f.position+f.velocity*LEAD + aim*target
 	if not f.on_ground and not f.in_water:
-		var acceleration := f.basis*f._aero.force/f.mass + Vector3.DOWN*Aero.G
+		var acceleration := f.basis*f._aero.force/f.mass + Vector3.DOWN*f.gravity
 		predicted += .5*LEAD*LEAD*acceleration.limit_length(32.)
 	# Terminal speed at half-height of the short observed path. No steering
 	# or reading the target's future inputs once the trajectory has been set.
-	var terminal := sqrt(Aero.G/(_a_by_m*f.rho))
-	var rho := Aero.density(f.elevation+predicted.y+terminal*LEAD*.5)
-	velocity = f.env.wind(predicted)+Vector3.DOWN*sqrt(Aero.G/(_a_by_m*rho))
+	var terminal := sqrt(f.gravity/(_a_by_m*f.rho))
+	var rho := f.density_at(f.elevation+predicted.y+terminal*LEAD*.5)
+	velocity = f.env.wind(predicted)+Vector3.DOWN*sqrt(f.gravity/(_a_by_m*rho))
 	position = predicted-velocity*LEAD
 	previous = position
 	previous_local = _local(f)
@@ -115,8 +114,8 @@ func step(f: Flight,dt: float) -> void:
 	if phase==READY or phase==LANDED or f.time_s<=started_s: return
 	previous = position
 	var air: Vector3 = velocity-f.env.wind(position)
-	var drag := _a_by_m*Aero.density(f.elevation+position.y)*air.length()
-	var acceleration := Vector3.DOWN*Aero.G - drag*air
+	var drag := _a_by_m*f.density_at(f.elevation+position.y)*air.length()
+	var acceleration := Vector3.DOWN*f.gravity - drag*air
 	position += (velocity+.5*dt*acceleration)*dt
 	velocity += acceleration*dt
 	if phase==FALLING:

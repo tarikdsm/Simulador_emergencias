@@ -4,6 +4,8 @@ shader_type spatial;
 // The trouser UVs contain signed knee (x) and pedal (y) blend weights.
 // Zero UV on the upper body leaves its pose entirely to the articulation.
 uniform vec3 controls;
+uniform vec3 foot_l;
+uniform vec3 foot_r;
 uniform sampler2D weave : filter_linear_mipmap, repeat_enable;
 varying vec3 grain;
 varying vec3 weight;
@@ -13,6 +15,9 @@ void vertex() {
 	weight = NORMAL * NORMAL;
 	VERTEX.y -= max(0.,-UV.x) * controls.x + max(0.,UV.x) * controls.y;
 	VERTEX.z += UV.y * controls.z;
+	// The pilot's toes follow the displaced pedal pivots. Fade back to
+	// the original pose at the knee, preserving the seat and upper body.
+	VERTEX += max(UV.y, 0.) * foot_l + max(-UV.y, 0.) * foot_r;
 }
 
 void fragment() {

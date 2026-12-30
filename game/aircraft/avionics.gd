@@ -101,9 +101,12 @@ func _draw() -> void:
 		AMBER if _flight.vsi_fpm < -900. else GREEN)
 	var line := "%d RPM     %d L" % [roundi(_flight.rpm), roundi(_flight.fuel_l)]
 	var tint := GREEN
-	if _flight.fire > .02:
+	if _flight.EngineBay.active_fraction(_flight) > 0.:
 		line = "FOGO   MOTOR"
 		tint = RED
+	elif _flight.fire > 0.:
+		line = "FUMAÇA"
+		tint = AMBER
 	elif not _flight.engine_running:
 		line = "MOTOR   INOP."
 		tint = RED

@@ -208,6 +208,7 @@ func update(f: Flight, dt: float, cockpit: bool, storm: bool, flying: bool, menu
 		rough.pitch_scale = .97+.71*speed
 	_fade(roll, travelling*(.49 if paved else .71)*level,dt)
 	_fade(rough, travelling*.73*level if not paved else 0.,dt)
-	_fade(fire, (.34+.46*f.fire)*level if f.fire>.01 and not f.detached.engine and not f.in_water else 0.,dt)
+	var flame: float = f.EngineBay.active_fraction(f)
+	_fade(fire, (.34+.46*flame)*level if flame>0. else 0.,dt)
 	var moving := not is_equal_approx(f.flaps, f.flap_target) and not f.failures.has(&"flaps") and f.volts>0
 	_fade(flaps, level*.062 if moving else 0.,dt)

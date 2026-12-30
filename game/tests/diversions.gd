@@ -69,7 +69,15 @@ func fly(id: int, correct: bool) -> void:
 	print("DIV %d %s  %s  event=%.2f step=%d  time=%.3f  contact=%s  fpm=%.2f  end=%s  dist=%.2f  gs=%.2f  clear=%.1f" %
 		[id,"ok" if correct else "alt",s.final_state,(first+1)*DT,roundi(s.elapsed*120),s.elapsed,hit,
 		f.worst_fpm,f.position,s.distance_m,peak,clearance])
-	check(first>=0 and s.events.size()==1,"single failure")
+	if id==Sortie.DIRT and not correct:
+		# O pouso curto quebra o trem dianteiro e raspa o motor na grama.
+		# Só a pane de flaps é programada. A segunda ocorrência precisa
+		# decorrer do choque após o toque, com escape já frio.
+		check(first>=0 and s.events.size()==2 and s.events[0].what==Sortie.NAMES[&"flaps"],"flap jam then impact")
+		check(at_touch>=0 and s.events.size()==2 and s.events[1].t>at_touch*DT and f.line_source==&"impact","rupture after touchdown")
+		check(f.detached.gear_n and f.damage.engine>=.48 and f.exhaust_k<f.EngineBay.HOT_K and not f.failures.has(&"fire"),"cold damaged engine")
+	else:
+		check(first>=0 and s.events.size()==1,"single failure")
 	check(not s.final_state.is_empty(),"complete flight")
 	check((s.final_state=="Missão cumprida")==correct,"outcome")
 	if id==Sortie.ABORT:

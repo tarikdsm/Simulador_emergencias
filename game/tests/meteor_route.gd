@@ -84,6 +84,7 @@ func _fly(delay: float,replay: bool) -> bool:
 	var entry := -1
 	var left := 0.
 	var low := false
+	var touchdown_s := -1.
 	for i in 120*175:
 		if i%12==0 and entry>=0 and delay>=0. and i>=entry+roundi(delay*120.):
 			correct(p,f)
@@ -104,12 +105,19 @@ func _fly(delay: float,replay: bool) -> bool:
 		if i<20*120: left=minf(left,f.bank_deg)
 		if f.touchdowns and not low:
 			touch=f.position
+			touchdown_s=f.time_s
 			low=true
 		if not s.final_state.is_empty(): break
 	var success := s.final_state=="Missão cumprida"
 	print("RESPONSE %.2f  %s  bank=%.1f t=%.2f touch=(%.2f,%.2f) sink=%.1f end=(%.2f,%.2f)" %
 			[delay,s.final_state,left,f.time_s,touch.x,touch.z,f.worst_fpm,f.position.x,f.position.z])
-	check(entry>=0 and s.events.size()==1,"one event")
+	check(entry>=0 and not s.events.is_empty() and is_equal_approx(s.events[0].t,m.collision_s),"one initial strike")
+	if delay<0. and "bare" in OS.get_cmdline_user_args():
+		# Sem intervenção e sem árvores, o nariz raspa o solo após o
+		# pouso fora da pista. A ruptura ocorre bem depois da perfuração.
+		check(s.events.size()==2 and touchdown_s>m.collision_s and s.events[1].t>touchdown_s,"rupture after off-field landing")
+		check(f.line_source==&"impact" and f.detached.gear_n and f.damage.engine>=.48 and f.fire==0.,"engine contact with no fire")
+	else: check(s.events.size()==1,"no extra event")
 	if delay<0.: check(not success,"no automatic rescue")
 	if not replay: return success
 	check(success and f.touchdowns>0 and s.at_runway() and not f.crashed,"stopped on runway")
